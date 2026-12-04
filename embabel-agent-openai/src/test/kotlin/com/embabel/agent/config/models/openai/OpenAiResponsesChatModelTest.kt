@@ -15,19 +15,30 @@
  */
 package com.embabel.agent.config.models.openai
 
+import com.embabel.agent.api.common.Asyncer
+import com.embabel.agent.api.models.OpenAiModels
 import com.embabel.agent.openai.CapabilityAwareOpenAiOptionsConverter
 import com.embabel.agent.openai.OpenAiReasoningEffortOptionsConverter
 import com.embabel.agent.openai.withOpenAiReasoningEffort
 import com.embabel.agent.spi.loop.StructuredOutputRequest
+import com.embabel.agent.spi.support.ExecutorAsyncer
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.agent.spi.support.streaming.InternalStreamingApi
 import com.embabel.agent.spi.support.streaming.StreamingCapabilityDetector
 import com.embabel.common.ai.model.LlmOptions
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.openai.client.OpenAIClient
+import com.openai.client.OpenAIClientImpl
+import com.openai.core.ClientOptions
+import com.openai.core.http.Headers
+import com.openai.core.http.HttpClient
+import com.openai.core.http.HttpRequest
+import com.openai.core.http.HttpResponse
+import com.openai.models.responses.EasyInputMessage
 import com.openai.models.responses.Response
 import com.openai.models.responses.ResponseCreateParams
 import com.openai.models.responses.ResponseError
+import com.openai.models.responses.ResponseInputContent
 import com.openai.models.responses.ResponseFunctionToolCall
 import com.openai.models.responses.ResponseInputItem
 import com.openai.models.responses.ResponseOutputItem
@@ -59,6 +70,7 @@ import org.springframework.ai.chat.messages.ToolResponseMessage
 import org.springframework.ai.chat.messages.UserMessage
 import org.springframework.ai.chat.model.ChatModel
 import org.springframework.ai.chat.model.ChatResponse
+import org.springframework.ai.chat.prompt.ChatOptions
 import org.springframework.ai.chat.prompt.Prompt
 import org.springframework.ai.content.Media
 import org.springframework.ai.openai.OpenAiChatModel
@@ -68,7 +80,12 @@ import org.springframework.ai.tool.definition.ToolDefinition
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.util.MimeTypeUtils
 import reactor.core.publisher.Flux
+import java.net.URL
 import java.util.Optional
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -86,7 +103,7 @@ class OpenAiResponsesChatModelTest {
 
     private val model = OpenAiResponsesChatModel(
         client = client,
-        defaultOptions = OpenAiChatOptions.builder().model("gpt-5-pro").build(),
+        defaultOptions = OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build(),
     )
 
     @AfterEach
@@ -95,17 +112,158 @@ class OpenAiResponsesChatModelTest {
     }
 
     /** Stubs the SDK call and returns the params the adapter built. */
-    private fun capture(prompt: Prompt, response: Response = textResponse("ok")): ResponseCreateParams {
+    private fun capture(
+        prompt: Prompt,
+        response: Response = textResponse("ok"),
+        chatModel: OpenAiResponsesChatModel = model,
+    ): ResponseCreateParams {
         val params = slot<ResponseCreateParams>()
         every { client.responses() } returns responseService
         every { responseService.create(capture(params)) } returns response
-        model.call(prompt)
+        chatModel.call(prompt)
         return params.captured
     }
 
-    private fun respondWith(response: Response) {
+    private fun respondWith(vararg responses: Response) {
         every { client.responses() } returns responseService
-        every { responseService.create(any<ResponseCreateParams>()) } returns response
+        every { responseService.create(any<ResponseCreateParams>()) } returnsMany responses.toList()
+    }
+
+    @Nested
+    inner class CustomHeaders {
+
+        @Test
+        fun `request headers are forwarded to the SDK request`() {
+            val options = OpenAiChatOptions.builder()
+                .customHeaders(mapOf("X-Route" to "request-route", "X-Trace-Id" to "trace-1"))
+                .build()
+            val headers = capture(Prompt(listOf(UserMessage("Hi")), options))._headers()
+            assertEquals(listOf("request-route"), headers.values("X-Route"))
+            assertEquals(listOf("trace-1"), headers.values("X-Trace-Id"))
+        }
+
+        @Test
+        fun `requests without custom headers add no request headers`() {
+            val prompts = listOf(
+                Prompt("Hi"),
+                Prompt(listOf(UserMessage("Hi")), ChatOptions.builder().build()),
+                Prompt(listOf(UserMessage("Hi")), OpenAiChatOptions.builder().customHeaders(emptyMap()).build()),
+            )
+            for (prompt in prompts) {
+                assertTrue(capture(prompt)._headers().isEmpty())
+            }
+        }
+
+        @Test
+        fun `forwarding request headers does not mutate options`() {
+            val requestHeaders = mapOf("x-route" to "request-route", "X-Trace-Id" to "trace-1")
+            val options = OpenAiChatOptions.builder().customHeaders(requestHeaders).build()
+            val headers = capture(Prompt(listOf(UserMessage("Hi")), options))._headers()
+            assertEquals(listOf("request-route"), headers.values("X-Route"))
+            assertEquals(listOf("trace-1"), headers.values("X-Trace-Id"))
+            assertEquals(requestHeaders, options.customHeaders)
+        }
+
+        @Test
+        fun `headers do not leak into later calls on the same model`() {
+            val firstOptions = OpenAiChatOptions.builder().customHeaders(mapOf("X-Route" to "first")).build()
+            val secondOptions = OpenAiChatOptions.builder().customHeaders(mapOf("X-Route" to "second")).build()
+            val first = capture(Prompt(listOf(UserMessage("Hi")), firstOptions))._headers()
+            val second = capture(Prompt(listOf(UserMessage("Hi")), secondOptions))._headers()
+            val absent = capture(Prompt("Hi"))._headers()
+            val empty = capture(
+                Prompt(
+                    listOf(UserMessage("Hi")),
+                    OpenAiChatOptions.builder().customHeaders(emptyMap()).build(),
+                )
+            )._headers()
+            assertEquals(listOf("first"), first.values("X-Route"))
+            assertEquals(listOf("second"), second.values("X-Route"))
+            assertTrue(absent.isEmpty())
+            assertTrue(empty.isEmpty())
+        }
+
+        @Test
+        fun `request headers override client headers only for that request`() {
+            val requests = mutableListOf<HttpRequest>()
+            val transport = mockk<HttpClient>(relaxUnitFun = true)
+            every { transport.execute(any(), any()) } answers {
+                requests.add(firstArg())
+                mockk<HttpResponse>(relaxUnitFun = true) {
+                    every { statusCode() } returns 200
+                    every { headers() } returns Headers.builder().put("Content-Type", "application/json").build()
+                    every { body() } answers {
+                        """{"id":"resp_1","object":"response","model":"gpt-5-pro","status":"completed","output":[]}"""
+                            .byteInputStream()
+                    }
+                }
+            }
+            // Exercise the SDK's real request construction without opening a socket in CI.
+            val sdkClient = OpenAIClientImpl(
+                ClientOptions.builder()
+                    .httpClient(transport)
+                    .apiKey("test-key")
+                    .putHeader("X-Client", "client-default")
+                    .putHeader("X-Route", "client-route")
+                    .maxRetries(0)
+                    .build()
+            )
+            try {
+                val defaults = OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build()
+                val chatModel = OpenAiResponsesChatModel(sdkClient, defaults)
+                val options = OpenAiChatOptions.builder()
+                    .customHeaders(mapOf("x-route" to "request-route", "X-Trace-Id" to "trace-1")).build()
+                chatModel.call(Prompt(listOf(UserMessage("Hi")), options))
+                chatModel.call(Prompt("Hi"))
+                chatModel.call(Prompt(listOf(UserMessage("Hi")), ChatOptions.builder().build()))
+                chatModel.call(
+                    Prompt(
+                        listOf(UserMessage("Hi")),
+                        OpenAiChatOptions.builder().customHeaders(emptyMap()).build(),
+                    )
+                )
+            } finally {
+                sdkClient.close()
+            }
+            assertEquals(4, requests.size)
+            assertEquals(listOf("request-route"), requests[0].headers.values("X-Route"))
+            assertEquals(listOf("trace-1"), requests[0].headers.values("X-Trace-Id"))
+            requests.drop(1).forEach {
+                assertEquals(listOf("client-route"), it.headers.values("X-Route"))
+                assertTrue(it.headers.values("X-Trace-Id").isEmpty())
+            }
+            requests.forEach {
+                assertEquals(listOf("client-default"), it.headers.values("X-Client"))
+                assertEquals(listOf("Bearer test-key"), it.headers.values("Authorization"))
+            }
+        }
+
+        @Test
+        fun `concurrent calls retain their own headers`() {
+            val barrier = CyclicBarrier(2)
+            val captured = ConcurrentLinkedQueue<Headers>()
+            every { client.responses() } returns responseService
+            every { responseService.create(any<ResponseCreateParams>()) } answers {
+                val params = firstArg<ResponseCreateParams>()
+                barrier.await(5, TimeUnit.SECONDS)
+                captured.add(params._headers())
+                textResponse("ok")
+            }
+            val executor = Executors.newFixedThreadPool(2)
+            val asyncer: Asyncer = ExecutorAsyncer(executor)
+            try {
+                val calls = listOf("first", "second").map { value ->
+                    asyncer.async {
+                        val options = OpenAiChatOptions.builder().customHeaders(mapOf("X-Route" to value)).build()
+                        model.call(Prompt(listOf(UserMessage("Hi")), options))
+                    }
+                }
+                calls.forEach { it.get(10, TimeUnit.SECONDS) }
+                assertEquals(setOf(listOf("first"), listOf("second")), captured.map { it.values("X-Route") }.toSet())
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 
     @Nested
@@ -114,34 +272,51 @@ class OpenAiResponsesChatModelTest {
         @Test
         fun `reasoning is omitted by default and forwarded for configured efforts`() {
             val converter = OpenAiReasoningEffortOptionsConverter(CapabilityAwareOpenAiOptionsConverter())
-            val absent = converter.convertOptions(LlmOptions(), "gpt-5-pro")
+            val absent = converter.convertOptions(LlmOptions(), OpenAiModels.GPT_5_PRO)
             assertTrue(capture(Prompt(listOf(UserMessage("Hi")), absent)).reasoning().isEmpty)
 
             for (effort in listOf("none", "low", "medium")) {
-                val options = converter.convertOptions(LlmOptions().withOpenAiReasoningEffort(effort), "gpt-5-pro")
+                val options = converter.convertOptions(LlmOptions().withOpenAiReasoningEffort(effort), OpenAiModels.GPT_5_PRO)
                 val params = capture(Prompt(listOf(UserMessage("Hi")), options))
                 assertEquals(effort, params.reasoning().orElseThrow().effort().orElseThrow().asString())
             }
         }
 
-        /**
-         * The Responses API has no system role: a system message carried as an input item is
-         * treated as ordinary user text, quietly losing its authority over the model.
-         */
         @Test
-        fun `system messages become instructions, everything else becomes input`() {
+        fun `previous response id is added to response create params`() {
             val params = capture(
                 Prompt(
-                    listOf(SystemMessage("You are terse."), UserMessage("Hello")),
-                    OpenAiChatOptions.builder().model("gpt-5-pro").build(),
+                    listOf(UserMessage("Continue")),
+                    OpenAiChatOptions.builder()
+                        .model("gpt-5-pro")
+                        .extraBody(mapOf(OpenAiResponsesOptions.PREVIOUS_RESPONSE_ID to "resp_previous"))
+                        .build(),
                 )
             )
 
-            assertEquals("You are terse.", params.instructions().orElse(null))
+            assertEquals("resp_previous", params.previousResponseId().orElse(null))
+        }
 
-            val input = params.input().orElseThrow().asResponse()
-            assertEquals(1, input.size, "The system message must not also appear as input")
-            assertEquals("Hello", input.single().easyInputMessage().orElseThrow().content().asTextInput())
+        /**
+         * From GPT-6.2 the API appends top-level `instructions` after `input` and never caches them.
+         * The system prompt must lead `input` as a `developer` message so it keeps its place and
+         * its authority, and stays in the cached prefix.
+         */
+        @Test
+        fun `system messages lead the input as one developer message`() {
+            val params = capture(
+                Prompt(
+                    listOf(UserMessage("Hello"), SystemMessage("You are terse."), SystemMessage("Answer in English.")),
+                    OpenAiChatOptions.builder().model(OpenAiModels.GPT_62_ASTRA).build(),
+                )
+            )
+
+            assertTrue(params.instructions().isEmpty, "Top-level instructions follow the input from GPT-6.2")
+
+            val input = params.input().orElseThrow().asResponse().map { it.easyInputMessage().orElseThrow() }
+            assertEquals(listOf(EasyInputMessage.Role.DEVELOPER, EasyInputMessage.Role.USER), input.map { it.role() })
+            assertEquals("You are terse.\nAnswer in English.", input[0].content().asTextInput())
+            assertEquals("Hello", input[1].content().asTextInput())
         }
 
         /**
@@ -161,7 +336,7 @@ class OpenAiResponsesChatModelTest {
                             .responses(listOf(ToolResponseMessage.ToolResponse("call_42", "lookup", "found")))
                             .build(),
                     ),
-                    OpenAiChatOptions.builder().model("gpt-5-pro").build(),
+                    OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build(),
                 )
             )
 
@@ -183,7 +358,7 @@ class OpenAiResponsesChatModelTest {
                 Prompt(
                     listOf(UserMessage("Hi")),
                     OpenAiChatOptions.builder()
-                        .model("gpt-5-pro")
+                        .model(OpenAiModels.GPT_5_PRO)
                         .toolCallbacks(listOf(toolCallback("lookup", "Looks things up")))
                         .build(),
                 )
@@ -207,7 +382,7 @@ class OpenAiResponsesChatModelTest {
                 Prompt(
                     listOf(UserMessage("Hi")),
                     OpenAiChatOptions.builder()
-                        .model("gpt-5-pro")
+                        .model(OpenAiModels.GPT_5_PRO)
                         .responseFormat(
                             OpenAiChatModel.ResponseFormat.builder()
                                 .type(OpenAiChatModel.ResponseFormat.Type.JSON_SCHEMA)
@@ -236,7 +411,7 @@ class OpenAiResponsesChatModelTest {
                 Prompt(
                     listOf(UserMessage("Hi")),
                     OpenAiChatOptions.builder()
-                        .model("gpt-5-pro")
+                        .model(OpenAiModels.GPT_5_PRO)
                         .responseFormat(
                             OpenAiChatModel.ResponseFormat.builder()
                                 .type(OpenAiChatModel.ResponseFormat.Type.JSON_SCHEMA)
@@ -278,7 +453,7 @@ class OpenAiResponsesChatModelTest {
                 Prompt(
                     listOf(UserMessage("Hi")),
                     OpenAiChatOptions.builder()
-                        .model("gpt-5-pro")
+                        .model(OpenAiModels.GPT_5_PRO)
                         .responseFormat(
                             OpenAiChatModel.ResponseFormat.builder()
                                 .type(OpenAiChatModel.ResponseFormat.Type.TEXT)
@@ -303,7 +478,7 @@ class OpenAiResponsesChatModelTest {
                 capture(
                     Prompt(
                         listOf(UserMessage("Hi")),
-                        OpenAiChatOptions.builder().model("gpt-5-pro").maxCompletionTokens(256).build(),
+                        OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).maxCompletionTokens(256).build(),
                     )
                 ).maxOutputTokens().orElse(null),
             )
@@ -313,7 +488,7 @@ class OpenAiResponsesChatModelTest {
                 capture(
                     Prompt(
                         listOf(UserMessage("Hi")),
-                        OpenAiChatOptions.builder().model("gpt-5-pro").maxTokens(128).build(),
+                        OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).maxTokens(128).build(),
                     )
                 ).maxOutputTokens().orElse(null),
                 "Options built elsewhere still use maxTokens",
@@ -333,7 +508,7 @@ class OpenAiResponsesChatModelTest {
                     Prompt(
                         listOf(UserMessage("Hi")),
                         OpenAiChatOptions.builder()
-                            .model("gpt-5-pro")
+                            .model(OpenAiModels.GPT_5_PRO)
                             .responseFormat(
                                 OpenAiChatModel.ResponseFormat.builder()
                                     .type(OpenAiChatModel.ResponseFormat.Type.JSON_SCHEMA)
@@ -361,7 +536,7 @@ class OpenAiResponsesChatModelTest {
                     Prompt(
                         listOf(UserMessage("Hi")),
                         OpenAiChatOptions.builder()
-                            .model("gpt-5-pro")
+                            .model(OpenAiModels.GPT_5_PRO)
                             .toolCallbacks(listOf(toolCallback("lookup", "Looks things up", "{ not json")))
                             .build(),
                     )
@@ -374,31 +549,97 @@ class OpenAiResponsesChatModelTest {
             )
         }
 
-        /** An image-bearing prompt sent as text alone yields a confident answer about nothing. */
-        @Test
-        fun `media is refused rather than silently dropped`() {
-            respondWith(textResponse("ok"))
+        private fun userContentOf(text: String?, vararg media: Media): List<ResponseInputContent> {
+            val message = UserMessage.builder().text(text ?: "").media(media.toList()).build()
+            val params = capture(Prompt(listOf(message), OpenAiChatOptions.builder().model(OpenAiModels.GPT_6_ASTRA).build()))
+            return params.input().orElseThrow().asResponse().single()
+                .easyInputMessage().orElseThrow().content().asResponseInputMessageContentList()
+        }
 
-            assertThrows(UnsupportedOperationException::class.java) {
-                model.call(
-                    Prompt(
-                        listOf(
-                            UserMessage.builder()
-                                .text("What is in this image?")
-                                .media(
-                                    listOf(
-                                        Media.builder()
-                                            .mimeType(MimeTypeUtils.IMAGE_PNG)
-                                            .data(ByteArrayResource(byteArrayOf(1, 2, 3)))
-                                            .build()
-                                    )
-                                )
-                                .build()
-                        ),
-                        OpenAiChatOptions.builder().model("gpt-5-pro").build(),
-                    )
-                )
-            }
+        private fun imageUrlOf(part: ResponseInputContent): String =
+            part.inputImage().orElseThrow().imageUrl().orElseThrow()
+
+        /** Image analysis and chat attachments reach GPT-6 over this transport, so images must arrive. */
+        @Test
+        fun `image bytes are sent as a data url after the text`() {
+            val parts = userContentOf(
+                "What is in this image?",
+                Media.builder().mimeType(MimeTypeUtils.IMAGE_PNG).data(ByteArrayResource(byteArrayOf(1, 2, 3))).build(),
+            )
+
+            assertEquals(2, parts.size)
+            assertEquals("What is in this image?", parts[0].inputText().orElseThrow().text())
+            assertEquals("data:image/png;base64,AQID", imageUrlOf(parts[1]))
+        }
+
+        @Test
+        fun `an image url is passed through and several images keep their order`() {
+            val parts = userContentOf(
+                "Compare",
+                Media.builder().mimeType(MimeTypeUtils.IMAGE_JPEG).data("https://example.com/a.jpg").build(),
+                Media.builder().mimeType(MimeTypeUtils.IMAGE_PNG).data(byteArrayOf(9)).build(),
+            )
+
+            assertEquals(listOf("https://example.com/a.jpg", "data:image/png;base64,CQ=="), parts.drop(1).map(::imageUrlOf))
+        }
+
+        @Test
+        fun `an image without text is sent as the image alone`() {
+            val parts = userContentOf(
+                null,
+                Media.builder().mimeType(MimeTypeUtils.IMAGE_PNG).data(byteArrayOf(1)).build(),
+            )
+
+            assertEquals(1, parts.size)
+            assertTrue(parts.single().isInputImage())
+        }
+
+        /** Spring AI keeps a `java.net.URL` as given, unlike a `URI`, which it turns into a string. */
+        @Test
+        fun `an image given as a java URL is passed through as its string`() {
+            val parts = userContentOf(
+                "What is this?",
+                Media.builder().mimeType(MimeTypeUtils.IMAGE_PNG).data(URL("https://example.com/a.png")).build(),
+            )
+
+            assertEquals("https://example.com/a.png", imageUrlOf(parts[1]))
+        }
+
+        /** `withDocument` works over Chat Completions, so it must keep working when a model moves here. */
+        @Test
+        fun `a document is sent as an input file with its data url and name`() {
+            val parts = userContentOf(
+                "Summarise this",
+                Media.builder().mimeType(MimeTypeUtils.parseMimeType("application/pdf"))
+                    .data(ByteArrayResource(byteArrayOf(1, 2, 3))).name("invoice.pdf").build(),
+            )
+
+            val file = parts[1].inputFile().orElseThrow()
+            assertEquals("data:application/pdf;base64,AQID", file.fileData().orElseThrow())
+            assertEquals("invoice.pdf", file.filename().orElseThrow())
+            assertTrue(file.fileUrl().isEmpty)
+        }
+
+        /** The Responses API fetches a file from a URL itself; a data URL is file data, not a URL to fetch. */
+        @Test
+        fun `a document given as a url is sent as a file url`() {
+            val parts = userContentOf(
+                "Summarise these",
+                Media.builder().mimeType(MimeTypeUtils.parseMimeType("application/pdf"))
+                    .data(URL("https://example.com/a.pdf")).build(),
+                Media.builder().mimeType(MimeTypeUtils.parseMimeType("application/pdf"))
+                    .data("https://example.com/b.pdf").build(),
+                Media.builder().mimeType(MimeTypeUtils.parseMimeType("application/pdf"))
+                    .data("data:application/pdf;base64,AQID").name("c.pdf").build(),
+            )
+
+            val files = parts.drop(1).map { it.inputFile().orElseThrow() }
+            assertEquals(
+                listOf("https://example.com/a.pdf", "https://example.com/b.pdf"),
+                files.take(2).map { it.fileUrl().orElseThrow() },
+            )
+            assertEquals("data:application/pdf;base64,AQID", files[2].fileData().orElseThrow())
+            assertEquals("c.pdf", files[2].filename().orElseThrow())
         }
 
         /**
@@ -418,7 +659,7 @@ class OpenAiResponsesChatModelTest {
             )
 
             assertEquals(
-                "gpt-5-pro",
+                OpenAiModels.GPT_5_PRO,
                 capture(Prompt(listOf(UserMessage("Hi")))).model().orElseThrow().asString(),
             )
         }
@@ -426,6 +667,20 @@ class OpenAiResponsesChatModelTest {
 
     @Nested
     inner class ResponseMapping {
+
+        @Test
+        fun `each response id is reported in standard response metadata`() {
+            respondWith(
+                textResponse("one", responseId = "resp_1"),
+                textResponse("two", responseId = "resp_2"),
+                textResponse("three", responseId = "resp_3"),
+            )
+
+            assertEquals(
+                listOf("resp_1", "resp_2", "resp_3"),
+                List(3) { model.call(Prompt("Hi")).metadata.id },
+            )
+        }
 
         @Test
         fun `text output becomes the assistant message`() {
@@ -499,7 +754,7 @@ class OpenAiResponsesChatModelTest {
         fun `model name is reported in the response metadata`() {
             respondWith(textResponse("ok"))
 
-            assertEquals("gpt-5-pro", model.call(Prompt("Hi")).metadata.model)
+            assertEquals(OpenAiModels.GPT_5_PRO, model.call(Prompt("Hi")).metadata.model)
         }
     }
 
@@ -673,7 +928,7 @@ class OpenAiResponsesChatModelTest {
         @Test
         fun `the published constructors still link`() {
             val type = OpenAiResponsesChatModel::class.java
-            val options = OpenAiChatOptions.builder().model("gpt-5-pro").build()
+            val options = OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build()
 
             type.getConstructor(
                 OpenAIClient::class.java, OpenAiChatOptions::class.java,
@@ -700,7 +955,7 @@ class OpenAiResponsesChatModelTest {
         fun `LlmService reports the Responses model as non-streaming after a single probe`() {
             val counting = ProbeCountingChatModel(model)
             val service = SpringAiLlmService(
-                name = "gpt-5-pro",
+                name = OpenAiModels.GPT_5_PRO,
                 provider = "openai",
                 chatModel = counting,
             )
@@ -712,7 +967,7 @@ class OpenAiResponsesChatModelTest {
 
         @Test
         fun `default options expose the configured model`() {
-            assertEquals("gpt-5-pro", model.defaultOptions.model)
+            assertEquals(OpenAiModels.GPT_5_PRO, model.defaultOptions.model)
         }
 
         /**
@@ -735,7 +990,7 @@ class OpenAiResponsesChatModelTest {
             }
             val observedModel = OpenAiResponsesChatModel(
                 client = client,
-                defaultOptions = OpenAiChatOptions.builder().model("gpt-5-pro").build(),
+                defaultOptions = OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build(),
                 observationRegistry = registry,
             )
             respondWith(textResponse("ok"))
@@ -762,7 +1017,7 @@ class OpenAiResponsesChatModelTest {
             }
             val observedModel = OpenAiResponsesChatModel(
                 client = client,
-                defaultOptions = OpenAiChatOptions.builder().model("gpt-5-pro").build(),
+                defaultOptions = OpenAiChatOptions.builder().model(OpenAiModels.GPT_5_PRO).build(),
                 observationRegistry = registry,
             )
             every { client.responses() } returns responseService
@@ -802,7 +1057,11 @@ class OpenAiResponsesChatModelTest {
             .totalTokens(inputTokens + outputTokens)
             .build()
 
-    private fun textResponse(text: String, usage: ResponseUsage? = null): Response =
+    private fun textResponse(
+        text: String,
+        usage: ResponseUsage? = null,
+        responseId: String = "resp_1",
+    ): Response =
         response(
             ResponseOutputItem.ofMessage(
                 ResponseOutputMessage.builder()
@@ -812,6 +1071,7 @@ class OpenAiResponsesChatModelTest {
                     .build()
             ),
             usage = usage,
+            responseId = responseId,
         )
 
     private fun response(
@@ -820,11 +1080,12 @@ class OpenAiResponsesChatModelTest {
         status: ResponseStatus? = null,
         error: ResponseError? = null,
         incompleteDetails: Response.IncompleteDetails? = null,
+        responseId: String = "resp_1",
     ): Response =
         Response.builder()
-            .id("resp_1")
+            .id(responseId)
             .createdAt(0.0)
-            .model("gpt-5-pro")
+            .model(OpenAiModels.GPT_5_PRO)
             .output(output.toList())
             .parallelToolCalls(false)
             .toolChoice(com.openai.models.responses.ToolChoiceOptions.AUTO)
