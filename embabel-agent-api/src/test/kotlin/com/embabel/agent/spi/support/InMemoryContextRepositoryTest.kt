@@ -221,4 +221,18 @@ class InMemoryContextRepositoryTest {
         assertEquals(0, repository.size())
         assertNull(repository.findById("ctx-zero"))
     }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.SECONDS)
+    fun `negative window size evicts without spinning infinitely`() {
+        repository = InMemoryContextRepository(ContextRepositoryProperties(windowSize = -1))
+        val context = mockk<Context> {
+            every { id } returns "ctx-neg"
+        }
+
+        repository.save(context)
+
+        assertEquals(0, repository.size())
+        assertNull(repository.findById("ctx-neg"))
+    }
 }

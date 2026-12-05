@@ -69,8 +69,10 @@ class InMemoryContext(
     }
 
     override fun populate(blackboard: Blackboard) {
-        val mapSnapshot = _map.toMap()
+        // Snapshot _entries before _map to match bind()'s write order (_map then _entries),
+        // preventing a concurrently bound value from leaking as an unbound standalone object.
         val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+        val mapSnapshot = _map.toMap()
         mapSnapshot.forEach { (k, v) -> blackboard[k] = v }
         val boundValues = mapSnapshot.values.toHashSet()
         entriesSnapshot.filterNot { it in boundValues }.forEach { blackboard.addObject(it) }

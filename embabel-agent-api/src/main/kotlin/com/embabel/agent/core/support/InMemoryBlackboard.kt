@@ -56,8 +56,7 @@ class InMemoryBlackboard(
         val protectedValues = protectedKeySnapshot.mapNotNull { _map[it] }.toSet()
 
         // Clear non-protected map entries
-        val keysToRemove = _map.keys.filter { it !in protectedKeySnapshot }
-        keysToRemove.forEach { _map.remove(it) }
+        _map.keys.removeIf { it !in protectedKeySnapshot }
 
         // Clear non-protected entries from the list
         synchronized(_entries) {

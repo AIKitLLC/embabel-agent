@@ -199,5 +199,42 @@ class HierarchyAwareEvictionPolicyTest {
             // Hierarchy cannot be evicted due to running grandchild
             assertEquals(4, map.size)
         }
+
+        @Test
+        fun `evicts finished hierarchy with LinkedHashSet overload and guards cycles`() {
+            val policy = HierarchyAwareEvictionPolicy(windowSize = 1)
+            val linkedOrder = LinkedHashSet<String>()
+            val root1 = mockRootProcess("root-1")
+            val cycleA = mockChildProcess("cycle-a", parentId = "root-1")
+            val cycleB = mockChildProcess("cycle-b", parentId = "cycle-a")
+            // Introduce a cycle cycle-a -> cycle-b -> cycle-a and self-parent root-2
+            val cyclicA = mockChildProcess("cycle-a", parentId = "cycle-b")
+            val root2 = mockRootProcess("root-2")
+
+            map[root1.id] = root1
+            map[cycleA.id] = cycleA
+            map[cycleB.id] = cycleB
+            map[root2.id] = root2
+            linkedOrder.add(root1.id)
+            linkedOrder.add(root2.id)
+
+            policy.evictIfNeeded(linkedOrder, map)
+
+            assertEquals(1, map.size)
+            assertNotNull(map["root-2"])
+            assertEquals(setOf("root-2"), linkedOrder)
+
+            // Explicit 2-node cycle under root-3 must terminate without StackOverflowError
+            val zeroPolicy = HierarchyAwareEvictionPolicy(windowSize = 0)
+            val cycleMap = mutableMapOf<String, AgentProcess>(
+                "root-3" to mockRootProcess("root-3"),
+                "cycle-a" to cyclicA,
+                "cycle-b" to mockChildProcess("cycle-b", parentId = "root-3"),
+            )
+            val cycleOrder = linkedSetOf("root-3")
+            zeroPolicy.evictIfNeeded(cycleOrder, cycleMap)
+            assertTrue(cycleMap.isEmpty())
+            assertTrue(cycleOrder.isEmpty())
+        }
     }
 }

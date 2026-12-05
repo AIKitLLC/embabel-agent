@@ -300,31 +300,43 @@ class InMemoryContextTest {
         @Test
         fun `populate is thread-safe under concurrent bind and addObject`() {
             val context = InMemoryContext("concurrent-context")
-            val executor = Executors.newFixedThreadPool(4)
+            val workerCount = 3
+            val executor = Executors.newFixedThreadPool(workerCount)
+            val ready = CountDownLatch(workerCount)
             val start = CountDownLatch(1)
             val iterations = 500
 
             try {
                 val futures = listOf(
                     executor.submit(Callable {
+                        ready.countDown()
                         assertTrue(start.await(5, TimeUnit.SECONDS))
                         repeat(iterations) { i ->
                             context.bind("k-$i", "v-$i")
                         }
                     }),
                     executor.submit(Callable {
+                        ready.countDown()
                         assertTrue(start.await(5, TimeUnit.SECONDS))
                         repeat(iterations) { i ->
                             context.addObject("unbound-$i")
                         }
                     }),
                     executor.submit(Callable {
+                        ready.countDown()
                         assertTrue(start.await(5, TimeUnit.SECONDS))
                         repeat(iterations) {
-                            context.populate(TestBlackboard())
+                            val bb = TestBlackboard()
+                            context.populate(bb)
+                            // Bound values ("v-*") must never leak as unbound standalone objects
+                            assertTrue(
+                                bb.addedObjects.none { it is String && it.startsWith("v-") },
+                                "Bound value leaked into unbound addedObjects: ${bb.addedObjects}",
+                            )
                         }
                     }),
                 )
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
                 start.countDown()
                 futures.forEach { it.get(15, TimeUnit.SECONDS) }
             } finally {

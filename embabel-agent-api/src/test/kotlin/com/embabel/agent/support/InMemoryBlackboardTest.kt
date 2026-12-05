@@ -80,13 +80,13 @@ class InMemoryBlackboardTest : AbstractBlackboardTest() {
             val creatorCalls = AtomicInteger(0)
 
             try {
-                val futures = (1..threadCount).map {
+                val futures = (1..threadCount).map { workerIdx ->
                     executor.submit(Callable {
                         ready.countDown()
                         assertTrue(start.await(5, TimeUnit.SECONDS))
                         blackboard.getOrPut("shared-key") {
                             creatorCalls.incrementAndGet()
-                            Dog("created-${Thread.currentThread().id}")
+                            Dog("created-$workerIdx")
                         }
                     })
                 }
