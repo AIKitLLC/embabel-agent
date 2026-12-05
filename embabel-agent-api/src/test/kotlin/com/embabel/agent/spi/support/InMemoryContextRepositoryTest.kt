@@ -22,6 +22,8 @@ import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
 
 class InMemoryContextRepositoryTest {
 
@@ -204,5 +206,19 @@ class InMemoryContextRepositoryTest {
         val defaultRepo = InMemoryContextRepository()
         val properties = ContextRepositoryProperties()
         assertEquals(1000, properties.windowSize)
+    }
+
+    @Test
+    @Timeout(value = 2, unit = TimeUnit.SECONDS)
+    fun `zero window size evicts without spinning infinitely`() {
+        repository = InMemoryContextRepository(ContextRepositoryProperties(windowSize = 0))
+        val context = mockk<Context> {
+            every { id } returns "ctx-zero"
+        }
+
+        repository.save(context)
+
+        assertEquals(0, repository.size())
+        assertNull(repository.findById("ctx-zero"))
     }
 }

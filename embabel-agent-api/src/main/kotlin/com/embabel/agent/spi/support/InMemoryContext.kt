@@ -69,7 +69,10 @@ class InMemoryContext(
     }
 
     override fun populate(blackboard: Blackboard) {
-        _map.forEach { (k, v) -> blackboard[k] = v }
-        _entries.filterNot { _map.values.contains(it) }.forEach { blackboard.addObject(it) }
+        val mapSnapshot = _map.toMap()
+        val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+        mapSnapshot.forEach { (k, v) -> blackboard[k] = v }
+        val boundValues = mapSnapshot.values.toHashSet()
+        entriesSnapshot.filterNot { it in boundValues }.forEach { blackboard.addObject(it) }
     }
 }

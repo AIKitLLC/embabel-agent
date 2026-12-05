@@ -19,6 +19,10 @@ import com.embabel.agent.core.Blackboard
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Tests for [InMemoryContext].
@@ -291,6 +295,41 @@ class InMemoryContextTest {
 
             assertTrue(blackboard.map.isEmpty())
             assertTrue(blackboard.addedObjects.isEmpty())
+        }
+
+        @Test
+        fun `populate is thread-safe under concurrent bind and addObject`() {
+            val context = InMemoryContext("concurrent-context")
+            val executor = Executors.newFixedThreadPool(4)
+            val start = CountDownLatch(1)
+            val iterations = 500
+
+            try {
+                val futures = listOf(
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            context.bind("k-$i", "v-$i")
+                        }
+                    }),
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            context.addObject("unbound-$i")
+                        }
+                    }),
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            context.populate(TestBlackboard())
+                        }
+                    }),
+                )
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 

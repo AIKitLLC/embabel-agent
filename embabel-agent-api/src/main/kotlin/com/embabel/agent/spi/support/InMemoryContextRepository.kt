@@ -20,7 +20,6 @@ import com.embabel.agent.spi.ContextRepository
 import com.embabel.agent.spi.config.spring.ContextRepositoryProperties
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -34,7 +33,8 @@ class InMemoryContextRepository(
 ) : ContextRepository {
 
     private val map: ConcurrentHashMap<String, Context> = ConcurrentHashMap()
-    private val accessOrder: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+    // Guarded by [lock.write]; LinkedHashSet gives O(1) remove/re-insert and FIFO eviction.
+    private val accessOrder: LinkedHashSet<String> = LinkedHashSet()
     private val lock = ReentrantReadWriteLock()
 
     override fun create(): Context {
@@ -51,20 +51,18 @@ class InMemoryContextRepository(
 
     override fun save(context: Context): Context = lock.write {
         val persistentId = context.id ?: UUID.randomUUID().toString()
+        val maxWindowSize = properties.windowSize.coerceAtLeast(0)
 
-        // If this process already exists, remove it from access order to re-add at end
-        if (map.containsKey(persistentId)) {
-            accessOrder.remove(persistentId)
-        }
-
+        // Move existing entry to the end of access order in O(1)
+        accessOrder.remove(persistentId)
         map[persistentId] = context
-        accessOrder.offer(persistentId)
+        accessOrder.add(persistentId)
 
-        while (map.size > properties.windowSize) {
-            val oldestId = accessOrder.poll()
-            if (oldestId != null) {
-                map.remove(oldestId)
-            }
+        val iterator = accessOrder.iterator()
+        while (map.size > maxWindowSize && iterator.hasNext()) {
+            val oldestId = iterator.next()
+            iterator.remove()
+            map.remove(oldestId)
         }
         context
     }
