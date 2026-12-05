@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class NamedEntityInvocationHandlerTest {
 
@@ -37,6 +42,9 @@ class NamedEntityInvocationHandlerTest {
 
         @Relationship  // Defaults to "HAS_EMPLOYER"
         fun getEmployer(): Company?
+
+        @Relationship("HAS_EMPLOYER")
+        fun getEmployers(): List<Company>
 
         /**
          * Business logic method that invokes relationship methods.
@@ -210,6 +218,93 @@ class NamedEntityInvocationHandlerTest {
             // Second call should return cached result
             val addresses2 = person.getAddresses()
             assertEquals(1, addresses2.size) // Still 1, cached
+        }
+
+        @Test
+        fun `null relationship result is cached and navigator is queried once`() {
+            val lookups = AtomicInteger(0)
+            val countingNavigator = object : RelationshipNavigator {
+                override fun findRelated(
+                    source: RetrievableIdentifier,
+                    relationshipName: String,
+                    direction: RelationshipDirection,
+                ): List<NamedEntityData> {
+                    lookups.incrementAndGet()
+                    return emptyList()
+                }
+            }
+            val personData = createPerson("p1", "John", 30)
+            val person = personData.toInstance<Person>(countingNavigator, Person::class.java)
+
+            assertNull(person.getEmployer())
+            assertNull(person.getEmployer())
+            assertEquals(1, lookups.get(), "missing nullable relationship should be cached after first lookup")
+        }
+
+        @Test
+        fun `same relationship with nullable and collection return types do not collide in cache`() {
+            // Empty case: nullable getter caches null, collection getter must still return emptyList()
+            val emptyPerson = createPerson("p-empty", "Alice", 28).toInstance<Person>(navigator, Person::class.java)
+            assertNull(emptyPerson.getEmployer())
+            assertEquals(emptyList<Company>(), emptyPerson.getEmployers())
+
+            // Non-empty case: nullable getter caches single Company, collection getter returns List<Company>
+            val company = createCompany("c1", "Acme Corp", "Technology")
+            navigator.addRelationship("p-full", "HAS_EMPLOYER", RelationshipDirection.OUTGOING, company)
+            val fullPerson = createPerson("p-full", "Bob", 35).toInstance<Person>(navigator, Person::class.java)
+            assertEquals("Acme Corp", fullPerson.getEmployer()?.name)
+            assertEquals(listOf("Acme Corp"), fullPerson.getEmployers().map { it.name })
+        }
+
+        @Test
+        fun `concurrent relationship lookups invoke navigator once per cache key`() {
+            val company = createCompany("c1", "Acme Corp", "Technology")
+            val employerLookups = AtomicInteger(0)
+            val addressLookups = AtomicInteger(0)
+            val countingNavigator = object : RelationshipNavigator {
+                override fun findRelated(
+                    source: RetrievableIdentifier,
+                    relationshipName: String,
+                    direction: RelationshipDirection,
+                ): List<NamedEntityData> {
+                    return when (relationshipName) {
+                        "HAS_EMPLOYER" -> {
+                            employerLookups.incrementAndGet()
+                            listOf(company)
+                        }
+                        "HAS_ADDRESS" -> {
+                            addressLookups.incrementAndGet()
+                            emptyList()
+                        }
+                        else -> emptyList()
+                    }
+                }
+            }
+            val person = createPerson("p1", "John", 30).toInstance<Person>(countingNavigator, Person::class.java)
+
+            val threadCount = 8
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val ready = CountDownLatch(threadCount)
+            val start = CountDownLatch(1)
+            try {
+                val futures = (1..threadCount).map {
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(100) {
+                            assertEquals("Acme Corp", person.getEmployer()?.name)
+                            assertTrue(person.getAddresses().isEmpty())
+                        }
+                    })
+                }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+                assertEquals(1, employerLookups.get())
+                assertEquals(1, addressLookups.get())
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 

@@ -21,6 +21,7 @@ import java.lang.invoke.MethodType
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Method
 import java.lang.reflect.ParameterizedType
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * InvocationHandler that backs a [NamedEntity] instance with a property map.
@@ -44,8 +45,8 @@ internal class NamedEntityInvocationHandler(
     private val interfaces: Array<out Class<*>> = emptyArray(),
 ) : InvocationHandler {
 
-    // Cache for lazy-loaded relationships
-    private val relationshipCache = mutableMapOf<String, Any?>()
+    // Thread-safe cache for lazy-loaded relationships; NULL_SENTINEL distinguishes cached null from absent.
+    private val relationshipCache = ConcurrentHashMap<String, Any>()
 
     override fun invoke(proxy: Any, method: Method, args: Array<out Any>?): Any? {
         return when (val methodName = method.name) {
@@ -154,23 +155,21 @@ internal class NamedEntityInvocationHandler(
     private fun handleRelationship(method: Method, relationship: Relationship): Any? {
         // Derive relationship name if not specified
         val relationshipName = relationship.name.ifEmpty { deriveRelationshipName(method.name) }
-        val cacheKey = "$relationshipName:${relationship.direction}"
+        // Include generic return type so T? and List<T> getters for the same relationship do not collide.
+        val cacheKey = "$relationshipName:${relationship.direction}:${method.genericReturnType.typeName}"
 
-        // Return cached value if available
-        relationshipCache[cacheKey]?.let { return it }
-
-        val entityId = properties["id"] as? String ?: return null
-        val entityType = labels.firstOrNull() ?: "Entity"
-        val source = RetrievableIdentifier(id = entityId, type = entityType)
-        val relatedEntities = navigator!!.findRelated(
-            source,
-            relationshipName,
-            relationship.direction
-        )
-
-        val result = hydrateRelationshipResult(method, relatedEntities)
-        relationshipCache[cacheKey] = result
-        return result
+        val cached = relationshipCache.computeIfAbsent(cacheKey) {
+            val entityId = properties["id"] as? String ?: return@computeIfAbsent NULL_SENTINEL
+            val entityType = labels.firstOrNull() ?: "Entity"
+            val source = RetrievableIdentifier(id = entityId, type = entityType)
+            val relatedEntities = navigator!!.findRelated(
+                source,
+                relationshipName,
+                relationship.direction
+            )
+            hydrateRelationshipResult(method, relatedEntities) ?: NULL_SENTINEL
+        }
+        return if (cached === NULL_SENTINEL) null else cached
     }
 
     /**
@@ -231,5 +230,9 @@ internal class NamedEntityInvocationHandler(
         } catch (_: Exception) {
             null
         }
+    }
+
+    private companion object {
+        val NULL_SENTINEL = Any()
     }
 }
