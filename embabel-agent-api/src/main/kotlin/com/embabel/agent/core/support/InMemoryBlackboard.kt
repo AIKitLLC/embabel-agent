@@ -30,31 +30,33 @@ class InMemoryBlackboard(
     override val blackboardId: String = UUID.randomUUID().toString(),
 ) : Blackboard {
 
-    private val _map: MutableMap<String, Any> = ConcurrentHashMap()
+    private val _map: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
     private val _entries: MutableList<Any> = Collections.synchronizedList(mutableListOf())
-    private val hiddens: MutableSet<Any> = Collections.synchronizedSet(mutableSetOf())
-    private val protectedKeys: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    private val hiddens: MutableSet<Any> = ConcurrentHashMap.newKeySet()
+    private val protectedKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     override fun spawn(): Blackboard {
+        val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+        val mapSnapshot = _map.toMap()
+        val hiddensSnapshot = hiddens.toSet()
+        val protectedSnapshot = protectedKeys.toSet()
         return InMemoryBlackboard().apply {
-            _map.putAll(this@InMemoryBlackboard._map)
-            synchronized(_entries) {
-                _entries.addAll(this@InMemoryBlackboard._entries)
-            }
+            _map.putAll(mapSnapshot)
+            _entries.addAll(entriesSnapshot)
             // Also copy the hidden objects. They are already in the entries above,
             // so without this they would show up again in the child.
-            hiddens.addAll(this@InMemoryBlackboard.hiddens)
-            protectedKeys.addAll(this@InMemoryBlackboard.protectedKeys)
+            hiddens.addAll(hiddensSnapshot)
+            protectedKeys.addAll(protectedSnapshot)
         }
     }
 
     override fun clear() {
         // Preserve protected bindings and their values
-        val protectedValues = protectedKeys.mapNotNull { _map[it] }.toSet()
+        val protectedKeySnapshot = protectedKeys.toSet()
+        val protectedValues = protectedKeySnapshot.mapNotNull { _map[it] }.toSet()
 
         // Clear non-protected map entries
-        val keysToRemove = _map.keys - protectedKeys
-        keysToRemove.forEach { _map.remove(it) }
+        _map.keys.removeIf { it !in protectedKeySnapshot }
 
         // Clear non-protected entries from the list
         synchronized(_entries) {
@@ -72,8 +74,10 @@ class InMemoryBlackboard(
     fun isHidden(what: Any): Boolean = hiddens.contains(what)
 
     override val objects: List<Any>
-        get() = synchronized(_entries) {
-            (_entries - hiddens).toList() // Return a snapshot to avoid concurrent modification
+        get() {
+            val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+            if (hiddens.isEmpty()) return entriesSnapshot
+            return entriesSnapshot.filterNot { it in hiddens }
         }
 
     override fun get(name: String): Any? {
@@ -116,11 +120,12 @@ class InMemoryBlackboard(
         bind(key, value)
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : Any> getOrPut(
         name: String,
         creator: () -> V,
     ): V {
-        val entry = _map.getOrPut(name, creator)
+        val entry = _map.computeIfAbsent(name) { creator() }
         return entry as V
     }
 

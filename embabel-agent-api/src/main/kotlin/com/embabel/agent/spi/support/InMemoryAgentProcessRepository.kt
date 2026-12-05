@@ -19,7 +19,6 @@ import com.embabel.agent.core.AbstractAgentProcessRepository
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.spi.config.spring.ProcessRepositoryProperties
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -33,7 +32,8 @@ class InMemoryAgentProcessRepository(
 ) : AbstractAgentProcessRepository() {
 
     private val map: ConcurrentHashMap<String, AgentProcess> = ConcurrentHashMap()
-    private val accessOrder: ConcurrentLinkedQueue<String> = ConcurrentLinkedQueue()
+    // Guarded by [lock.write]; LinkedHashSet gives O(1) size, remove, and FIFO ordering.
+    private val accessOrder: LinkedHashSet<String> = LinkedHashSet()
     private val lock = ReentrantReadWriteLock()
     private val evictionPolicy = HierarchyAwareEvictionPolicy(properties.windowSize)
 
@@ -48,17 +48,14 @@ class InMemoryAgentProcessRepository(
     override fun doSave(agentProcess: AgentProcess): AgentProcess = lock.write {
         val processId = agentProcess.id
 
-        // If this process already exists, remove it from access order to re-add at end
-        if (map.containsKey(processId)) {
-            accessOrder.remove(processId)
-        }
-
+        // Move existing root entry to the end of access order in O(1)
+        accessOrder.remove(processId)
         map[processId] = agentProcess
 
         // Only track root processes for eviction.
         // Child processes are evicted together with their parent hierarchy.
         if (agentProcess.isRootProcess) {
-            accessOrder.offer(processId)
+            accessOrder.add(processId)
             evictionPolicy.evictIfNeeded(accessOrder, map)
         }
 

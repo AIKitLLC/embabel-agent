@@ -199,5 +199,53 @@ class HierarchyAwareEvictionPolicyTest {
             // Hierarchy cannot be evicted due to running grandchild
             assertEquals(4, map.size)
         }
+
+        @Test
+        fun `evicts finished hierarchy with LinkedHashSet overload`() {
+            val policy = HierarchyAwareEvictionPolicy(windowSize = 1)
+            val linkedOrder = LinkedHashSet<String>()
+            val root1 = mockRootProcess("root-1")
+            val child = mockChildProcess("child-1", parentId = "root-1")
+            val grandchild = mockChildProcess("grandchild-1", parentId = "child-1")
+            val root2 = mockRootProcess("root-2")
+
+            map[root1.id] = root1
+            map[child.id] = child
+            map[grandchild.id] = grandchild
+            map[root2.id] = root2
+            linkedOrder.add(root1.id)
+            linkedOrder.add(root2.id)
+
+            policy.evictIfNeeded(linkedOrder, map)
+
+            assertEquals(1, map.size)
+            assertNotNull(map["root-2"])
+            assertEquals(setOf("root-2"), linkedOrder)
+        }
+
+        @Test
+        fun `guards against cyclic parent references and self-parent without StackOverflowError`() {
+            val zeroPolicy = HierarchyAwareEvictionPolicy(windowSize = 0)
+
+            // Actual 2-node parent cycle: cycle-a <-> cycle-b
+            val cycleA = mockChildProcess("cycle-a", parentId = "cycle-b")
+            val cycleB = mockChildProcess("cycle-b", parentId = "cycle-a")
+            val cycleMap = mutableMapOf<String, AgentProcess>(
+                "cycle-a" to cycleA,
+                "cycle-b" to cycleB,
+            )
+            val cycleOrder = linkedSetOf("cycle-a")
+            zeroPolicy.evictIfNeeded(cycleOrder, cycleMap)
+            assertTrue(cycleMap.isEmpty())
+            assertTrue(cycleOrder.isEmpty())
+
+            // Actual self-parent: self -> self
+            val self = mockChildProcess("self", parentId = "self")
+            val selfMap = mutableMapOf<String, AgentProcess>("self" to self)
+            val selfOrder = linkedSetOf("self")
+            zeroPolicy.evictIfNeeded(selfOrder, selfMap)
+            assertTrue(selfMap.isEmpty())
+            assertTrue(selfOrder.isEmpty())
+        }
     }
 }

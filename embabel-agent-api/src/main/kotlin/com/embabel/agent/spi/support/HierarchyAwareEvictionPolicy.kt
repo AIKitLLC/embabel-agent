@@ -43,11 +43,43 @@ internal class HierarchyAwareEvictionPolicy(private val windowSize: Int) {
      * @param map The process map to evict from
      */
     fun evictIfNeeded(accessOrder: Queue<String>, map: MutableMap<String, AgentProcess>) {
-        while (accessOrder.size > windowSize) {
-            val oldestRootId = accessOrder.peek() ?: break
-            if (isHierarchyFinished(oldestRootId, map)) {
-                accessOrder.poll()
-                evictHierarchy(oldestRootId, map, accessOrder)
+        evictInternal(
+            accessOrder = accessOrder,
+            peekOldest = { accessOrder.peek() },
+            removeOldest = { accessOrder.poll() },
+            map = map,
+        )
+    }
+
+    fun evictIfNeeded(accessOrder: LinkedHashSet<String>, map: MutableMap<String, AgentProcess>) {
+        evictInternal(
+            accessOrder = accessOrder,
+            peekOldest = { accessOrder.firstOrNull() },
+            removeOldest = { id -> accessOrder.remove(id) },
+            map = map,
+        )
+    }
+
+    private inline fun evictInternal(
+        accessOrder: MutableCollection<String>,
+        peekOldest: () -> String?,
+        removeOldest: (String) -> Unit,
+        map: MutableMap<String, AgentProcess>,
+    ) {
+        val maxWindow = windowSize.coerceAtLeast(0)
+        if (accessOrder.size <= maxWindow) return
+        var childrenByParent: Map<String, List<AgentProcess>>? = null
+        while (accessOrder.size > maxWindow) {
+            val oldestRootId = peekOldest() ?: break
+            // Fast path: avoid scanning map.values when the head root is still running.
+            val root = map[oldestRootId]
+            if (root != null && !root.finished) {
+                break
+            }
+            val index = childrenByParent ?: indexChildrenByParent(map).also { childrenByParent = it }
+            if (isHierarchyFinished(oldestRootId, map, index, HashSet())) {
+                removeOldest(oldestRootId)
+                evictHierarchy(oldestRootId, map, accessOrder, index, HashSet())
             } else {
                 // Oldest hierarchy still running - stop eviction attempts
                 // to preserve FIFO order and prevent skipping
@@ -56,14 +88,32 @@ internal class HierarchyAwareEvictionPolicy(private val windowSize: Int) {
         }
     }
 
+    private fun indexChildrenByParent(map: Map<String, AgentProcess>): Map<String, List<AgentProcess>> {
+        val children = HashMap<String, MutableList<AgentProcess>>()
+        for (process in map.values) {
+            val parentId = process.parentId ?: continue
+            if (parentId == process.id) continue
+            children.computeIfAbsent(parentId) { mutableListOf() }.add(process)
+        }
+        return children
+    }
+
     /**
      * Check if the entire process hierarchy (process + all descendants) is finished.
      * Returns true only if the process AND all its children recursively are finished.
      */
-    private fun isHierarchyFinished(processId: String, map: Map<String, AgentProcess>): Boolean {
+    private fun isHierarchyFinished(
+        processId: String,
+        map: Map<String, AgentProcess>,
+        childrenByParent: Map<String, List<AgentProcess>>,
+        visited: MutableSet<String>,
+    ): Boolean {
+        if (!visited.add(processId)) return true
         val process = map[processId] ?: return true
         if (!process.finished) return false
-        return findChildrenOf(processId, map).all { isHierarchyFinished(it.id, map) }
+        return childrenByParent[processId].orEmpty().all {
+            isHierarchyFinished(it.id, map, childrenByParent, visited)
+        }
     }
 
     /**
@@ -73,15 +123,15 @@ internal class HierarchyAwareEvictionPolicy(private val windowSize: Int) {
     private fun evictHierarchy(
         processId: String,
         map: MutableMap<String, AgentProcess>,
-        accessOrder: Queue<String>,
+        accessOrder: MutableCollection<String>,
+        childrenByParent: Map<String, List<AgentProcess>>,
+        visited: MutableSet<String>,
     ) {
-        findChildrenOf(processId, map).forEach { child ->
-            evictHierarchy(child.id, map, accessOrder)
+        if (!visited.add(processId)) return
+        childrenByParent[processId].orEmpty().forEach { child ->
+            evictHierarchy(child.id, map, accessOrder, childrenByParent, visited)
         }
         map.remove(processId)
         accessOrder.remove(processId)
     }
-
-    private fun findChildrenOf(parentId: String, map: Map<String, AgentProcess>): List<AgentProcess> =
-        map.values.filter { it.parentId == parentId }
 }

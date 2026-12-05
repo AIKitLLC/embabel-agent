@@ -20,7 +20,15 @@ import com.embabel.agent.core.support.InMemoryBlackboard
 import com.embabel.agent.core.support.InternalAgentStateApi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Tests for InMemoryBlackboard implementation.
@@ -57,6 +65,100 @@ class InMemoryBlackboardTest : AbstractBlackboardTest() {
         assertEquals(listOf(visible), blackboard.objects)
         // The parent can still find that object by name
         assertEquals(visible, blackboard["visible"])
+    }
+
+    @Nested
+    inner class ConcurrencyTests {
+
+        @Test
+        fun `getOrPut invokes creator once and returns the same instance under contention`() {
+            val blackboard = InMemoryBlackboard()
+            val threadCount = 8
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val ready = CountDownLatch(threadCount)
+            val start = CountDownLatch(1)
+            val creatorCalls = AtomicInteger(0)
+
+            try {
+                val futures = (1..threadCount).map { workerIdx ->
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        blackboard.getOrPut("shared-key") {
+                            creatorCalls.incrementAndGet()
+                            Dog("created-$workerIdx")
+                        }
+                    })
+                }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                start.countDown()
+
+                val results = futures.map { it.get(5, TimeUnit.SECONDS) }
+                assertEquals(1, creatorCalls.get(), "creator should run exactly once for a missing key")
+                val first = results.first()
+                results.forEach { assertSame(first, it) }
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+
+        @Test
+        @OptIn(InternalAgentStateApi::class)
+        fun `concurrent bind hide clear spawn objects and internalState never throw`() {
+            val blackboard = InMemoryBlackboard()
+            val workerCount = 6
+            val iterations = 400
+            val executor = Executors.newFixedThreadPool(workerCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val tasks = listOf(
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            val dog = Dog("w1-$i")
+                            blackboard.bind("k-$i", dog)
+                            if (i % 3 == 0) blackboard.hide(dog)
+                        }
+                    },
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            blackboard.bindProtected("p-${i % 10}", Dog("prot-$i"))
+                        }
+                    },
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            blackboard.spawn()
+                        }
+                    },
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            blackboard.objects
+                        }
+                    },
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            blackboard.internalState()
+                        }
+                    },
+                    Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations / 4) {
+                            blackboard.clear()
+                        }
+                    },
+                )
+                val futures = tasks.map { executor.submit(it) }
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 }
 
