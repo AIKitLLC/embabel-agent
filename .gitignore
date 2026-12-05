@@ -47,6 +47,5 @@ my-doc/
 .arcade-out/
 .attest-out/
 .redteam-out/
-.redteam-doctrine-src/
 __pycache__/
 *.pyc
