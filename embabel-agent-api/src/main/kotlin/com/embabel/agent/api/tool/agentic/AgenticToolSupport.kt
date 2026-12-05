@@ -104,8 +104,9 @@ class ArtifactCollector {
     }
 
     fun addAll(artifacts: Iterable<Any>) {
+        val snapshot = if (artifacts is Collection<Any>) artifacts else artifacts.toList()
         synchronized(lock) {
-            _artifacts.addAll(artifacts)
+            _artifacts.addAll(snapshot)
         }
     }
 }

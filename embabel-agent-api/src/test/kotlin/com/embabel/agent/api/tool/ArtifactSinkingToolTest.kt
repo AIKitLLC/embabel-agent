@@ -16,6 +16,7 @@
 package com.embabel.agent.api.tool
 
 import com.embabel.agent.api.tool.Tool
+import com.embabel.agent.api.tool.agentic.ArtifactCollector
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.core.Blackboard
 import io.mockk.every
@@ -520,6 +521,48 @@ class ArtifactSinkingToolTest {
 
             assertEquals(listOf("item"), target)
         }
+
+        @Test
+        fun `collects all artifacts safely under concurrency`() {
+            val sink = ListSink()
+            val collector = ArtifactCollector()
+            val threadCount = 8
+            val itemsPerThread = 250
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val ready = CountDownLatch(threadCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val futures = (0 until threadCount).map { t ->
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(itemsPerThread) { i ->
+                            val item = "item-$t-$i"
+                            sink.accept(item)
+                            collector.add(item)
+                            if (i % 10 == 0) {
+                                sink.items()
+                                collector.artifacts
+                            }
+                        }
+                    })
+                }
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+
+                val expected = (0 until threadCount).flatMap { t ->
+                    (0 until itemsPerThread).map { i -> "item-$t-$i" }
+                }.toSet()
+                assertEquals(expected, sink.items().toSet())
+                assertEquals(expected.size, sink.items().size)
+                assertEquals(expected, collector.artifacts.toSet())
+                assertEquals(expected.size, collector.artifacts.size)
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 
     @Nested
@@ -706,33 +749,6 @@ class ArtifactSinkingToolTest {
             verify { mockBlackboard.addObject("yes") }
             verify { mockBlackboard.addObject("yes2") }
             verify(exactly = 0) { mockBlackboard.addObject("no") }
-        }
-
-        @Test
-        fun `ListSink collects all artifacts safely under concurrency`() {
-            val sink = ListSink()
-            val threadCount = 8
-            val itemsPerThread = 250
-            val executor = Executors.newFixedThreadPool(threadCount)
-            val start = CountDownLatch(1)
-
-            try {
-                val futures = (0 until threadCount).map { t ->
-                    executor.submit(Callable {
-                        assertTrue(start.await(5, TimeUnit.SECONDS))
-                        repeat(itemsPerThread) { i ->
-                            sink.accept("item-$t-$i")
-                            if (i % 10 == 0) sink.items()
-                        }
-                    })
-                }
-                start.countDown()
-                futures.forEach { it.get(15, TimeUnit.SECONDS) }
-
-                assertEquals(threadCount * itemsPerThread, sink.items().size)
-            } finally {
-                executor.shutdownNow()
-            }
         }
     }
 

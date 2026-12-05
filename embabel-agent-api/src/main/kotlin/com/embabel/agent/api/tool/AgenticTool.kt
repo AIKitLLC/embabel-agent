@@ -125,10 +125,11 @@ data class AgenticTool(
             .generateText(input)
 
         // Return with artifact(s) if any were captured, otherwise just text
-        return when (artifacts.size) {
+        val capturedArtifacts = sink.items()
+        return when (capturedArtifacts.size) {
             0 -> Tool.Result.text(output)
-            1 -> Tool.Result.withArtifact(output, artifacts.single())
-            else -> Tool.Result.withArtifact(output, artifacts.toList())
+            1 -> Tool.Result.withArtifact(output, capturedArtifacts.single())
+            else -> Tool.Result.withArtifact(output, capturedArtifacts)
         }
     }
 

@@ -17,6 +17,7 @@ package com.embabel.agent.api.tool.agentic
 
 import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.core.AgentProcess
+import java.util.concurrent.LinkedBlockingQueue
 import org.slf4j.LoggerFactory
 import java.util.function.BiPredicate
 
@@ -95,12 +96,13 @@ class DomainToolTracker(
 ) {
     private val logger = LoggerFactory.getLogger(javaClass)
 
-    // Map from domain class to current bound instance (if any)
-    private val boundInstances = java.util.concurrent.ConcurrentHashMap<Class<*>, Any>()
-    private val autoDiscoveryLock = Any()
+    // Single lock guards all reads/writes of boundInstances so auto-discovery clear+put
+    // cannot expose a torn empty state to concurrent readers.
+    private val boundLock = Any()
+    private val boundInstances = mutableMapOf<Class<*>, Any>()
 
     // Buffer for tools discovered via auto-discovery, drained by ToolChainingInjectionStrategy
-    private val pendingTools = java.util.concurrent.LinkedBlockingQueue<Tool>()
+    private val pendingTools = LinkedBlockingQueue<Tool>()
 
     /**
      * Check if the given artifact is a single instance of a registered domain class
@@ -140,7 +142,9 @@ class DomainToolTracker(
         }
 
         // Bind the instance (replaces any previous binding - "last wins")
-        boundInstances[source.type] = artifact
+        synchronized(boundLock) {
+            boundInstances[source.type] = artifact
+        }
 
         // Extract tools from the instance
         val tools = Tool.safelyFromInstance(artifact)
@@ -167,7 +171,7 @@ class DomainToolTracker(
         }
 
         // Atomically replace all previous bindings (auto-discovery keeps only the last)
-        synchronized(autoDiscoveryLock) {
+        synchronized(boundLock) {
             boundInstances.clear()
             boundInstances[artifactClass] = artifact
         }
@@ -199,12 +203,16 @@ class DomainToolTracker(
      * Get the currently bound instance for a domain class, if any.
      */
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> getBoundInstance(type: Class<T>): T? = boundInstances[type] as? T
+    fun <T : Any> getBoundInstance(type: Class<T>): T? = synchronized(boundLock) {
+        boundInstances[type] as? T
+    }
 
     /**
      * Check if an instance is bound for the given type.
      */
-    fun hasBoundInstance(type: Class<*>): Boolean = boundInstances.containsKey(type)
+    fun hasBoundInstance(type: Class<*>): Boolean = synchronized(boundLock) {
+        boundInstances.containsKey(type)
+    }
 
     companion object {
         /**

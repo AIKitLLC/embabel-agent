@@ -16,18 +16,18 @@
 package com.embabel.agent.api.tool.agentic.playbook
 
 import com.embabel.agent.api.tool.Tool
-import com.embabel.agent.core.support.InMemoryBlackboard
-import java.util.concurrent.Callable
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import com.embabel.agent.core.Blackboard
+import com.embabel.agent.core.support.InMemoryBlackboard
 import com.embabel.common.ai.model.LlmOptions
 import io.mockk.every
 import io.mockk.mockk
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Test artifact class.
@@ -362,6 +362,47 @@ class PlaybookToolTest {
             assertThat(context.artifacts).hasSize(1)
             assertThat(context.iterationCount).isEqualTo(1)
         }
+
+        @Test
+        fun `should record calls and artifacts safely under concurrency`() {
+            val state = PlaybookState(blackboard = InMemoryBlackboard())
+            val threadCount = 8
+            val callsPerThread = 200
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val ready = CountDownLatch(threadCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val futures = (0 until threadCount).map { t ->
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue()
+                        repeat(callsPerThread) { i ->
+                            state.recordToolCall("tool-$t-$i")
+                            state.recordArtifact("artifact-$t-$i")
+                            state.toContext()
+                        }
+                    })
+                }
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue()
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+
+                val expectedCalls = (0 until threadCount).flatMap { t ->
+                    (0 until callsPerThread).map { i -> "tool-$t-$i" }
+                }.toSet()
+                val expectedArtifacts = (0 until threadCount).flatMap { t ->
+                    (0 until callsPerThread).map { i -> "artifact-$t-$i" }
+                }.toSet()
+
+                assertThat(state.iterationCount).isEqualTo(threadCount * callsPerThread)
+                assertThat(state.calledToolNames).isEqualTo(expectedCalls)
+                assertThat(state.artifacts.toSet()).isEqualTo(expectedArtifacts)
+                assertThat(state.artifacts).hasSize(threadCount * callsPerThread)
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 
     @Nested
@@ -675,37 +716,6 @@ class PlaybookToolTest {
             assertThat(result).isInstanceOf(Tool.Result.Error::class.java)
             assertThat((result as Tool.Result.Error).message).contains("AgentProcess")
             assertThat(result.message).doesNotContain("No tools available")
-        }
-
-        @Test
-        fun `PlaybookState records calls and artifacts safely under concurrency`() {
-            val state = PlaybookState(blackboard = InMemoryBlackboard())
-            val threadCount = 8
-            val callsPerThread = 200
-            val executor = Executors.newFixedThreadPool(threadCount)
-            val start = CountDownLatch(1)
-
-            try {
-                val futures = (0 until threadCount).map { t ->
-                    executor.submit(Callable {
-                        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue()
-                        repeat(callsPerThread) { i ->
-                            state.recordToolCall("tool-$t-$i")
-                            state.recordArtifact("artifact-$t-$i")
-                            state.toContext()
-                        }
-                    })
-                }
-                start.countDown()
-                futures.forEach { it.get(15, TimeUnit.SECONDS) }
-
-                val expected = threadCount * callsPerThread
-                assertThat(state.iterationCount).isEqualTo(expected)
-                assertThat(state.calledToolNames).hasSize(expected)
-                assertThat(state.artifacts).hasSize(expected)
-            } finally {
-                executor.shutdownNow()
-            }
         }
     }
 }
