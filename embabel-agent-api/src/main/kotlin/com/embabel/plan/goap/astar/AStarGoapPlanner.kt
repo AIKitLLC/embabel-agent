@@ -78,6 +78,14 @@ internal class AStarGoapPlanner(worldStateDeterminer: WorldStateDeterminer) :
         var bestGoalNode: SearchNode? = null
         var bestGoalScore = Double.MAX_VALUE
 
+        // Sort actions once by precondition count (descending) so more specific actions
+        // are explored first without re-sorting on every A* expansion, and precompute
+        // each action's startState cost once.
+        val sortedActions = actions.sortedByDescending { it.preconditions.size }
+        val actionCosts = DoubleArray(sortedActions.size) { index ->
+            sortedActions[index].cost(startState)
+        }
+
         // Track number of iterations to prevent potential infinite loops
         var iterationCount = 0
         val maxIterations = 10000 // Adjust as needed
@@ -108,9 +116,9 @@ internal class AStarGoapPlanner(worldStateDeterminer: WorldStateDeterminer) :
             }
 
             // Try each possible action from the current state
-            // Sort actions by number of preconditions (descending) to prefer more specific actions
-            val sortedActions = actions.sortedByDescending { it.preconditions.size }
-            for (action in sortedActions) {
+            val currentGScore = gScores.getValue(current.state)
+            for (index in sortedActions.indices) {
+                val action = sortedActions[index]
                 if (!action.isAchievable(current.state)) continue
 
                 // Calculate the new state after applying this action
@@ -120,7 +128,7 @@ internal class AStarGoapPlanner(worldStateDeterminer: WorldStateDeterminer) :
                 if (nextState == current.state) continue
 
                 // Calculate total cost to reach nextState via this path
-                val tentativeGScore = gScores.getValue(current.state) + action.cost(startState)
+                val tentativeGScore = currentGScore + actionCosts[index]
 
                 // Skip if this path would already be more expensive than our best goal so far
                 if (bestGoalNode != null && tentativeGScore >= bestGoalScore) {

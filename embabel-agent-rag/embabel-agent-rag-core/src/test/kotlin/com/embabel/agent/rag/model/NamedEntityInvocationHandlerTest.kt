@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class NamedEntityInvocationHandlerTest {
 
@@ -210,6 +215,53 @@ class NamedEntityInvocationHandlerTest {
             // Second call should return cached result
             val addresses2 = person.getAddresses()
             assertEquals(1, addresses2.size) // Still 1, cached
+        }
+
+        @Test
+        fun `null relationship result is cached and navigator is queried once`() {
+            val lookups = AtomicInteger(0)
+            val countingNavigator = object : RelationshipNavigator {
+                override fun findRelated(
+                    source: RetrievableIdentifier,
+                    relationshipName: String,
+                    direction: RelationshipDirection,
+                ): List<NamedEntityData> {
+                    lookups.incrementAndGet()
+                    return emptyList()
+                }
+            }
+            val personData = createPerson("p1", "John", 30)
+            val person = personData.toInstance<Person>(countingNavigator, Person::class.java)
+
+            assertNull(person.getEmployer())
+            assertNull(person.getEmployer())
+            assertEquals(1, lookups.get(), "missing nullable relationship should be cached after first lookup")
+        }
+
+        @Test
+        fun `concurrent relationship lookups are thread-safe`() {
+            val company = createCompany("c1", "Acme Corp", "Technology")
+            navigator.addRelationship("p1", "HAS_EMPLOYER", RelationshipDirection.OUTGOING, company)
+            val person = createPerson("p1", "John", 30).toInstance<Person>(navigator, Person::class.java)
+
+            val threadCount = 8
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val start = CountDownLatch(1)
+            try {
+                val futures = (1..threadCount).map {
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(100) {
+                            assertEquals("Acme Corp", person.getEmployer()?.name)
+                            assertTrue(person.getAddresses().isEmpty())
+                        }
+                    })
+                }
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 

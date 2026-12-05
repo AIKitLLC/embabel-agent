@@ -22,6 +22,7 @@ import com.embabel.plan.common.condition.WorldStateDeterminer
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Tests specifically for AStarGoapPlanner, focusing on action selection logic
@@ -561,6 +562,55 @@ class AStarGoapPlannerTest {
             Assertions.assertFalse(
                 plan.actions.any { it.name == "unnecessary" },
                 "Should not include unnecessary action"
+            )
+        }
+
+        @Test
+        fun `should evaluate action cost once per planning run and find optimal multi-step plan`() {
+            val stepCount = 6
+            val costEvaluations = AtomicInteger(0)
+            val actions = buildList {
+                for (i in 0 until stepCount) {
+                    add(
+                        ConditionAction(
+                            name = "step-$i",
+                            preconditions = mapOf("s$i" to ConditionDetermination.TRUE),
+                            effects = mapOf("s${i + 1}" to ConditionDetermination.TRUE),
+                            cost = {
+                                costEvaluations.incrementAndGet()
+                                1.0
+                            },
+                        )
+                    )
+                    // Branching decoy that opens extra states to expand
+                    add(
+                        ConditionAction(
+                            name = "branch-$i",
+                            preconditions = mapOf("s$i" to ConditionDetermination.TRUE),
+                            effects = mapOf("b$i" to ConditionDetermination.TRUE),
+                            cost = {
+                                costEvaluations.incrementAndGet()
+                                0.5
+                            },
+                        )
+                    )
+                }
+            }
+            val goal = ConditionGoal(
+                name = "reach-end",
+                preconditions = mapOf("s$stepCount" to ConditionDetermination.TRUE),
+            )
+            val planner = AStarGoapPlanner(
+                WorldStateDeterminer.fromMap(mapOf("s0" to ConditionDetermination.TRUE))
+            )
+
+            val plan = planner.planToGoal(actions, goal)
+
+            Assertions.assertNotNull(plan)
+            Assertions.assertEquals((0 until stepCount).map { "step-$it" }, plan!!.actions.map { it.name })
+            Assertions.assertTrue(
+                costEvaluations.get() <= actions.size,
+                "Expected each action cost against startState to be evaluated at most once (<= ${actions.size}), got ${costEvaluations.get()}",
             )
         }
     }
