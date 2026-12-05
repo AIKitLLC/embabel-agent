@@ -155,7 +155,8 @@ internal class NamedEntityInvocationHandler(
     private fun handleRelationship(method: Method, relationship: Relationship): Any? {
         // Derive relationship name if not specified
         val relationshipName = relationship.name.ifEmpty { deriveRelationshipName(method.name) }
-        val cacheKey = "$relationshipName:${relationship.direction}"
+        // Include generic return type so T? and List<T> getters for the same relationship do not collide.
+        val cacheKey = "$relationshipName:${relationship.direction}:${method.genericReturnType.typeName}"
 
         val cached = relationshipCache.computeIfAbsent(cacheKey) {
             val entityId = properties["id"] as? String ?: return@computeIfAbsent NULL_SENTINEL

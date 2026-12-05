@@ -79,12 +79,11 @@ internal class AStarGoapPlanner(worldStateDeterminer: WorldStateDeterminer) :
         var bestGoalScore = Double.MAX_VALUE
 
         // Sort actions once by precondition count (descending) so more specific actions
-        // are explored first without re-sorting on every A* expansion, and precompute
-        // each action's startState cost once.
+        // are explored first without re-sorting on every A* expansion, and lazily cache
+        // each action's startState cost on first applied evaluation.
         val sortedActions = actions.sortedByDescending { it.preconditions.size }
-        val actionCosts = DoubleArray(sortedActions.size) { index ->
-            sortedActions[index].cost(startState)
-        }
+        val actionCosts = DoubleArray(sortedActions.size)
+        val actionCostComputed = BooleanArray(sortedActions.size)
 
         // Track number of iterations to prevent potential infinite loops
         var iterationCount = 0
@@ -127,8 +126,17 @@ internal class AStarGoapPlanner(worldStateDeterminer: WorldStateDeterminer) :
                 // Skip if this action doesn't actually change the state (prevents loops)
                 if (nextState == current.state) continue
 
+                // Lazily evaluate and cache action cost against startState on first use
+                val cost = if (actionCostComputed[index]) {
+                    actionCosts[index]
+                } else {
+                    action.cost(startState).also {
+                        actionCosts[index] = it
+                        actionCostComputed[index] = true
+                    }
+                }
                 // Calculate total cost to reach nextState via this path
-                val tentativeGScore = currentGScore + actionCosts[index]
+                val tentativeGScore = currentGScore + cost
 
                 // Skip if this path would already be more expensive than our best goal so far
                 if (bestGoalNode != null && tentativeGScore >= bestGoalScore) {

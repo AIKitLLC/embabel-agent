@@ -566,9 +566,10 @@ class AStarGoapPlannerTest {
         }
 
         @Test
-        fun `should evaluate action cost once per planning run and find optimal multi-step plan`() {
+        fun `should evaluate action cost once per planning run and skip unachievable actions`() {
             val stepCount = 6
             val costEvaluations = AtomicInteger(0)
+            val unachievableCostEvaluations = AtomicInteger(0)
             val actions = buildList {
                 for (i in 0 until stepCount) {
                     add(
@@ -595,6 +596,18 @@ class AStarGoapPlannerTest {
                         )
                     )
                 }
+                // Never achievable during search: cost lambda must not be evaluated
+                add(
+                    ConditionAction(
+                        name = "unachievable-action",
+                        preconditions = mapOf("never_true" to ConditionDetermination.TRUE),
+                        effects = mapOf("s$stepCount" to ConditionDetermination.TRUE),
+                        cost = {
+                            unachievableCostEvaluations.incrementAndGet()
+                            0.1
+                        },
+                    )
+                )
             }
             val goal = ConditionGoal(
                 name = "reach-end",
@@ -608,9 +621,14 @@ class AStarGoapPlannerTest {
 
             Assertions.assertNotNull(plan)
             Assertions.assertEquals((0 until stepCount).map { "step-$it" }, plan!!.actions.map { it.name })
+            Assertions.assertEquals(
+                0,
+                unachievableCostEvaluations.get(),
+                "Unachievable action cost must never be evaluated",
+            )
             Assertions.assertTrue(
-                costEvaluations.get() <= actions.size,
-                "Expected each action cost against startState to be evaluated at most once (<= ${actions.size}), got ${costEvaluations.get()}",
+                costEvaluations.get() <= stepCount * 2,
+                "Expected each applied action cost against startState to be evaluated at most once (<= ${stepCount * 2}), got ${costEvaluations.get()}",
             )
         }
     }
