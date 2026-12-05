@@ -897,6 +897,122 @@ class ParallelToolLoopTest {
         }
     }
 
+    @Nested
+    inner class ReturnDirectTest {
+
+        @Test
+        fun `parallel batch with returnDirect tool short-circuits the loop`() {
+            val llmCalls = AtomicInteger(0)
+            val normalCalled = AtomicInteger(0)
+            val normalTool = MockTool(
+                name = "normal_tool",
+                description = "Normal tool",
+                onCall = {
+                    normalCalled.incrementAndGet()
+                    Tool.Result.text("normal output")
+                },
+            )
+            val directTool = object : Tool {
+                override val definition = Tool.Definition(
+                    name = "direct_tool",
+                    description = "Direct return tool",
+                    inputSchema = Tool.InputSchema.empty(),
+                )
+                override val metadata = Tool.Metadata(returnDirect = true)
+                override fun call(input: String): Tool.Result = Tool.Result.text("direct payload")
+            }
+
+            val sender = object : LlmMessageSender {
+                override fun call(messages: List<Message>, tools: List<Tool>): LlmMessageResponse {
+                    llmCalls.incrementAndGet()
+                    return LlmMessageResponse(
+                        message = AssistantMessageWithToolCalls(
+                            content = " ",
+                            toolCalls = listOf(
+                                ToolCall("call_1", "normal_tool", "{}"),
+                                ToolCall("call_2", "direct_tool", "{}"),
+                            ),
+                        ),
+                        textContent = "",
+                    )
+                }
+            }
+
+            val toolLoop = ParallelToolLoop(
+                llmMessageSender = sender,
+                objectMapper = objectMapper,
+                injectionStrategy = ToolInjectionStrategy.NONE,
+                maxIterations = 5,
+                toolDecorator = null,
+                asyncer = asyncer,
+                parallelConfig = parallelConfig,
+            )
+
+            val result = toolLoop.execute(
+                initialMessages = listOf(UserMessage("Run both tools")),
+                initialTools = listOf(normalTool, directTool),
+                outputParser = { it },
+            )
+
+            assertEquals("direct payload", result.result)
+            assertEquals("direct payload", result.rawResponseText)
+            assertEquals(1, result.totalIterations)
+            assertEquals(1, llmCalls.get(), "LLM should not be invoked again after returnDirect tool")
+            assertEquals(1, normalCalled.get(), "sibling tool in parallel batch should still execute")
+            val toolResults = result.conversationHistory.filterIsInstance<ToolResultMessage>()
+            assertEquals(listOf("normal_tool", "direct_tool"), toolResults.map { it.toolName })
+            assertEquals(listOf("normal output", "direct payload"), toolResults.map { it.content })
+        }
+
+        @Test
+        fun `parallel batch with multiple returnDirect tools uses first in tool-call order`() {
+            val firstDirect = object : Tool {
+                override val definition = Tool.Definition(
+                    name = "first_direct",
+                    description = "First direct tool",
+                    inputSchema = Tool.InputSchema.empty(),
+                )
+                override val metadata = Tool.Metadata(returnDirect = true)
+                override fun call(input: String): Tool.Result = Tool.Result.text("first payload")
+            }
+            val secondDirect = object : Tool {
+                override val definition = Tool.Definition(
+                    name = "second_direct",
+                    description = "Second direct tool",
+                    inputSchema = Tool.InputSchema.empty(),
+                )
+                override val metadata = Tool.Metadata(returnDirect = true)
+                override fun call(input: String): Tool.Result = Tool.Result.text("second payload")
+            }
+
+            val sender = multiToolCallSender(
+                listOf(
+                    ToolCall("call_1", "first_direct", "{}"),
+                    ToolCall("call_2", "second_direct", "{}"),
+                )
+            )
+
+            val toolLoop = ParallelToolLoop(
+                llmMessageSender = sender,
+                objectMapper = objectMapper,
+                injectionStrategy = ToolInjectionStrategy.NONE,
+                maxIterations = 5,
+                toolDecorator = null,
+                asyncer = asyncer,
+                parallelConfig = parallelConfig,
+            )
+
+            val result = toolLoop.execute(
+                initialMessages = listOf(UserMessage("Run two direct tools")),
+                initialTools = listOf(firstDirect, secondDirect),
+                outputParser = { it },
+            )
+
+            assertEquals("first payload", result.result)
+            assertEquals(1, result.totalIterations)
+        }
+    }
+
     /**
      * Creates a mock sender that returns multiple tool calls, then a final text response.
      */

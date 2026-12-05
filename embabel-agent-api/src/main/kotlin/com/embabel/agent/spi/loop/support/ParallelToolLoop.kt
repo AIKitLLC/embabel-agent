@@ -160,7 +160,7 @@ internal class ParallelToolLoop(
                 .join()
         } catch (e: Exception) {
             logger.warn("Batch timeout exceeded, collecting available results")
-            futures.map { f -> f.getNow(ParallelToolResult.Timeout(toolCalls[futures.indexOf(f)])) }
+            futures.mapIndexed { index, f -> f.getNow(ParallelToolResult.Timeout(toolCalls[index])) }
         }
 
         val duration = System.currentTimeMillis() - startTime
@@ -181,8 +181,16 @@ internal class ParallelToolLoop(
         // 4. Add results to history IN ORDER (preserves deterministic conversation)
         for (result in results) {
             when (result) {
-                is ParallelToolResult.Success ->
+                is ParallelToolResult.Success -> {
                     addToolResultToHistory(result.toolCall, result.result, result.resultContent, state)
+                    if (result.returnDirect && state.returnDirectContent == null) {
+                        logger.info(
+                            "Tool '{}' has returnDirect=true — short-circuiting parallel loop",
+                            result.toolCall.name,
+                        )
+                        state.returnDirectContent = result.resultContent
+                    }
+                }
 
                 is ParallelToolResult.Error ->
                     addToolResultToHistory(result.toolCall, Tool.Result.error(result.message), "Error: ${result.message}", state)
@@ -225,7 +233,7 @@ internal class ParallelToolLoop(
 
         return try {
             val (result, resultContent) = executeToolCall(tool, toolCall)
-            ParallelToolResult.Success(toolCall, result, resultContent)
+            ParallelToolResult.Success(toolCall, result, resultContent, tool.metadata.returnDirect)
         } catch (e: ReplanRequestedException) {
             ParallelToolResult.ReplanRequest(toolCall, e.reason, e.blackboardUpdater)
         } catch (e: Exception) {
@@ -270,6 +278,7 @@ internal class ParallelToolLoop(
             override val toolCall: ToolCall,
             val result: Tool.Result,
             val resultContent: String,
+            val returnDirect: Boolean = false,
         ) : ParallelToolResult()
 
         data class ReplanRequest(

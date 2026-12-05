@@ -37,16 +37,22 @@ object BlackboardSink : ArtifactSink {
 }
 
 /**
- * Sink that collects artifacts into a mutable list.
+ * Thread-safe sink that collects artifacts into a mutable list.
+ * Callers supplying an external [target] list should read captured items via [items]
+ * rather than accessing [target] concurrently while tools are executing.
  */
 class ListSink(
     private val target: MutableList<Any> = mutableListOf(),
 ) : ArtifactSink {
+    private val lock = Any()
+
     override fun accept(artifact: Any) {
-        target.add(artifact)
+        synchronized(lock) {
+            target.add(artifact)
+        }
     }
 
-    fun items(): List<Any> = target.toList()
+    fun items(): List<Any> = synchronized(lock) { target.toList() }
 }
 
 /**

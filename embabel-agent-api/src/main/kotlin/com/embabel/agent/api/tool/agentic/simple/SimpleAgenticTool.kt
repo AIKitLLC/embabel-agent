@@ -33,16 +33,22 @@ import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.util.loggerFor
 
 /**
- * Artifact sink that also notifies a domain tool tracker when artifacts are captured.
+ * Thread-safe artifact sink that also notifies a domain tool tracker when artifacts are captured.
  */
 internal class DomainAwareSink(
     private val artifacts: MutableList<Any>,
     private val domainToolTracker: DomainToolTracker?,
 ) : (Any) -> Unit {
+    private val lock = Any()
+
     override fun invoke(artifact: Any) {
-        artifacts.add(artifact)
+        synchronized(lock) {
+            artifacts.add(artifact)
+        }
         domainToolTracker?.tryBindArtifact(artifact)
     }
+
+    fun items(): List<Any> = synchronized(lock) { artifacts.toList() }
 }
 
 /**
@@ -168,7 +174,7 @@ data class SimpleAgenticTool(
 
         val output = runner.generateText(input)
 
-        return AgenticToolSupport.createResult(output, artifacts)
+        return AgenticToolSupport.createResult(output, sink.items())
     }
 
     override fun withLlm(llm: LlmOptions): SimpleAgenticTool = copy(llm = llm)

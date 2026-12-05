@@ -17,9 +17,14 @@ package com.embabel.agent.api.tool.agentic
 
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.api.tool.Tool
+import com.embabel.agent.api.tool.agentic.simple.DomainAwareSink
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Domain class with @LlmTool methods for testing.
@@ -315,6 +320,49 @@ class DomainToolSourceTest {
             // Should have second user bound
             val boundUser = tracker.getBoundInstance(TestUser::class.java)
             assertThat(boundUser).isSameAs(user2)
+        }
+
+        @Test
+        fun `concurrent auto-discovery rebinding never exposes torn empty state to readers`() {
+            val tracker = DomainToolTracker.withAutoDiscovery()
+            tracker.tryBindArtifact(TestUser("0", "Initial"))
+            val sink = DomainAwareSink(mutableListOf(), tracker)
+
+            val writerThreads = 4
+            val readerThreads = 4
+            val iterations = 300
+            val executor = Executors.newFixedThreadPool(writerThreads + readerThreads)
+            val ready = CountDownLatch(writerThreads + readerThreads)
+            val start = CountDownLatch(1)
+
+            try {
+                val writers = (0 until writerThreads).map { w ->
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue()
+                        repeat(iterations) { i ->
+                            sink.invoke(TestUser("$w-$i", "User-$w-$i"))
+                        }
+                    })
+                }
+                val readers = (0 until readerThreads).map {
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue()
+                        repeat(iterations) {
+                            assertThat(tracker.hasBoundInstance(TestUser::class.java)).isTrue()
+                            assertThat(tracker.getBoundInstance(TestUser::class.java)).isNotNull()
+                        }
+                    })
+                }
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue()
+                start.countDown()
+                (writers + readers).forEach { it.get(15, TimeUnit.SECONDS) }
+
+                assertThat(sink.items()).hasSize(writerThreads * iterations)
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 }
