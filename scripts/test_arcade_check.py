@@ -63,8 +63,8 @@ def test_clean_control_and_external_leaf_collision() -> None:
             """package com.embabel.common.ai
 import java.util.function.Function
 
-class Model {
-    fun apply(fn: Function<String, String>): String = fn.apply("ok")
+class Model : Function<String, String> {
+    override fun apply(value: String): String = value
 }
 """,
         )

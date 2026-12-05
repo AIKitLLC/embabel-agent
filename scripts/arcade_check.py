@@ -45,8 +45,42 @@ def _git_changed_files(repo_root: Path, base_ref: str) -> list[str]:
         check=False,
     )
     if proc.returncode != 0:
-        return []
+        raise RuntimeError(
+            f"git diff --name-only {base_ref}...HEAD failed (exit {proc.returncode}): "
+            f"{proc.stderr.strip()}"
+        )
     return [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _normalize_changed_path(raw: str, repo_root: Path) -> str:
+    cleaned = raw.strip().replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    try:
+        candidate = Path(raw.strip())
+        if candidate.is_absolute():
+            return candidate.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        pass
+    return cleaned
+
+
+def _match_changed_components(
+    spec: Any,
+    repo_root: Path,
+    changed_files: list[str],
+    glob_to_regex: Any,
+) -> list[str]:
+    """Map changed file paths onto spec component names in spec order (compatible with arcade-agent 0.4.2)."""
+    matchers = [(comp.name, glob_to_regex(comp.match)) for comp in spec.components if comp.match]
+    matched: set[str] = set()
+    for raw in changed_files:
+        norm = _normalize_changed_path(raw, repo_root)
+        for name, rx in matchers:
+            if rx.match(norm):
+                matched.add(name)
+                break
+    return [comp.name for comp in spec.components if comp.name in matched]
 
 
 def run_check(
@@ -58,7 +92,6 @@ def run_check(
     _ensure_patch_loaded(repo_root)
 
     from arcade_agent.algorithms import conformance as c
-    from arcade_agent.tools.guard import match_changed_components
     from arcade_agent.tools.parse import parse
 
     t0 = time.perf_counter()
@@ -86,7 +119,7 @@ def run_check(
     touched: list[str] = []
     scoped_violations = violations
     if changed_files is not None:
-        touched = match_changed_components(spec, str(repo_root), changed_files)
+        touched = _match_changed_components(spec, repo_root, changed_files, c.glob_to_regex)
         touched_set = set(touched)
         scoped_violations = [
             v
