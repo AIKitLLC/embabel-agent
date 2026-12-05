@@ -16,6 +16,11 @@
 package com.embabel.agent.api.tool.agentic.playbook
 
 import com.embabel.agent.api.tool.Tool
+import com.embabel.agent.core.support.InMemoryBlackboard
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import com.embabel.agent.core.Blackboard
 import com.embabel.common.ai.model.LlmOptions
 import io.mockk.every
@@ -670,6 +675,37 @@ class PlaybookToolTest {
             assertThat(result).isInstanceOf(Tool.Result.Error::class.java)
             assertThat((result as Tool.Result.Error).message).contains("AgentProcess")
             assertThat(result.message).doesNotContain("No tools available")
+        }
+
+        @Test
+        fun `PlaybookState records calls and artifacts safely under concurrency`() {
+            val state = PlaybookState(blackboard = InMemoryBlackboard())
+            val threadCount = 8
+            val callsPerThread = 200
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val futures = (0 until threadCount).map { t ->
+                    executor.submit(Callable {
+                        assertThat(start.await(5, TimeUnit.SECONDS)).isTrue()
+                        repeat(callsPerThread) { i ->
+                            state.recordToolCall("tool-$t-$i")
+                            state.recordArtifact("artifact-$t-$i")
+                            state.toContext()
+                        }
+                    })
+                }
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+
+                val expected = threadCount * callsPerThread
+                assertThat(state.iterationCount).isEqualTo(expected)
+                assertThat(state.calledToolNames).hasSize(expected)
+                assertThat(state.artifacts).hasSize(expected)
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 }

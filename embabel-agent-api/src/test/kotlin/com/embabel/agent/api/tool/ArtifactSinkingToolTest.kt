@@ -28,6 +28,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class ArtifactSinkingToolTest {
 
@@ -702,6 +706,33 @@ class ArtifactSinkingToolTest {
             verify { mockBlackboard.addObject("yes") }
             verify { mockBlackboard.addObject("yes2") }
             verify(exactly = 0) { mockBlackboard.addObject("no") }
+        }
+
+        @Test
+        fun `ListSink collects all artifacts safely under concurrency`() {
+            val sink = ListSink()
+            val threadCount = 8
+            val itemsPerThread = 250
+            val executor = Executors.newFixedThreadPool(threadCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val futures = (0 until threadCount).map { t ->
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(itemsPerThread) { i ->
+                            sink.accept("item-$t-$i")
+                            if (i % 10 == 0) sink.items()
+                        }
+                    })
+                }
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+
+                assertEquals(threadCount * itemsPerThread, sink.items().size)
+            } finally {
+                executor.shutdownNow()
+            }
         }
     }
 

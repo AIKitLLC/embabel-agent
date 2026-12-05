@@ -42,11 +42,15 @@ object BlackboardSink : ArtifactSink {
 class ListSink(
     private val target: MutableList<Any> = mutableListOf(),
 ) : ArtifactSink {
+    private val lock = Any()
+
     override fun accept(artifact: Any) {
-        target.add(artifact)
+        synchronized(lock) {
+            target.add(artifact)
+        }
     }
 
-    fun items(): List<Any> = target.toList()
+    fun items(): List<Any> = synchronized(lock) { target.toList() }
 }
 
 /**

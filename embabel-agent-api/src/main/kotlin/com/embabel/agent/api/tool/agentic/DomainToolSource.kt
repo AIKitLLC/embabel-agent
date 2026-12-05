@@ -96,7 +96,8 @@ class DomainToolTracker(
     private val logger = LoggerFactory.getLogger(javaClass)
 
     // Map from domain class to current bound instance (if any)
-    private val boundInstances = mutableMapOf<Class<*>, Any>()
+    private val boundInstances = java.util.concurrent.ConcurrentHashMap<Class<*>, Any>()
+    private val autoDiscoveryLock = Any()
 
     // Buffer for tools discovered via auto-discovery, drained by ToolChainingInjectionStrategy
     private val pendingTools = java.util.concurrent.LinkedBlockingQueue<Tool>()
@@ -165,11 +166,11 @@ class DomainToolTracker(
             return emptyList()
         }
 
-        // Clear all previous bindings (auto-discovery keeps only the last)
-        boundInstances.clear()
-
-        // Bind this instance
-        boundInstances[artifactClass] = artifact
+        // Atomically replace all previous bindings (auto-discovery keeps only the last)
+        synchronized(autoDiscoveryLock) {
+            boundInstances.clear()
+            boundInstances[artifactClass] = artifact
+        }
 
         // Buffer tools for ToolChainingInjectionStrategy to drain
         pendingTools.addAll(tools)

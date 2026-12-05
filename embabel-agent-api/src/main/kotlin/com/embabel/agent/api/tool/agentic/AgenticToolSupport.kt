@@ -92,15 +92,20 @@ object AgenticToolSupport {
  * Mutable artifact collector for use during agentic execution.
  */
 class ArtifactCollector {
+    private val lock = Any()
     private val _artifacts = mutableListOf<Any>()
 
-    val artifacts: List<Any> get() = _artifacts.toList()
+    val artifacts: List<Any> get() = synchronized(lock) { _artifacts.toList() }
 
     fun add(artifact: Any) {
-        _artifacts.add(artifact)
+        synchronized(lock) {
+            _artifacts.add(artifact)
+        }
     }
 
     fun addAll(artifacts: Iterable<Any>) {
-        _artifacts.addAll(artifacts)
+        synchronized(lock) {
+            _artifacts.addAll(artifacts)
+        }
     }
 }

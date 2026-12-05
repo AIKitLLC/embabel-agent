@@ -29,41 +29,47 @@ class PlaybookState(
     val blackboard: Blackboard,
     val domainToolTracker: DomainToolTracker? = null,
 ) {
+    private val lock = Any()
     private val _calledToolNames = mutableSetOf<String>()
     private val _artifacts = mutableListOf<Any>()
     private val _dynamicTools = mutableListOf<Tool>()
     private var _iterationCount = 0
 
-    val calledToolNames: Set<String> get() = _calledToolNames.toSet()
-    val artifacts: List<Any> get() = _artifacts.toList()
-    val iterationCount: Int get() = _iterationCount
+    val calledToolNames: Set<String> get() = synchronized(lock) { _calledToolNames.toSet() }
+    val artifacts: List<Any> get() = synchronized(lock) { _artifacts.toList() }
+    val iterationCount: Int get() = synchronized(lock) { _iterationCount }
 
     /**
      * Tools dynamically added from domain objects.
      */
-    val dynamicTools: List<Tool> get() = _dynamicTools.toList()
+    val dynamicTools: List<Tool> get() = synchronized(lock) { _dynamicTools.toList() }
 
     fun recordToolCall(toolName: String) {
-        _calledToolNames.add(toolName)
-        _iterationCount++
-    }
-
-    fun recordArtifact(artifact: Any) {
-        _artifacts.add(artifact)
-
-        // Try to bind domain tools from this artifact
-        domainToolTracker?.let { tracker ->
-            val newTools = tracker.tryBindArtifact(artifact)
-            _dynamicTools.addAll(newTools)
+        synchronized(lock) {
+            _calledToolNames.add(toolName)
+            _iterationCount++
         }
     }
 
-    fun toContext(): PlaybookContext = PlaybookContext(
-        calledToolNames = calledToolNames,
-        artifacts = artifacts,
-        iterationCount = iterationCount,
-        blackboard = blackboard,
-    )
+    fun recordArtifact(artifact: Any) {
+        // Bind outside state lock to avoid holding monitor across user predicate/reflection
+        val newTools = domainToolTracker?.tryBindArtifact(artifact).orEmpty()
+        synchronized(lock) {
+            _artifacts.add(artifact)
+            if (newTools.isNotEmpty()) {
+                _dynamicTools.addAll(newTools)
+            }
+        }
+    }
+
+    fun toContext(): PlaybookContext = synchronized(lock) {
+        PlaybookContext(
+            calledToolNames = _calledToolNames.toSet(),
+            artifacts = _artifacts.toList(),
+            iterationCount = _iterationCount,
+            blackboard = blackboard,
+        )
+    }
 }
 
 /**
