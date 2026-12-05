@@ -1,0 +1,217 @@
+{
+  "intent": "Embabel Agent multi-module Maven architecture (AIKitLLC fork). Globs are relative to the repository root. Layers run top to bottom: test-support -> autoconfigure -> extensions -> core -> foundation. Dependencies must point downward or within the same layer with zero cycles. Foundation modules (embabel-agent-ai, netty-client-autoconfigure) never depend on core or higher layers. Core modules (embabel-agent-api, embabel-agent-byok, embabel-agent-systemone, embabel-agent-onnx) never depend on extensions or autoconfigure. Extensions (RAG, MCP, cache, model providers, A2A, shell, skills, observability, webmvc, domain, code, jdbc) build on core. Autoconfigure wires core and extensions for Spring Boot.",
+  "layers": [
+    "test-support",
+    "autoconfigure",
+    "extensions",
+    "core",
+    "foundation"
+  ],
+  "components": [
+    {
+      "name": "test-support",
+      "match": "embabel-agent-test-support/**",
+      "layer": "test-support",
+      "keywords": ["test support", "test internal", "fake", "fixture"]
+    },
+    {
+      "name": "foundation-netty",
+      "match": "embabel-agent-autoconfigure/embabel-agent-netty-client-autoconfigure/**",
+      "layer": "foundation",
+      "keywords": ["netty", "http client"]
+    },
+    {
+      "name": "autoconfig-platform",
+      "match": "embabel-agent-autoconfigure/embabel-agent-platform-autoconfigure/**",
+      "layer": "autoconfigure",
+      "keywords": ["platform autoconfiguration", "spring boot"]
+    },
+    {
+      "name": "autoconfig-models",
+      "match": "embabel-agent-autoconfigure/models/**",
+      "layer": "autoconfigure",
+      "keywords": ["model autoconfiguration", "provider starter"]
+    },
+    {
+      "name": "autoconfig-features",
+      "match": "embabel-agent-autoconfigure/**",
+      "layer": "autoconfigure",
+      "keywords": ["feature autoconfiguration", "spring boot starter"]
+    },
+    {
+      "name": "ext-rag-lucene",
+      "match": "embabel-agent-rag/embabel-agent-rag-lucene/**",
+      "layer": "extensions",
+      "keywords": ["rag", "lucene", "vector search"]
+    },
+    {
+      "name": "ext-rag-pipeline",
+      "match": "embabel-agent-rag/embabel-agent-rag-pipeline/**",
+      "layer": "extensions",
+      "keywords": ["rag", "pipeline", "ingestion"]
+    },
+    {
+      "name": "ext-rag-tika",
+      "match": "embabel-agent-rag/embabel-agent-rag-tika/**",
+      "layer": "extensions",
+      "keywords": ["rag", "tika", "document parser"]
+    },
+    {
+      "name": "ext-rag-core",
+      "match": "embabel-agent-rag/embabel-agent-rag-core/**",
+      "layer": "extensions",
+      "keywords": ["rag", "retrieval", "entity filter", "store"]
+    },
+    {
+      "name": "ext-cache",
+      "match": "embabel-agent-cache/**",
+      "layer": "extensions",
+      "keywords": ["cache", "snapshot store"]
+    },
+    {
+      "name": "ext-mcp-security",
+      "match": "embabel-agent-mcp/embabel-agent-mcp-security/**",
+      "layer": "extensions",
+      "keywords": ["mcp", "security"]
+    },
+    {
+      "name": "ext-mcp-server",
+      "match": "embabel-agent-mcp/embabel-agent-mcpserver/**",
+      "layer": "extensions",
+      "keywords": ["mcp", "mcp server"]
+    },
+    {
+      "name": "ext-openai",
+      "match": "embabel-agent-openai/**",
+      "layer": "extensions",
+      "keywords": ["openai", "llm provider"]
+    },
+    {
+      "name": "ext-anthropic",
+      "match": "embabel-agent-anthropic/**",
+      "layer": "extensions",
+      "keywords": ["anthropic", "claude", "llm provider"]
+    },
+    {
+      "name": "ext-cloudflare",
+      "match": "embabel-agent-cloudflare/**",
+      "layer": "extensions",
+      "keywords": ["cloudflare", "workers ai"]
+    },
+    {
+      "name": "ext-typesafe",
+      "match": "embabel-agent-typesafe/**",
+      "layer": "extensions",
+      "keywords": ["typesafe", "llm provider"]
+    },
+    {
+      "name": "ext-a2a",
+      "match": "embabel-agent-a2a/**",
+      "layer": "extensions",
+      "keywords": ["a2a", "agent-to-agent"]
+    },
+    {
+      "name": "ext-domain",
+      "match": "embabel-agent-domain/**",
+      "layer": "extensions",
+      "keywords": ["domain library"]
+    },
+    {
+      "name": "ext-code",
+      "match": "embabel-agent-code/**",
+      "layer": "extensions",
+      "keywords": ["code", "software project"]
+    },
+    {
+      "name": "ext-skills",
+      "match": "embabel-agent-skills/**",
+      "layer": "extensions",
+      "keywords": ["skills", "skill loader"]
+    },
+    {
+      "name": "ext-jdbc",
+      "match": "embabel-agent-jdbc/**",
+      "layer": "extensions",
+      "keywords": ["jdbc", "persistence"]
+    },
+    {
+      "name": "ext-shell",
+      "match": "embabel-agent-shell/**",
+      "layer": "extensions",
+      "keywords": ["shell", "cli", "terminal"]
+    },
+    {
+      "name": "ext-observability",
+      "match": "embabel-agent-observability/**",
+      "layer": "extensions",
+      "keywords": ["observability", "metrics", "tracing"]
+    },
+    {
+      "name": "ext-webmvc",
+      "match": "embabel-agent-common/embabel-agent-webmvc/**",
+      "layer": "extensions",
+      "keywords": ["webmvc", "rest controller"]
+    },
+    {
+      "name": "core-api",
+      "match": "embabel-agent-api/**",
+      "layer": "core",
+      "keywords": ["agent api", "goap planner", "blackboard", "tool loop", "spi"]
+    },
+    {
+      "name": "core-byok",
+      "match": "embabel-agent-common/embabel-agent-byok/**",
+      "layer": "core",
+      "keywords": ["byok", "credentials"]
+    },
+    {
+      "name": "core-systemone",
+      "match": "embabel-agent-systemone/**",
+      "layer": "core",
+      "keywords": ["systemone", "guarded observation"]
+    },
+    {
+      "name": "core-onnx",
+      "match": "embabel-agent-onnx/**",
+      "layer": "core",
+      "keywords": ["onnx", "local embedding"]
+    },
+    {
+      "name": "foundation-ai",
+      "match": "embabel-agent-common/embabel-agent-ai/**",
+      "layer": "foundation",
+      "keywords": ["ai common", "model options", "llm metadata"]
+    }
+  ],
+  "allow": [],
+  "forbid": [
+    {
+      "from": "foundation-ai",
+      "to": "core-api",
+      "why": "embabel-agent-ai is a foundation module; embabel-agent-api depends on it, never the reverse"
+    },
+    {
+      "from": "core-api",
+      "to": "autoconfig-platform",
+      "why": "core API must remain independent of Spring Boot autoconfiguration"
+    },
+    {
+      "from": "core-api",
+      "to": "autoconfig-models",
+      "why": "core API must remain independent of provider autoconfiguration modules"
+    },
+    {
+      "from": "ext-rag-core",
+      "to": "ext-rag-pipeline",
+      "why": "rag-core is the base RAG module; rag-pipeline depends on rag-core"
+    },
+    {
+      "from": "ext-rag-pipeline",
+      "to": "ext-rag-lucene",
+      "why": "rag-pipeline must remain storage-backend agnostic; rag-lucene depends on rag-pipeline"
+    }
+  ],
+  "budgets": {
+    "no_cycles": true
+  }
+}
