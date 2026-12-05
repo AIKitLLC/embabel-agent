@@ -44,6 +44,9 @@ my-doc/
 
 # ARCADE local analysis & attestation artifacts
 .arcade-cache/
+.arcade-out/
 .attest-out/
+.redteam-out/
+.redteam-doctrine-src/
 __pycache__/
 *.pyc

@@ -1,0 +1,77 @@
+# ARCADE-Agent polyglot (Java + Kotlin) architecture drift analysis and baseline tracking.
+#
+# - pull_request into main: compares architecture drift against the latest main baseline
+#   and posts/updates a sticky PR comment (same-repo PRs only).
+# - push to main: refreshes the baseline artifact for subsequent PRs.
+# - Runs the repo-local JVM accuracy patch (scripts/arcade_agent_patch) and verifies
+#   conformance against architecture.spec.json.
+name: Arcade Architecture Analysis
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arcade-analysis-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  architecture-analysis:
+    name: Arcade Architecture Analysis (Java + Kotlin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: ${{ github.workspace }}/scripts/arcade_agent_patch
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Run arcade-agent polyglot analysis
+        uses: arcade-agent/arcade-agent/actions/analyze@2d26423c085b1e9e7cc678bdbc393c31a64b6240 # v0.4.2
+        with:
+          arcade-agent-version: "0.4.2"
+          checkout: "false"
+          source-path: "."
+          languages: "java,kotlin"
+          repo-name: "embabel-agent"
+          primary-algorithm: "pkg"
+          run-secondary-analyses: "false"
+          store-baseline-on-push: "true"
+          post-pr-comment: "true"
+
+      - name: Run ARCADE check self-tests
+        run: python3 scripts/test_arcade_check.py
+
+      - name: Verify architecture.spec.json conformance
+        run: |
+          mkdir -p .arcade-out
+          python3 scripts/arcade_check.py \
+            --repo-root . \
+            --languages java,kotlin \
+            --fail-on error \
+            --json-out .arcade-out/arcade-spec-report.json \
+            --summary-out .arcade-out/arcade-spec-summary.md
+          cat .arcade-out/arcade-spec-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload spec conformance artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: arcade-spec-conformance
+          path: .arcade-out/
+          if-no-files-found: ignore
+          retention-days: 14
