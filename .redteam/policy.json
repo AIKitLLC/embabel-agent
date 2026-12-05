@@ -1,0 +1,50 @@
+{
+  "actorKind": "any",
+  "budgets": {
+    "diffAndSecretScanSeconds": 5,
+    "prFastTotalSeconds": 60,
+    "staticGatesSeconds": 30
+  },
+  "doctrine": "doctrine-v0.1.0-draft",
+  "policyVersion": 1,
+  "predicates": {
+    "component_entity_cap": 5500,
+    "maxFileAddedLines": 800,
+    "max_responsibility_shifts": 5,
+    "no_new_smells": true
+  },
+  "profile": "PR-Fast",
+  "protectedPaths": [
+    ".arcade-attest/",
+    ".github/workflows/",
+    ".redteam/",
+    "architecture.spec.json",
+    "scripts/arcade_agent_patch/",
+    "scripts/arcade_check.py"
+  ],
+  "triageWeights": {
+    "block": 100,
+    "newDependency": 10,
+    "newSmell": 40,
+    "packageTouched": 5,
+    "protectedPathHit": 20,
+    "responsibilityShift": 25,
+    "safeLargeDeletionBonus": -15
+  },
+  "ubGates": {
+    "crapThreshold": 10,
+    "duplicationMinLines": 4,
+    "duplicationMinNodes": 20,
+    "duplicationSimilarityThreshold": 0.8,
+    "mutationMaxSeconds": 300,
+    "mutationProfile": "PR-Deep",
+    "mutationWorkers": 1
+  },
+  "warnAsBlock": false,
+  "zeroToleranceCounters": [
+    "unresolvedSymbols",
+    "secretsFound",
+    "unmappedClaims",
+    "newSmells"
+  ]
+}
