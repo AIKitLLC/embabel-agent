@@ -41,3 +41,9 @@ replay_pid*
 
 # Personal documentation
 my-doc/
+
+# ARCADE local analysis & attestation artifacts
+.arcade-cache/
+.attest-out/
+__pycache__/
+*.pyc
