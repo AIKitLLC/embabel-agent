@@ -17,12 +17,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any
 
 REPORT_SCHEMA = "embabel-ci-score-report@1"
 VERDICT_ORDER = {"PASS": 0, "WARN": 1, "BLOCK": 2}
+
+
+class InputLoadError(ValueError):
+    """Raised when an explicitly provided gate JSON input cannot be loaded."""
 
 
 def normalize_verdict(raw: Any) -> str:
@@ -51,11 +56,27 @@ def combine_verdicts(gate_verdicts: list[str]) -> str:
     return worst
 
 
-def _criterion_map(attest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _is_finite_number(value: Any) -> bool:
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def _criteria_list(attest: dict[str, Any]) -> list[dict[str, Any]]:
+    raw = attest.get("criteria")
+    if not isinstance(raw, list):
+        return []
+    return [item for item in raw if isinstance(item, dict)]
+
+
+def _criterion_map(criteria: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     result: dict[str, dict[str, Any]] = {}
-    for item in attest.get("criteria", []):
-        if isinstance(item, dict) and isinstance(item.get("id"), str):
-            result[item["id"]] = item
+    for item in criteria:
+        cid = item.get("id")
+        if isinstance(cid, str) and cid:
+            result[cid] = item
     return result
 
 
@@ -69,27 +90,40 @@ def _metric_value(
     if not isinstance(measured, dict):
         return None
     val = measured.get(key)
-    if isinstance(val, (int, float)) and not isinstance(val, bool):
+    if _is_finite_number(val):
         return val
     return None
 
 
 def _format_delta(
-    current: float | int | None,
-    previous: float | int | None,
+    current: Any,
+    previous: Any,
     precision: int = 4,
 ) -> str:
-    if current is None or previous is None:
+    if not _is_finite_number(current) or not _is_finite_number(previous):
         return "n/a"
     diff = current - previous
     if isinstance(current, int) and isinstance(previous, int):
         if diff == 0:
             return "0"
         return f"+{diff}" if diff > 0 else str(diff)
-    if abs(diff) < 10 ** (-precision):
+    rounded = round(float(diff), precision)
+    if rounded == 0.0:
         return "0"
     fmt = f"{{:+.{precision}f}}"
-    return fmt.format(diff)
+    return fmt.format(rounded)
+
+
+def _escape_cell(value: Any) -> str:
+    """Escape values interpolated into GFM table cells."""
+    if value is None:
+        return "—"
+    text = str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return text.replace("|", "\\|")
+
+
+def _fmt_metric(value: Any) -> str:
+    return "—" if value is None else _escape_cell(value)
 
 
 def build_report(
@@ -111,18 +145,20 @@ def build_report(
     if attest is not None:
         attest_verdict = normalize_verdict(attest.get("verdict"))
         active_verdicts.append(attest_verdict)
-        criteria = _criterion_map(attest)
+        raw_criteria = _criteria_list(attest)
+        criteria = _criterion_map(raw_criteria)
         hashes = attest.get("hashes") if isinstance(attest.get("hashes"), dict) else {}
-        overall_score = attest.get("overall_score")
+        overall_raw = attest.get("overall_score")
+        overall_score = overall_raw if _is_finite_number(overall_raw) else None
         gates["arcade_attest"] = {
             "verdict": attest_verdict,
-            "decision_id": attest.get("decision_id", ""),
+            "decision_id": str(attest.get("decision_id") or ""),
             "record_version": attest.get("record_version"),
-            "mode": attest.get("mode", ""),
+            "mode": str(attest.get("mode") or ""),
             "overall_score": overall_score,
-            "evidence_id": attest.get("id", ""),
-            "evidence_hash": str(hashes.get("evidence_hash", ""))[:16],
-            "decision_record_hash": str(hashes.get("decision_record_hash", ""))[:16],
+            "evidence_id": str(attest.get("id") or ""),
+            "evidence_hash": str(hashes.get("evidence_hash") or "")[:16],
+            "decision_record_hash": str(hashes.get("decision_record_hash") or "")[:16],
             "new_smells": _metric_value(criteria, "smell_regression", "new_smells"),
             "responsibility_shifts": _metric_value(
                 criteria, "responsibility_stability", "responsibility_shifts"
@@ -132,24 +168,31 @@ def build_report(
             "rci": _metric_value(criteria, "recovery_confidence_trend", "b"),
             "criteria": [
                 {
-                    "id": c.get("id", ""),
+                    "id": str(c.get("id") or ""),
                     "weight": c.get("weight"),
                     "score": c.get("score"),
-                    "status": c.get("status", ""),
+                    "status": str(c.get("status") or ""),
                 }
-                for c in attest.get("criteria", [])
-                if isinstance(c, dict)
+                for c in raw_criteria
             ],
         }
 
     if arcade is not None:
+        scoped_raw = arcade.get("scoped_verdict")
         arcade_verdict = normalize_verdict(
-            arcade.get("scoped_verdict", arcade.get("verdict"))
+            scoped_raw if scoped_raw is not None else arcade.get("verdict")
         )
         active_verdicts.append(arcade_verdict)
+        raw_langs = arcade.get("languages")
+        languages = (
+            [str(lang) for lang in raw_langs if isinstance(lang, str) and lang]
+            if isinstance(raw_langs, list)
+            else []
+        )
         gates["arcade_spec"] = {
             "verdict": arcade_verdict,
             "repo_verdict": normalize_verdict(arcade.get("verdict")),
+            "languages": languages,
             "num_entities": arcade.get("num_entities", 0),
             "unmapped_entities": arcade.get("unmapped_entities", 0),
             "num_edges": arcade.get("num_edges", 0),
@@ -197,7 +240,7 @@ def build_report(
         if isinstance(prev_gates, dict):
             cur_att = gates.get("arcade_attest", {})
             prev_att = prev_gates.get("arcade_attest", {})
-            if cur_att and prev_att:
+            if isinstance(cur_att, dict) and isinstance(prev_att, dict) and cur_att and prev_att:
                 deltas["overall_score"] = _format_delta(
                     cur_att.get("overall_score"),
                     prev_att.get("overall_score"),
@@ -211,7 +254,7 @@ def build_report(
                 )
             cur_arc = gates.get("arcade_spec", {})
             prev_arc = prev_gates.get("arcade_spec", {})
-            if cur_arc and prev_arc:
+            if isinstance(cur_arc, dict) and isinstance(prev_arc, dict) and cur_arc and prev_arc:
                 deltas["num_entities"] = _format_delta(
                     cur_arc.get("num_entities"), prev_arc.get("num_entities")
                 )
@@ -254,7 +297,7 @@ def render_markdown(
     lines.append(f"## {icon} CI Score & Decision Report{pr_part}{sha_part}")
     lines.append("")
     lines.append(
-        f"**Overall Decision:** `{decision}` · **Deterministic:** `llm_in_verdict=false`"
+        f"**Overall Decision:** `{_escape_cell(decision)}` · **Deterministic:** `llm_in_verdict=false`"
     )
 
     if report.get("maven_summary"):
@@ -265,57 +308,81 @@ def render_markdown(
     lines.append("|---|---|---|")
 
     gates = report.get("gates", {})
+    rows_written = 0
+
     att = gates.get("arcade_attest")
-    if att:
+    if isinstance(att, dict):
         score = att.get("overall_score")
         score_str = f"**{score}**" if score is not None else "n/a"
         delta_s = report.get("deltas_vs_previous", {}).get("overall_score")
         delta_part = f" (Δ {delta_s})" if delta_s and delta_s != "n/a" else ""
         metrics = (
             f"score {score_str}{delta_part} · "
-            f"new_smells=`{att.get('new_smells')}` · "
-            f"shifts=`{att.get('responsibility_shifts')}` · "
-            f"TurboMQ=`{att.get('turbo_mq')}` · "
-            f"RCI=`{att.get('rci')}` · "
-            f"evidence=`{att.get('evidence_hash')}`"
-        )
-        lines.append(f"| ArcadeAttest (`scoring@1`) | `{att['verdict']}` | {metrics} |")
-
-    arc = gates.get("arcade_spec")
-    if arc:
-        delta_e = report.get("deltas_vs_previous", {}).get("num_entities")
-        delta_e_part = f" (Δ {delta_e})" if delta_e and delta_e != "n/a" else ""
-        metrics = (
-            f"entities=`{arc.get('num_entities')}`{delta_e_part} · "
-            f"unmapped=`{arc.get('unmapped_entities')}` · "
-            f"module_edges=`{arc.get('num_component_edges')}`/{arc.get('num_components')} · "
-            f"errors=`{arc.get('errors')}` · warnings=`{arc.get('warnings')}`"
+            f"new_smells=`{_fmt_metric(att.get('new_smells'))}` · "
+            f"shifts=`{_fmt_metric(att.get('responsibility_shifts'))}` · "
+            f"TurboMQ=`{_fmt_metric(att.get('turbo_mq'))}` · "
+            f"RCI=`{_fmt_metric(att.get('rci'))}` · "
+            f"evidence=`{_fmt_metric(att.get('evidence_hash') or None)}`"
         )
         lines.append(
-            f"| ARCADE Spec (`java,kotlin`) | `{arc['verdict']}` | {metrics} |"
+            f"| ArcadeAttest (`scoring@1`) | `{_escape_cell(att.get('verdict'))}` | {metrics} |"
         )
+        rows_written += 1
+
+    arc = gates.get("arcade_spec")
+    if isinstance(arc, dict):
+        delta_e = report.get("deltas_vs_previous", {}).get("num_entities")
+        delta_e_part = f" (Δ {delta_e})" if delta_e and delta_e != "n/a" else ""
+        langs = arc.get("languages") or []
+        lang_label = ",".join(langs) if langs else "java,kotlin"
+        metrics = (
+            f"entities=`{_fmt_metric(arc.get('num_entities'))}`{delta_e_part} · "
+            f"unmapped=`{_fmt_metric(arc.get('unmapped_entities'))}` · "
+            f"module_edges=`{_fmt_metric(arc.get('num_component_edges'))}`/"
+            f"{_fmt_metric(arc.get('num_components'))} · "
+            f"errors=`{_fmt_metric(arc.get('errors'))}` "
+            f"(scoped `{_fmt_metric(arc.get('scoped_errors'))}`) · "
+            f"warnings=`{_fmt_metric(arc.get('warnings'))}`"
+        )
+        lines.append(
+            f"| ARCADE Spec (`{_escape_cell(lang_label)}`) | "
+            f"`{_escape_cell(arc.get('verdict'))}` | {metrics} |"
+        )
+        rows_written += 1
 
     doc = gates.get("redteam_doctrine")
-    if doc:
+    if isinstance(doc, dict):
         metrics = (
-            f"hash=`{doc.get('hash')}` · "
-            f"files=`{doc.get('files_touched')}` · "
-            f"netLOC=`{doc.get('net_loc_changed')}` · "
-            f"secrets=`{doc.get('secrets_found')}` · "
-            f"unresolved=`{doc.get('unresolved_symbols')}`"
+            f"hash=`{_fmt_metric(doc.get('hash') or None)}` · "
+            f"files=`{_fmt_metric(doc.get('files_touched'))}` · "
+            f"netLOC=`{_fmt_metric(doc.get('net_loc_changed'))}` · "
+            f"secrets=`{_fmt_metric(doc.get('secrets_found'))}` · "
+            f"unresolved=`{_fmt_metric(doc.get('unresolved_symbols'))}`"
         )
-        lines.append(f"| Redteam Doctrine | `{doc['verdict']}` | {metrics} |")
+        lines.append(
+            f"| Redteam Doctrine | `{_escape_cell(doc.get('verdict'))}` | {metrics} |"
+        )
+        rows_written += 1
 
-    if att and att.get("criteria"):
+    if rows_written == 0:
+        lines.append("| (none) | `BLOCK` | No gate evidence supplied (fail-closed) |")
+
+    if isinstance(att, dict) and att.get("criteria"):
+        criteria = att["criteria"]
         lines.append("")
         lines.append("<details>")
-        lines.append("<summary>ArcadeAttest 10-Criterion Breakdown (scoring@1)</summary>")
+        lines.append(
+            f"<summary>ArcadeAttest {len(criteria)}-Criterion Breakdown (scoring@1)</summary>"
+        )
         lines.append("")
         lines.append("| # | Criterion | Weight | Score | Status |")
         lines.append("|---|---|---|---|---|")
-        for idx, crit in enumerate(att["criteria"], start=1):
+        for idx, crit in enumerate(criteria, start=1):
             lines.append(
-                f"| {idx} | `{crit['id']}` | {crit['weight']} | {crit['score']} | {crit['status']} |"
+                f"| {idx} | `{_escape_cell(crit.get('id'))}` | "
+                f"{_fmt_metric(crit.get('weight'))} | "
+                f"{_fmt_metric(crit.get('score'))} | "
+                f"{_escape_cell(crit.get('status'))} |"
             )
         lines.append("")
         lines.append("</details>")
@@ -331,14 +398,47 @@ def render_markdown(
     return "\n".join(lines) + "\n"
 
 
-def _load_json(path_str: str) -> tuple[dict[str, Any] | None, bytes | None]:
+def _load_gate_json(path_str: str, label: str) -> tuple[dict[str, Any] | None, bytes | None]:
+    """Load an explicitly provided gate JSON object; fail closed on missing/invalid input."""
     if not path_str:
         return None, None
     path = Path(path_str)
     if not path.is_file():
-        return None, None
-    raw = path.read_bytes()
-    return json.loads(raw.decode("utf-8")), raw
+        raise InputLoadError(f"{label} file not found: {path}")
+    try:
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InputLoadError(f"Failed to parse {label} JSON ({path}): {exc}") from exc
+    if not isinstance(data, dict):
+        raise InputLoadError(
+            f"{label} JSON root must be an object, got {type(data).__name__}: {path}"
+        )
+    return data, raw
+
+
+def _load_optional_previous(path_str: str) -> dict[str, Any] | None:
+    """Load optional --previous-json; treat missing or malformed previous snapshots gracefully."""
+    if not path_str:
+        return None
+    path = Path(path_str)
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(
+            f"Warning: ignoring invalid --previous-json ({path}): {exc}",
+            file=sys.stderr,
+        )
+        return None
+    if not isinstance(data, dict):
+        print(
+            f"Warning: ignoring non-object --previous-json ({path}): got {type(data).__name__}",
+            file=sys.stderr,
+        )
+        return None
+    return data
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -367,10 +467,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    arcade, _ = _load_json(args.arcade_json)
-    attest, _ = _load_json(args.attest_json)
-    doctrine, doctrine_raw = _load_json(args.doctrine_json)
-    previous, _ = _load_json(args.previous_json)
+    try:
+        arcade, _ = _load_gate_json(args.arcade_json, "--arcade-json")
+        attest, _ = _load_gate_json(args.attest_json, "--attest-json")
+        doctrine, doctrine_raw = _load_gate_json(args.doctrine_json, "--doctrine-json")
+    except InputLoadError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    previous = _load_optional_previous(args.previous_json)
 
     report = build_report(
         pr_label=args.pr,

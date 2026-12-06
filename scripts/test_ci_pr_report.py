@@ -72,6 +72,7 @@ def _sample_arcade(verdict: str = "PASS", entities: int = 7114) -> dict:
     return {
         "verdict": verdict,
         "scoped_verdict": verdict,
+        "languages": ["java", "kotlin"],
         "num_entities": entities,
         "unmapped_entities": 0,
         "num_edges": 43127,
@@ -110,6 +111,22 @@ class CiPrReportTests(unittest.TestCase):
         )
         self.assertEqual(ci_pr_report.combine_verdicts(["UNKNOWN_STATUS"]), "BLOCK")
 
+    def test_format_delta_ieee754_and_invalid_inputs(self) -> None:
+        self.assertEqual(ci_pr_report._format_delta(0.82, 0.81, precision=2), "+0.01")
+        self.assertEqual(ci_pr_report._format_delta(0.81, 0.82, precision=2), "-0.01")
+        self.assertEqual(
+            ci_pr_report._format_delta(0.7681, 0.7680, precision=4), "+0.0001"
+        )
+        self.assertEqual(
+            ci_pr_report._format_delta(0.7680, 0.7681, precision=4), "-0.0001"
+        )
+        self.assertEqual(ci_pr_report._format_delta(0.8, 0.8, precision=2), "0")
+        self.assertEqual(ci_pr_report._format_delta(10, 15), "-5")
+        self.assertEqual(ci_pr_report._format_delta(True, 1), "n/a")
+        self.assertEqual(ci_pr_report._format_delta("0.8", 0.7), "n/a")
+        self.assertEqual(ci_pr_report._format_delta(float("nan"), 0.7), "n/a")
+        self.assertEqual(ci_pr_report._format_delta(float("inf"), 0.7), "n/a")
+
     def test_build_report_with_deltas_and_markdown(self) -> None:
         prev = ci_pr_report.build_report(
             pr_label="PR #13",
@@ -138,8 +155,106 @@ class CiPrReportTests(unittest.TestCase):
         self.assertIn("## ✅ CI Score & Decision Report — PR #14 (`123456789`)", md)
         self.assertIn("Δ +0.05", md)
         self.assertIn("Δ +4", md)
-        self.assertIn("ArcadeAttest 10-Criterion Breakdown", md)
+        self.assertIn("ArcadeAttest 5-Criterion Breakdown", md)
         self.assertIn("Redteam Doctrine", md)
+
+    def test_zero_score_null_criteria_and_not_run_rendering(self) -> None:
+        attest = {
+            "verdict": "WARN",
+            "overall_score": 0.0,
+            "hashes": {"evidence_hash": None, "decision_record_hash": None},
+            "criteria": None,
+        }
+        report = ci_pr_report.build_report(
+            pr_label="",
+            head_sha="",
+            attest=attest,
+            arcade={"verdict": "PASS", "scoped_verdict": None, "languages": ["kotlin"]},
+        )
+        self.assertEqual(report["decision"], "WARN")
+        self.assertEqual(report["gates"]["arcade_attest"]["evidence_hash"], "")
+        self.assertEqual(report["gates"]["arcade_spec"]["verdict"], "PASS")
+
+        md = ci_pr_report.render_markdown(report)
+        self.assertIn("## ⚠️ CI Score & Decision Report\n", md)
+        self.assertIn("score **0.0**", md)
+        self.assertIn("ARCADE Spec (`kotlin`)", md)
+        self.assertNotIn("`None`", md)
+
+        not_run_attest = {
+            "verdict": "PASS",
+            "overall_score": 0.5,
+            "criteria": [
+                {"id": "pipe|name", "weight": 1.0, "score": None, "status": "not_run"}
+            ],
+        }
+        nr_md = ci_pr_report.render_markdown(ci_pr_report.build_report(attest=not_run_attest))
+        self.assertIn("`pipe\\|name`", nr_md)
+        self.assertIn("| — |", nr_md)
+        self.assertNotIn("| None |", nr_md)
+
+    def test_empty_gates_fails_closed_with_fallback_row(self) -> None:
+        report = ci_pr_report.build_report()
+        self.assertEqual(report["decision"], "BLOCK")
+        md = ci_pr_report.render_markdown(report)
+        self.assertIn("No gate evidence supplied (fail-closed)", md)
+
+    def test_cli_explicit_missing_or_invalid_gate_json_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            valid_arcade = tmp_path / "arcade.json"
+            valid_arcade.write_text(json.dumps(_sample_arcade("PASS")), encoding="utf-8")
+
+            # Missing explicitly passed gate file -> non-zero exit (2)
+            code_missing = ci_pr_report.main(
+                [
+                    "--arcade-json",
+                    str(valid_arcade),
+                    "--attest-json",
+                    str(tmp_path / "missing.json"),
+                    "--fail-on-block",
+                ]
+            )
+            self.assertEqual(code_missing, 2)
+
+            # JSON null root -> non-zero exit (2)
+            null_file = tmp_path / "null.json"
+            null_file.write_text("null", encoding="utf-8")
+            self.assertEqual(
+                ci_pr_report.main(["--attest-json", str(null_file), "--fail-on-block"]),
+                2,
+            )
+
+            # Non-dict JSON root (list) -> non-zero exit (2)
+            list_file = tmp_path / "list.json"
+            list_file.write_text("[]", encoding="utf-8")
+            self.assertEqual(
+                ci_pr_report.main(["--doctrine-json", str(list_file), "--fail-on-block"]),
+                2,
+            )
+
+            # Malformed JSON -> non-zero exit (2)
+            bad_file = tmp_path / "bad.json"
+            bad_file.write_text("{not valid json", encoding="utf-8")
+            self.assertEqual(
+                ci_pr_report.main(["--arcade-json", str(bad_file), "--fail-on-block"]),
+                2,
+            )
+
+            # Missing --previous-json is tolerated safely
+            md_out = tmp_path / "ok.md"
+            code_ok = ci_pr_report.main(
+                [
+                    "--arcade-json",
+                    str(valid_arcade),
+                    "--previous-json",
+                    str(tmp_path / "nonexistent-prev.json"),
+                    "--md-out",
+                    str(md_out),
+                    "--fail-on-block",
+                ]
+            )
+            self.assertEqual(code_ok, 0)
 
     def test_cli_fail_on_block_returns_nonzero(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
