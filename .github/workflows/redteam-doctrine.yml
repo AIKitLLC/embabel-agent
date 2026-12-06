@@ -49,17 +49,23 @@ jobs:
         run: |
           if [ "$HAS_DOCTRINE_TOKEN" = "true" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-          elif curl -sf -o /dev/null -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${DOCTRINE_REPO}/commits/${DOCTRINE_REF}"; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
           else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping Redteam Doctrine Gate: ${DOCTRINE_REPO} is private and REDTEAM_DOCTRINE_TOKEN is unavailable (unconfigured secret or fork PR)."
-            {
-              echo "## Redteam Doctrine Gate — Skipped"
-              echo ""
-              echo "\`REDTEAM_DOCTRINE_TOKEN\` is unavailable in this run (secret not configured or fork PR) and \`${DOCTRINE_REPO}\` is not publicly readable."
-              echo "Configure a read-only Contents token for \`${DOCTRINE_REPO}\` as \`REDTEAM_DOCTRINE_TOKEN\` to enforce deterministic doctrine checks."
-            } >> "$GITHUB_STEP_SUMMARY"
+            curl_args=(-sf -o /dev/null -H "Accept: application/vnd.github+json")
+            if [ -n "$GH_TOKEN" ]; then
+              curl_args+=(-H "Authorization: Bearer ${GH_TOKEN}")
+            fi
+            if curl "${curl_args[@]}" "https://api.github.com/repos/${DOCTRINE_REPO}/commits/${DOCTRINE_REF}"; then
+              echo "available=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "available=false" >> "$GITHUB_OUTPUT"
+              echo "::notice::Skipping Redteam Doctrine Gate: ${DOCTRINE_REPO} is private and REDTEAM_DOCTRINE_TOKEN is unavailable (unconfigured secret or fork PR)."
+              {
+                echo "## Redteam Doctrine Gate — Skipped"
+                echo ""
+                echo "\`REDTEAM_DOCTRINE_TOKEN\` is unavailable in this run (secret not configured or fork PR) and \`${DOCTRINE_REPO}\` is not publicly readable."
+                echo "Configure a read-only Contents token for \`${DOCTRINE_REPO}\` as \`REDTEAM_DOCTRINE_TOKEN\` to enforce deterministic doctrine checks."
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
 
       - name: Checkout repository (full history for base/head diff)
