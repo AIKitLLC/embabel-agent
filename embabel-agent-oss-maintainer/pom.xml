@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.embabel.agent</groupId>
+        <artifactId>embabel-agent-parent</artifactId>
+        <version>1.5.4-SNAPSHOT</version>
+    </parent>
+    <artifactId>embabel-agent-oss-maintainer</artifactId>
+    <packaging>jar</packaging>
+    <name>Embabel Agent OSS Maintainer (AIKitLLC fork module)</name>
+    <description>
+        GOAP agent that helps maintain open-source repositories (issue triage, PR first pass,
+        stale nudges, release notes, dependency PR summaries). Draft/label-only, dry-run by default.
+        Community module maintained in the AIKitLLC fork; not an official Embabel artifact.
+        Depends only on Apache-2.0 embabel-agent-* modules.
+    </description>
+    <url>https://github.com/AIKitLLC/embabel-agent</url>
+
+    <dependencies>
+        <!-- OSS core only (Apache-2.0). Never depend on Embabel Worlds / Me / appliance / publisher. -->
+        <dependency>
+            <groupId>com.embabel.agent</groupId>
+            <artifactId>embabel-agent-api</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-maven-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

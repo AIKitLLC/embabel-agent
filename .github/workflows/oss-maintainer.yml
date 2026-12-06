@@ -1,0 +1,44 @@
+# Module-scoped CI for embabel-agent-oss-maintainer (AIKitLLC fork).
+# Fast signal for the module; the full reactor build stays in ci-full.yml / maven.yml.
+name: OSS Maintainer module
+on:
+  pull_request:
+    paths:
+      - "embabel-agent-oss-maintainer/**"
+      - "pom.xml"
+      - ".github/workflows/oss-maintainer.yml"
+  push:
+    branches: ["feat/oss-maintainer"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: oss-maintainer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  module:
+    name: Build + test module (JDK 21)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: Build required reactor modules (no tests)
+        run: mvn -B -U -pl embabel-agent-oss-maintainer -am install -DskipTests
+      - name: Test module
+        run: mvn -B -pl embabel-agent-oss-maintainer verify
+      - name: Dependency guard (OSS embabel-agent-* only; no Worlds/Me/appliance/publisher)
+        run: |
+          mvn -B -q -pl embabel-agent-oss-maintainer dependency:tree -DoutputFile=deps.txt
+          cat embabel-agent-oss-maintainer/deps.txt
+          if grep -Eiq 'embabel[^:]*:(.*worlds|.*appliance|.*publisher|.*-me)(:|$)' embabel-agent-oss-maintainer/deps.txt; then
+            echo "Forbidden closed/commercial Embabel dependency found"; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oss-maintainer-test-reports
+          path: embabel-agent-oss-maintainer/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7
