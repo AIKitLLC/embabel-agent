@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Polyglot (Java + Kotlin) ARCADE architecture spec conformance and metrics check.
+"""Polyglot (Java + Kotlin) 2-level ARCADE FQN architecture check.
 
-Runs deterministic Maven-module conformance against ``architecture.spec.json`` using
-the repo-local JVM parser accuracy patch in ``scripts/arcade_agent_patch``.
+Runs two complementary levels on a single parsed JVM dependency graph:
+  Level 1 (Inter-Module): Maven module conformance against ``architecture.spec.json``
+      (layers, forbid rules, no cycles, 0 unmapped) plus inter-module smells & metrics.
+  Level 2 (Per-Module FQN): Inside EACH Maven module, groups entities by full package
+      FQN (e.g. ``com.embabel.agent.core`` — never stripped short names) and computes
+      intra-module smells, cycles, and coupling/cohesion metrics.
 
 Usage:
     python3 scripts/arcade_check.py --repo-root . --fail-on error
-    python3 scripts/arcade_check.py --repo-root . --base-ref origin/main --changed-only
+    python3 scripts/arcade_check.py --repo-root . --levels both --base-ref origin/main --changed-only
 """
 
 from __future__ import annotations
@@ -83,11 +87,184 @@ def _match_changed_components(
     return [comp.name for comp in spec.components if comp.name in matched]
 
 
+def _serialize_smells(smells: list[Any]) -> list[dict[str, Any]]:
+    return [
+        {
+            "smell_type": str(getattr(s.smell_type, "value", s.smell_type)),
+            "severity": str(getattr(s.severity, "value", s.severity)),
+            "affected_components": list(s.affected_components),
+            "description": str(s.description),
+        }
+        for s in smells
+    ]
+
+
+def _serialize_metrics(metrics: list[Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for m in metrics:
+        val = m.value
+        out[str(m.name)] = round(val, 4) if isinstance(val, float) else val
+    return out
+
+
+def _fqn_package_key(package: str, max_depth: int | None) -> str:
+    """Return full package FQN (optionally capped at max_depth segments from root)."""
+    cleaned = (package or "").strip()
+    if not cleaned:
+        return "(default)"
+    if max_depth is None:
+        return cleaned
+    parts = cleaned.split(".")
+    return ".".join(parts[:max_depth])
+
+
+def _build_inter_module_analysis(
+    dep_graph: Any,
+    spec: Any,
+    mapping: dict[str, str],
+    unmapped_sentinel: str,
+) -> dict[str, Any]:
+    """Level 1: Run ARCADE smells & metrics on the inter-module architecture."""
+    from arcade_agent.algorithms.architecture import Architecture, Component
+    from arcade_agent.tools.compute_metrics import compute_metrics
+    from arcade_agent.tools.detect_smells import detect_smells
+
+    by_module: dict[str, list[str]] = {}
+    for fqn, comp in mapping.items():
+        if comp != unmapped_sentinel:
+            by_module.setdefault(comp, []).append(fqn)
+
+    components = [
+        Component(
+            name=spec_comp.name,
+            responsibility=f"Maven module {spec_comp.name} ({spec_comp.match}, layer={spec_comp.layer})",
+            entities=sorted(by_module[spec_comp.name]),
+        )
+        for spec_comp in spec.components
+        if by_module.get(spec_comp.name)
+    ]
+    arch = Architecture(
+        components=components,
+        rationale="Level 1 inter-module Maven architecture from architecture.spec.json",
+        algorithm="inter-module-spec",
+    )
+    smells = detect_smells(arch, dep_graph, use_llm=False)
+    metrics = compute_metrics(arch, dep_graph)
+    serialized_smells = _serialize_smells(smells)
+    high_smells = sum(1 for s in serialized_smells if s["severity"] == "high")
+    return {
+        "level": "inter-module",
+        "naming": "module-spec",
+        "num_modules": len(components),
+        "smells_total": len(serialized_smells),
+        "high_smells": high_smells,
+        "smells": serialized_smells,
+        "metrics": _serialize_metrics(metrics),
+    }
+
+
+def _build_per_module_fqn_analysis(
+    dep_graph: Any,
+    spec: Any,
+    mapping: dict[str, str],
+    *,
+    fqn_depth: int | None = None,
+) -> list[dict[str, Any]]:
+    """Level 2: Run FQN package architecture recovery, smells & metrics inside EACH module."""
+    from arcade_agent.algorithms.architecture import Architecture, Component
+    from arcade_agent.parsers.graph import DependencyGraph
+    from arcade_agent.tools.compute_metrics import compute_metrics
+    from arcade_agent.tools.detect_smells import detect_smells
+
+    entities_by_module: dict[str, set[str]] = {}
+    for fqn, comp in mapping.items():
+        entities_by_module.setdefault(comp, set()).add(fqn)
+
+    results: list[dict[str, Any]] = []
+    for spec_comp in spec.components:
+        mod_fqns = entities_by_module.get(spec_comp.name, set())
+        if not mod_fqns:
+            continue
+
+        mod_entities = {fqn: dep_graph.entities[fqn] for fqn in mod_fqns if fqn in dep_graph.entities}
+        mod_edges = [
+            e for e in dep_graph.edges
+            if e.source in mod_entities and e.target in mod_entities
+        ]
+        pkg_groups: dict[str, list[str]] = {}
+        for fqn, entity in mod_entities.items():
+            pkg_fqn = _fqn_package_key(getattr(entity, "package", ""), fqn_depth)
+            pkg_groups.setdefault(pkg_fqn, []).append(fqn)
+
+        mod_graph = DependencyGraph(
+            entities=mod_entities,
+            edges=mod_edges,
+            packages=sorted(pkg_groups.keys()),
+            metadata={"module": spec_comp.name, "layer": spec_comp.layer},
+        )
+        components = [
+            Component(
+                name=pkg_fqn,
+                responsibility=f"FQN package {pkg_fqn} in {spec_comp.name}",
+                entities=sorted(pkg_groups[pkg_fqn]),
+            )
+            for pkg_fqn in sorted(pkg_groups.keys())
+        ]
+        mod_arch = Architecture(
+            components=components,
+            rationale=f"Level 2 intra-module FQN package architecture for {spec_comp.name}",
+            algorithm="per-module-fqn",
+        )
+
+        # Count distinct cross-package directed edges inside the module
+        entity_to_pkg = {
+            fqn: _fqn_package_key(getattr(ent, "package", ""), fqn_depth)
+            for fqn, ent in mod_entities.items()
+        }
+        pkg_edge_counts: dict[tuple[str, str], int] = {}
+        for edge in mod_edges:
+            src_pkg = entity_to_pkg.get(edge.source)
+            tgt_pkg = entity_to_pkg.get(edge.target)
+            if src_pkg and tgt_pkg and src_pkg != tgt_pkg:
+                pkg_edge_counts[(src_pkg, tgt_pkg)] = pkg_edge_counts.get((src_pkg, tgt_pkg), 0) + 1
+
+        smells = detect_smells(mod_arch, mod_graph, use_llm=False) if len(components) > 1 else []
+        metrics = compute_metrics(mod_arch, mod_graph) if components else []
+        serialized_smells = _serialize_smells(smells)
+        high_smells = sum(1 for s in serialized_smells if s["severity"] == "high")
+        cycles = [s for s in serialized_smells if "cycle" in s["smell_type"].lower()]
+
+        results.append(
+            {
+                "module": spec_comp.name,
+                "layer": spec_comp.layer,
+                "match": spec_comp.match,
+                "naming": "fqn",
+                "num_entities": len(mod_entities),
+                "num_fqn_packages": len(components),
+                "num_internal_edges": len(mod_edges),
+                "num_internal_package_edges": len(pkg_edge_counts),
+                "smells_total": len(serialized_smells),
+                "high_smells": high_smells,
+                "cycle_count": len(cycles),
+                "status": "WARN" if high_smells > 0 else "PASS",
+                "fqn_packages": {pkg: len(fqns) for pkg, fqns in sorted(pkg_groups.items())},
+                "smells": serialized_smells,
+                "metrics": _serialize_metrics(metrics),
+            }
+        )
+
+    return results
+
+
 def run_check(
     repo_root: Path,
     spec_path: Path,
     languages: list[str],
     changed_files: list[str] | None = None,
+    *,
+    levels: str = "both",
+    module_fqn_depth: int | None = None,
 ) -> dict[str, Any]:
     _ensure_patch_loaded(repo_root)
 
@@ -105,6 +282,17 @@ def run_check(
     mapping = c.map_entities(dep_graph, spec)
     edges = c.component_edges(dep_graph, mapping)
     violations = c.check_conformance(spec, mapping, edges)
+
+    inter_module = (
+        _build_inter_module_analysis(dep_graph, spec, mapping, c.UNMAPPED)
+        if levels in ("both", "inter-module")
+        else None
+    )
+    per_module = (
+        _build_per_module_fqn_analysis(dep_graph, spec, mapping, fqn_depth=module_fqn_depth)
+        if levels in ("both", "per-module")
+        else []
+    )
     elapsed_s = round(time.perf_counter() - t0, 3)
 
     unmapped = [fqn for fqn, comp in mapping.items() if comp == c.UNMAPPED]
@@ -147,6 +335,8 @@ def run_check(
 
     return {
         "schema": "embabel-arcade-check@1",
+        "naming_mode": "fqn",
+        "levels": levels,
         "languages": languages,
         "spec": spec_display,
         "elapsed_seconds": elapsed_s,
@@ -179,39 +369,114 @@ def run_check(
             {"source": s, "target": t, "count": cnt}
             for (s, t), cnt in sorted(edges.items())
         ],
+        "inter_module": inter_module,
+        "per_module": per_module,
+        "per_module_smells_total": sum(m["smells_total"] for m in per_module),
+        "per_module_high_smells": sum(m["high_smells"] for m in per_module),
     }
+
+
+def _format_smell_preview(smells: list[dict[str, Any]], limit: int = 2) -> str:
+    if not smells:
+        return "none"
+    parts = []
+    for s in smells[:limit]:
+        comps = ", ".join(s["affected_components"][:4])
+        if len(s["affected_components"]) > 4:
+            comps += f" (+{len(s['affected_components']) - 4})"
+        parts.append(f"`{s['smell_type']}` [{s['severity']}]: {comps}")
+    if len(smells) > limit:
+        parts.append(f"+{len(smells) - limit} more")
+    return "; ".join(parts)
 
 
 def _render_markdown(result: dict[str, Any], *, changed_only: bool) -> str:
     lines = [
-        "## ARCADE Architecture Spec Check (Java + Kotlin)",
+        "## ARCADE 2-Level Architecture Analysis (FQN · Java + Kotlin)",
         "",
-        f"- **Verdict:** `{result['scoped_verdict'] if changed_only else result['verdict']}` "
+        f"- **Level 1 (Inter-Module) Verdict:** `{result['scoped_verdict'] if changed_only else result['verdict']}` "
         f"(repo: `{result['verdict']}`)",
-        f"- **Languages:** `{', '.join(result['languages'])}` | **Spec:** `{result['spec']}`",
+        f"- **Languages:** `{', '.join(result['languages'])}` | **Naming:** `FQN` | **Spec:** `{result['spec']}`",
         f"- **Parsed:** `{result['num_entities']}` entities (`{result['unmapped_entities']}` unmapped), "
         f"`{result['num_edges']}` symbol edges, `{result['num_component_edges']}` module edges across "
-        f"`{result['num_components']}` components in `{result['elapsed_seconds']}s`",
-        f"- **Findings:** `{result['errors']}` error(s), `{result['warnings']}` warning(s)",
+        f"`{result['num_components']}` Maven modules in `{result['elapsed_seconds']}s`",
+        f"- **Spec Conformance:** `{result['errors']}` error(s), `{result['warnings']}` warning(s)",
     ]
     if changed_only:
         touched = ", ".join(result["touched_components"]) or "none"
         lines.append(
-            f"- **Touched components:** `{touched}` "
+            f"- **Touched modules:** `{touched}` "
             f"(`{result['scoped_errors']}` error(s), `{result['scoped_warnings']}` warning(s))"
         )
+
+    inter = result.get("inter_module")
+    if inter:
+        inter_cycles = sum(1 for s in inter["smells"] if "cycle" in s["smell_type"].lower())
+        lines.extend(
+            [
+                "",
+                "### Level 1 — Inter-Module (between Maven modules)",
+                "",
+                f"- **Modules:** `{inter['num_modules']}` | **Inter-module cycles:** `{inter_cycles}` | "
+                f"**Inter-module smells:** `{inter['smells_total']}` (`{inter['high_smells']}` high)",
+            ]
+        )
+        if inter["smells"]:
+            for s in inter["smells"][:12]:
+                comps = ", ".join(f"`{c}`" for c in s["affected_components"])
+                lines.append(f"  - **[{s['severity'].upper()}] `{s['smell_type']}`**: {comps} — {s['description']}")
+            if len(inter["smells"]) > 12:
+                lines.append(f"  - _…and {len(inter['smells']) - 12} more in JSON artifact._")
+        else:
+            lines.append("- **Inter-module smells:** none (0 dependency cycles between modules)")
+
     if result["violations"]:
-        lines.extend(["", "### Violations", ""])
+        lines.extend(["", "### Conformance Violations", ""])
         for v in result["violations"]:
             lines.append(f"- **[{v['severity'].upper()}] `{v['rule']}`**: {v['message']}")
+
+    per_mod = result.get("per_module") or []
+    if per_mod:
+        active_smell_mods = [m for m in per_mod if m["smells_total"] > 0]
+        lines.extend(
+            [
+                "",
+                f"### Level 2 — Per-Module FQN Architecture ({len(per_mod)} modules, `{result['per_module_smells_total']}` intra-module smells / `{result['per_module_high_smells']}` high)",
+                "",
+                "| Module | Layer | Entities | FQN Packages | Intra Edges | Pkg Edges | Smells (high) | Top FQN Findings |",
+                "|---|---|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        for m in per_mod:
+            lines.append(
+                f"| `{m['module']}` | `{m['layer']}` | {m['num_entities']} | {m['num_fqn_packages']} | "
+                f"{m['num_internal_edges']} | {m['num_internal_package_edges']} | "
+                f"{m['smells_total']} ({m['high_smells']}) | {_format_smell_preview(m['smells'])} |"
+            )
+        if not active_smell_mods:
+            lines.append("")
+            lines.append("_All modules reported 0 intra-module FQN package smells._")
+
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run polyglot ARCADE spec conformance check.")
+    parser = argparse.ArgumentParser(description="Run 2-level polyglot ARCADE FQN architecture check.")
     parser.add_argument("--repo-root", default=".", help="Path to repository root")
     parser.add_argument("--spec", default="architecture.spec.json", help="Spec path relative to repo root")
     parser.add_argument("--languages", default="java,kotlin", help="Comma-separated languages")
+    parser.add_argument(
+        "--levels",
+        choices=["both", "inter-module", "per-module"],
+        default="both",
+        help="Architecture levels to analyze (default: both)",
+    )
+    parser.add_argument(
+        "--module-fqn-depth",
+        type=int,
+        default=None,
+        help="Optional FQN package segment depth cap for Level 2 per-module grouping (default: full FQN)",
+    )
     parser.add_argument("--base-ref", default="", help="Git base ref for changed-file scoping")
     parser.add_argument("--changed-only", action="store_true", help="Evaluate touched components only")
     parser.add_argument(
@@ -232,7 +497,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.base_ref:
         changed_files = _git_changed_files(repo_root, args.base_ref)
 
-    result = run_check(repo_root, spec_path, languages, changed_files=changed_files)
+    result = run_check(
+        repo_root,
+        spec_path,
+        languages,
+        changed_files=changed_files,
+        levels=args.levels,
+        module_fqn_depth=args.module_fqn_depth,
+    )
     summary_md = _render_markdown(result, changed_only=args.changed_only)
 
     if args.json_out:

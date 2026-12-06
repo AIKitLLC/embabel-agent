@@ -15,6 +15,7 @@ Fixes false-positive resolution bugs in arcade-agent 0.4.2's KotlinParser and Ja
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -146,4 +147,82 @@ def _apply_jvm_import_patches() -> None:
             pass
 
 
+def _apply_fqn_recovery_patch() -> None:
+    """When ARCADE_FQN_NAMES=1, preserve full JVM package FQN names in pkg recovery.
+
+    Default arcade-agent 0.4.2 strips the common prefix (e.g. ``com.embabel``) and
+    title-cases the last segment (``Agent``, ``Common``), losing package identity across
+    multi-module JVM repos. Enabling ``ARCADE_FQN_NAMES=1`` keeps the full FQN package
+    name (e.g. ``com.embabel.agent.core``) on every recovered component.
+    """
+    try:
+        from arcade_agent.algorithms.architecture import Architecture, Component
+        from arcade_agent.tools import recover as recover_mod
+    except Exception:
+        return
+
+    if getattr(recover_mod, "_aikit_fqn_patched", False):
+        return
+
+    orig_pkg_recovery = recover_mod._package_based_recovery
+
+    def _fqn_package_recovery(dep_graph: object, depth: int | None = None) -> Architecture:
+        if os.environ.get("ARCADE_FQN_NAMES", "").strip().lower() not in ("1", "true", "yes"):
+            return orig_pkg_recovery(dep_graph, depth=depth)
+
+        env_depth = os.environ.get("ARCADE_PKG_DEPTH", "").strip()
+        effective_depth = depth
+        if effective_depth is None and env_depth.isdigit() and int(env_depth) > 0:
+            effective_depth = int(env_depth)
+
+        entities = getattr(dep_graph, "entities", {})
+        all_pkgs = [e.package for e in entities.values() if getattr(e, "package", "")]
+        common = recover_mod._common_prefix_segments(all_pkgs) if all_pkgs else []
+        if effective_depth is None:
+            effective_depth = recover_mod._auto_depth(all_pkgs, common)
+
+        prefix = ".".join(common)
+        raw_groups = recover_mod._build_package_groups(dep_graph, common, effective_depth)
+        fqn_groups: dict[str, list[str]] = {}
+        for key, member_fqns in raw_groups.items():
+            if key == "(default)":
+                full_key = "(default)"
+            elif prefix and key != prefix and not key.startswith(f"{prefix}."):
+                # Avoid duplicating the trailing common segment when remainder was empty
+                if common and key == common[-1]:
+                    full_key = prefix
+                else:
+                    full_key = f"{prefix}.{key}"
+            else:
+                full_key = key
+            fqn_groups.setdefault(full_key, []).extend(member_fqns)
+
+        fqn_groups, reassigned_count = recover_mod._refine_facade_groups(dep_graph, fqn_groups)
+        components = [
+            Component(
+                name=fqn_key,
+                responsibility=f"FQN package group {fqn_key}",
+                entities=sorted(fqn_groups[fqn_key]),
+            )
+            for fqn_key in sorted(fqn_groups.keys())
+        ]
+        return Architecture(
+            components=components,
+            rationale=(
+                f"FQN package-based grouping (depth={effective_depth} "
+                f"after common prefix '{prefix}')"
+                + (
+                    f" with dependency-affinity facade refinement ({reassigned_count} entities reassigned)."
+                    if reassigned_count
+                    else "."
+                )
+            ),
+            algorithm="pkg-fqn",
+        )
+
+    recover_mod._package_based_recovery = _fqn_package_recovery  # type: ignore[assignment]
+    recover_mod._aikit_fqn_patched = True  # type: ignore[attr-defined]
+
+
 _apply_jvm_import_patches()
+_apply_fqn_recovery_patch()

@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHONPATH: ${{ github.workspace }}/scripts/arcade_agent_patch
+      ARCADE_FQN_NAMES: "1"
     permissions:
       actions: read
       contents: read
@@ -55,22 +56,24 @@ jobs:
       - name: Run ARCADE check self-tests
         run: python3 scripts/test_arcade_check.py
 
-      - name: Verify architecture.spec.json conformance
+      - name: Verify 2-level ARCADE FQN architecture (inter-module + per-module)
         run: |
           mkdir -p .arcade-out
           python3 scripts/arcade_check.py \
             --repo-root . \
             --languages java,kotlin \
+            --levels both \
             --fail-on error \
             --json-out .arcade-out/arcade-spec-report.json \
             --summary-out .arcade-out/arcade-spec-summary.md
           cat .arcade-out/arcade-spec-summary.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload spec conformance artifact
+      - name: Upload 2-level ARCADE FQN report artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: arcade-spec-conformance
           path: .arcade-out/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
