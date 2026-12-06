@@ -436,8 +436,8 @@ def _render_markdown(result: dict[str, Any], *, changed_only: bool) -> str:
         f"(repo: `{result['verdict']}`)",
         f"- **Languages:** `{', '.join(result['languages'])}` | **Naming:** `FQN` | **Spec:** `{result['spec']}`",
         f"- **Parsed:** `{result['num_entities']}` entities (`{result['unmapped_entities']}` unmapped), "
-        f"`{result['num_edges']}` symbol edges, `{result['num_component_edges']}` module edges across "
-        f"`{result['num_components']}` Maven modules in `{result['elapsed_seconds']}s`",
+        f"`{result['num_edges']}` symbol edges, `{result['num_component_edges']}` spec-layer edges across "
+        f"`{result['num_components']}` spec groups (`{result['inter_module']['num_modules'] if result.get('inter_module') else result['num_components']}` real Maven modules) in `{result['elapsed_seconds']}s`",
         f"- **Spec Conformance:** `{result['errors']}` error(s), `{result['warnings']}` warning(s)",
     ]
     if changed_only:
