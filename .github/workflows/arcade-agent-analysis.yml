@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHONPATH: ${{ github.workspace }}/scripts/arcade_agent_patch
+      ARCADE_RECOVERY_MODE: maven-modules
       ARCADE_FQN_NAMES: "1"
     permissions:
       actions: read

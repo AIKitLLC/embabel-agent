@@ -118,46 +118,79 @@ def _fqn_package_key(package: str, max_depth: int | None) -> str:
     return ".".join(parts[:max_depth])
 
 
+def _maven_module_for_entity(entity: Any, repo_root: Path) -> str:
+    """Resolve the real Maven module path (e.g. ``embabel-agent-rag/embabel-agent-rag-core``)."""
+    raw = str(getattr(entity, "file_path", "") or "").strip()
+    norm = _normalize_changed_path(raw, repo_root)
+    for marker in ("/src/main/", "/src/test/", "/src/"):
+        idx = norm.find(marker)
+        if idx > 0:
+            return norm[:idx].rstrip("/")
+    parts = [p for p in norm.split("/") if p]
+    return parts[0] if len(parts) > 1 else "(root)"
+
+
 def _build_inter_module_analysis(
     dep_graph: Any,
+    repo_root: Path,
     spec: Any,
     mapping: dict[str, str],
-    unmapped_sentinel: str,
 ) -> dict[str, Any]:
-    """Level 1: Run ARCADE smells & metrics on the inter-module architecture."""
+    """Level 1: Run ARCADE smells & metrics across ALL real Maven modules."""
     from arcade_agent.algorithms.architecture import Architecture, Component
     from arcade_agent.tools.compute_metrics import compute_metrics
     from arcade_agent.tools.detect_smells import detect_smells
 
+    spec_layers = {sc.name: sc.layer for sc in spec.components}
     by_module: dict[str, list[str]] = {}
-    for fqn, comp in mapping.items():
-        if comp != unmapped_sentinel:
-            by_module.setdefault(comp, []).append(fqn)
+    module_entity_map: dict[str, str] = {}
+    module_layer: dict[str, str] = {}
+    for fqn, entity in dep_graph.entities.items():
+        mod = _maven_module_for_entity(entity, repo_root)
+        by_module.setdefault(mod, []).append(fqn)
+        module_entity_map[fqn] = mod
+        if mod not in module_layer:
+            spec_comp = mapping.get(fqn, "")
+            module_layer[mod] = spec_layers.get(spec_comp, "unmapped")
+
+    mod_edge_counts: dict[tuple[str, str], int] = {}
+    for edge in dep_graph.edges:
+        src_mod = module_entity_map.get(edge.source)
+        tgt_mod = module_entity_map.get(edge.target)
+        if src_mod and tgt_mod and src_mod != tgt_mod:
+            mod_edge_counts[(src_mod, tgt_mod)] = mod_edge_counts.get((src_mod, tgt_mod), 0) + 1
 
     components = [
         Component(
-            name=spec_comp.name,
-            responsibility=f"Maven module {spec_comp.name} ({spec_comp.match}, layer={spec_comp.layer})",
-            entities=sorted(by_module[spec_comp.name]),
+            name=mod_name,
+            responsibility=f"Maven module {mod_name} (layer={module_layer.get(mod_name, 'unmapped')})",
+            entities=sorted(by_module[mod_name]),
         )
-        for spec_comp in spec.components
-        if by_module.get(spec_comp.name)
+        for mod_name in sorted(by_module.keys())
     ]
     arch = Architecture(
         components=components,
-        rationale="Level 1 inter-module Maven architecture from architecture.spec.json",
-        algorithm="inter-module-spec",
+        rationale=f"Level 1 inter-module Maven architecture across {len(components)} real Maven modules",
+        algorithm="inter-module-maven",
     )
     smells = detect_smells(arch, dep_graph, use_llm=False)
     metrics = compute_metrics(arch, dep_graph)
     serialized_smells = _serialize_smells(smells)
     high_smells = sum(1 for s in serialized_smells if s["severity"] == "high")
+    inter_cycles = sum(1 for s in serialized_smells if "cycle" in s["smell_type"].lower())
     return {
         "level": "inter-module",
-        "naming": "module-spec",
+        "naming": "maven-module-path",
         "num_modules": len(components),
+        "num_module_edges": len(mod_edge_counts),
+        "cycle_count": inter_cycles,
         "smells_total": len(serialized_smells),
         "high_smells": high_smells,
+        "module_entities": {m: len(fqns) for m, fqns in sorted(by_module.items())},
+        "module_edges": [
+            {"source": s, "target": t, "count": cnt}
+            for (s, t), cnt in sorted(mod_edge_counts.items())
+        ],
         "smells": serialized_smells,
         "metrics": _serialize_metrics(metrics),
     }
@@ -165,26 +198,32 @@ def _build_inter_module_analysis(
 
 def _build_per_module_fqn_analysis(
     dep_graph: Any,
+    repo_root: Path,
     spec: Any,
     mapping: dict[str, str],
     *,
     fqn_depth: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Level 2: Run FQN package architecture recovery, smells & metrics inside EACH module."""
+    """Level 2: Run FQN package architecture recovery, smells & metrics inside EACH real Maven module."""
     from arcade_agent.algorithms.architecture import Architecture, Component
     from arcade_agent.parsers.graph import DependencyGraph
     from arcade_agent.tools.compute_metrics import compute_metrics
     from arcade_agent.tools.detect_smells import detect_smells
 
+    spec_layers = {sc.name: sc.layer for sc in spec.components}
     entities_by_module: dict[str, set[str]] = {}
-    for fqn, comp in mapping.items():
-        entities_by_module.setdefault(comp, set()).add(fqn)
+    module_spec_comp: dict[str, str] = {}
+    for fqn, entity in dep_graph.entities.items():
+        mod = _maven_module_for_entity(entity, repo_root)
+        entities_by_module.setdefault(mod, set()).add(fqn)
+        if mod not in module_spec_comp:
+            module_spec_comp[mod] = mapping.get(fqn, "unmapped")
 
     results: list[dict[str, Any]] = []
-    for spec_comp in spec.components:
-        mod_fqns = entities_by_module.get(spec_comp.name, set())
-        if not mod_fqns:
-            continue
+    for mod_name in sorted(entities_by_module.keys()):
+        mod_fqns = entities_by_module[mod_name]
+        spec_comp_name = module_spec_comp.get(mod_name, "unmapped")
+        layer = spec_layers.get(spec_comp_name, "unmapped")
 
         mod_entities = {fqn: dep_graph.entities[fqn] for fqn in mod_fqns if fqn in dep_graph.entities}
         mod_edges = [
@@ -200,23 +239,22 @@ def _build_per_module_fqn_analysis(
             entities=mod_entities,
             edges=mod_edges,
             packages=sorted(pkg_groups.keys()),
-            metadata={"module": spec_comp.name, "layer": spec_comp.layer},
+            metadata={"module": mod_name, "spec_component": spec_comp_name, "layer": layer},
         )
         components = [
             Component(
                 name=pkg_fqn,
-                responsibility=f"FQN package {pkg_fqn} in {spec_comp.name}",
+                responsibility=f"FQN package {pkg_fqn} in {mod_name}",
                 entities=sorted(pkg_groups[pkg_fqn]),
             )
             for pkg_fqn in sorted(pkg_groups.keys())
         ]
         mod_arch = Architecture(
             components=components,
-            rationale=f"Level 2 intra-module FQN package architecture for {spec_comp.name}",
+            rationale=f"Level 2 intra-module FQN package architecture for {mod_name}",
             algorithm="per-module-fqn",
         )
 
-        # Count distinct cross-package directed edges inside the module
         entity_to_pkg = {
             fqn: _fqn_package_key(getattr(ent, "package", ""), fqn_depth)
             for fqn, ent in mod_entities.items()
@@ -236,9 +274,9 @@ def _build_per_module_fqn_analysis(
 
         results.append(
             {
-                "module": spec_comp.name,
-                "layer": spec_comp.layer,
-                "match": spec_comp.match,
+                "module": mod_name,
+                "spec_component": spec_comp_name,
+                "layer": layer,
                 "naming": "fqn",
                 "num_entities": len(mod_entities),
                 "num_fqn_packages": len(components),
@@ -284,12 +322,12 @@ def run_check(
     violations = c.check_conformance(spec, mapping, edges)
 
     inter_module = (
-        _build_inter_module_analysis(dep_graph, spec, mapping, c.UNMAPPED)
+        _build_inter_module_analysis(dep_graph, repo_root, spec, mapping)
         if levels in ("both", "inter-module")
         else None
     )
     per_module = (
-        _build_per_module_fqn_analysis(dep_graph, spec, mapping, fqn_depth=module_fqn_depth)
+        _build_per_module_fqn_analysis(dep_graph, repo_root, spec, mapping, fqn_depth=module_fqn_depth)
         if levels in ("both", "per-module")
         else []
     )
@@ -411,13 +449,14 @@ def _render_markdown(result: dict[str, Any], *, changed_only: bool) -> str:
 
     inter = result.get("inter_module")
     if inter:
-        inter_cycles = sum(1 for s in inter["smells"] if "cycle" in s["smell_type"].lower())
         lines.extend(
             [
                 "",
-                "### Level 1 — Inter-Module (between Maven modules)",
+                "### Level 1 — Inter-Module (between real Maven modules)",
                 "",
-                f"- **Modules:** `{inter['num_modules']}` | **Inter-module cycles:** `{inter_cycles}` | "
+                f"- **Maven modules (with source):** `{inter['num_modules']}` | "
+                f"**Inter-module edges:** `{inter['num_module_edges']}` | "
+                f"**Inter-module cycles:** `{inter['cycle_count']}` | "
                 f"**Inter-module smells:** `{inter['smells_total']}` (`{inter['high_smells']}` high)",
             ]
         )

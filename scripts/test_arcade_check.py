@@ -165,14 +165,18 @@ class Beta(val alpha: Alpha)
         assert result["inter_module"]["smells_total"] == 0
 
         per_mod = {m["module"]: m for m in result["per_module"]}
-        assert set(per_mod.keys()) == {"core-api", "foundation-ai"}
-        core = per_mod["core-api"]
+        assert set(per_mod.keys()) == {
+            "embabel-agent-api",
+            "embabel-agent-common/embabel-agent-ai",
+        }, per_mod.keys()
+        core = per_mod["embabel-agent-api"]
+        assert core["spec_component"] == "core-api"
         assert "com.embabel.agent.alpha" in core["fqn_packages"], core["fqn_packages"]
         assert "com.embabel.agent.beta" in core["fqn_packages"], core["fqn_packages"]
-        assert core["cycle_count"] >= 1, f"Expected intra-module FQN cycle in core-api: {core}"
+        assert core["cycle_count"] >= 1, f"Expected intra-module FQN cycle in embabel-agent-api: {core}"
         cycle_comps = set(core["smells"][0]["affected_components"])
         assert "com.embabel.agent.alpha" in cycle_comps and "com.embabel.agent.beta" in cycle_comps, cycle_comps
-        assert per_mod["foundation-ai"]["smells_total"] == 0
+        assert per_mod["embabel-agent-common/embabel-agent-ai"]["smells_total"] == 0
 
 
 def test_arcade_fqn_names_patch() -> None:
@@ -194,19 +198,31 @@ def test_arcade_fqn_names_patch() -> None:
             "package com.embabel.agent.spi\nclass Store\n",
         )
         arcade_check._ensure_patch_loaded(REPO_ROOT)
-        prev = os.environ.get("ARCADE_FQN_NAMES")
+        prev_fqn = os.environ.get("ARCADE_FQN_NAMES")
+        prev_mode = os.environ.get("ARCADE_RECOVERY_MODE")
         os.environ["ARCADE_FQN_NAMES"] = "1"
+        os.environ.pop("ARCADE_RECOVERY_MODE", None)
         try:
             graph = parse(str(root), languages=["kotlin"], use_cache=False, exclude_tests=True)
             arch = recover(graph, algorithm="pkg")
             names = {c.name for c in arch.components}
             assert "com.embabel.agent.core" in names, f"Expected FQN component name, got {names}"
             assert "com.embabel.agent.spi" in names, f"Expected FQN component name, got {names}"
+
+            # Level 1 maven-modules mode recovers real Maven module paths
+            os.environ["ARCADE_RECOVERY_MODE"] = "maven-modules"
+            mod_arch = recover(graph, algorithm="pkg")
+            mod_names = {c.name for c in mod_arch.components}
+            assert mod_names == {"embabel-agent-api"}, f"Expected real Maven module name, got {mod_names}"
         finally:
-            if prev is None:
+            if prev_fqn is None:
                 os.environ.pop("ARCADE_FQN_NAMES", None)
             else:
-                os.environ["ARCADE_FQN_NAMES"] = prev
+                os.environ["ARCADE_FQN_NAMES"] = prev_fqn
+            if prev_mode is None:
+                os.environ.pop("ARCADE_RECOVERY_MODE", None)
+            else:
+                os.environ["ARCADE_RECOVERY_MODE"] = prev_mode
 
 
 if __name__ == "__main__":
