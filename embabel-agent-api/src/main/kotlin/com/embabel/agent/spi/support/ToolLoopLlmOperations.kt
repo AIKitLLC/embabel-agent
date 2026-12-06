@@ -173,15 +173,12 @@ open class ToolLoopLlmOperations(
         val schemaFormat = converter?.getFormat()
         val nativeStructuredOutputRequest = nativeStructuredOutputRequest(outputClass, converter, interaction)
 
-        val outputParser: (String) -> O = if (outputClass == String::class.java) {
+        val outputParser: (String) -> O = if (converter == null) {
             @Suppress("UNCHECKED_CAST")
             { text -> sanitizeStringOutput(text) as O }
         } else {
             { text ->
-                val nonNullConverter = checkNotNull(converter) {
-                    "Output converter must not be null for non-String output type ${outputClass.name}"
-                }
-                nonNullConverter.convert(text)
+                converter.convert(text)
                     ?: throw IllegalStateException("Output converter returned null for output type ${outputClass.name}")
             }
         }
@@ -407,15 +404,12 @@ open class ToolLoopLlmOperations(
                 includedTags = interaction.llm.thinking?.includedTags,
                 excludedTags = interaction.llm.thinking?.excludedTags,
             )
-            val result = if (outputClass == String::class.java) {
+            val result = if (converter == null) {
                 @Suppress("UNCHECKED_CAST")
                 text as O  // Raw text, not sanitized - thinking blocks preserved in response
             } else {
-                val nonNullConverter = checkNotNull(converter) {
-                    "Output converter must not be null for non-String output type ${outputClass.name}"
-                }
                 try {
-                    nonNullConverter.convert(text)
+                    converter.convert(text)
                         ?: throw IllegalStateException("Output converter returned null for output type ${outputClass.name}")
                 } catch (e: Exception) {
                     // Preserve thinking blocks in exceptions.

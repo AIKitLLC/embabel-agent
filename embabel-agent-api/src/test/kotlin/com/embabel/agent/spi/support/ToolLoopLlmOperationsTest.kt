@@ -61,6 +61,7 @@ import com.embabel.common.ai.model.ModelSelectionCriteria
 import com.embabel.common.ai.model.PreResolvedModelSelectionCriteria
 import com.embabel.common.ai.model.NativeStructuredOutputMode
 import com.embabel.common.ai.model.withNativeStructuredOutput
+import com.embabel.common.core.thinking.ThinkingException
 import com.embabel.common.core.thinking.ThinkingResponse
 import com.embabel.common.textio.template.JinjavaTemplateRenderer
 import com.embabel.common.textio.template.TemplateRenderer
@@ -73,6 +74,7 @@ import io.mockk.slot
 import io.mockk.verify
 import jakarta.validation.Validation
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
@@ -2055,6 +2057,7 @@ class ToolLoopLlmOperationsTest {
                 )
             }
 
+            assertTrue(ex.message?.contains("must not be null") == true)
             assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
             assertEquals(0, llmCalls, "Should fail before invoking LLM when converter is null")
         }
@@ -2097,6 +2100,7 @@ class ToolLoopLlmOperationsTest {
                 )
             }
 
+            assertTrue(ex.message?.contains("must not be null") == true)
             assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
             assertEquals(0, llmCalls)
         }
@@ -2123,6 +2127,28 @@ class ToolLoopLlmOperationsTest {
         }
 
         @Test
+        fun `doTransformWithThinking fails fast with IllegalStateException when converter is null for non-String output`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("<think>unused</think>{\"value\":\"unused\"}")
+            }
+            val operations = createTestableOperations(messageSender, outputConverter = null)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransformWithThinking(
+                    messages = listOf(UserMessage("think and parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls, "Should fail before invoking LLM when converter is null")
+        }
+
+        @Test
         fun `doTransformWithThinking wraps null converter result in ThinkingException preserving thinking blocks`() {
             val messageSender = TestLlmMessageSender(
                 listOf(textResponse("<think>reasoning step</think>{\"value\":\"x\"}"))
@@ -2133,7 +2159,7 @@ class ToolLoopLlmOperationsTest {
             }
             val operations = createTestableOperations(messageSender, outputConverter = nullConverter)
 
-            val ex = assertThrows<com.embabel.common.core.thinking.ThinkingException> {
+            val ex = assertThrows<ThinkingException> {
                 operations.testDoTransformWithThinking(
                     messages = listOf(UserMessage("think and parse")),
                     interaction = createInteraction(),
@@ -2141,10 +2167,33 @@ class ToolLoopLlmOperationsTest {
                 )
             }
 
-            assertTrue(ex.cause is IllegalStateException)
+            assertInstanceOf(IllegalStateException::class.java, ex.cause)
             assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
             assertEquals(1, ex.thinkingBlocks.size)
             assertEquals("reasoning step", ex.thinkingBlocks[0].content)
+        }
+
+        @Test
+        fun `doTransformWithThinkingIfPossible returns failure with IllegalStateException when MaybeReturn converter is null`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("<think>unused</think>{\"success\":{\"value\":\"unused\"}}")
+            }
+            val operations = createTestableOperations(messageSender, maybeReturnConverter = null)
+
+            val result = operations.testDoTransformWithThinkingIfPossible(
+                messages = listOf(UserMessage("think and parse")),
+                interaction = createInteraction(),
+                outputClass = BoundaryOutput::class.java,
+            )
+
+            assertTrue(result.isFailure)
+            val ex = assertInstanceOf(IllegalStateException::class.java, result.exceptionOrNull())
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls, "Should fail before invoking LLM when MaybeReturn converter is null")
         }
 
         @Test
@@ -2165,8 +2214,9 @@ class ToolLoopLlmOperationsTest {
             )
 
             assertTrue(result.isFailure)
-            val ex = result.exceptionOrNull() as com.embabel.common.core.thinking.ThinkingException
+            val ex = assertInstanceOf(ThinkingException::class.java, result.exceptionOrNull())
             assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
             assertEquals(1, ex.thinkingBlocks.size)
             assertEquals("checking", ex.thinkingBlocks[0].content)
         }
