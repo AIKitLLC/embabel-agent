@@ -61,6 +61,7 @@ import com.embabel.common.ai.model.ModelSelectionCriteria
 import com.embabel.common.ai.model.PreResolvedModelSelectionCriteria
 import com.embabel.common.ai.model.NativeStructuredOutputMode
 import com.embabel.common.ai.model.withNativeStructuredOutput
+import com.embabel.common.core.thinking.ThinkingException
 import com.embabel.common.core.thinking.ThinkingResponse
 import com.embabel.common.textio.template.JinjavaTemplateRenderer
 import com.embabel.common.textio.template.TemplateRenderer
@@ -73,6 +74,7 @@ import io.mockk.slot
 import io.mockk.verify
 import jakarta.validation.Validation
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
@@ -2030,6 +2032,193 @@ class ToolLoopLlmOperationsTest {
                 3, mutableLlmInvocationHistory.invocations.size,
                 "Per-call recording must succeed for every LLM call, untouched by the listener failure"
             )
+        }
+    }
+
+    private data class BoundaryOutput(val value: String)
+
+    @Nested
+    inner class ConverterBoundarySafetyTests {
+
+        @Test
+        fun `doTransform fails fast with IllegalStateException when converter is null for non-String output`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("""{"value":"unused"}""")
+            }
+            val operations = createTestableOperations(messageSender, outputConverter = null)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransform(
+                    messages = listOf(UserMessage("parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls, "Should fail before invoking LLM when converter is null")
+        }
+
+        @Test
+        fun `doTransform throws descriptive IllegalStateException when converter returns null`() {
+            val messageSender = TestLlmMessageSender(listOf(textResponse("""{"value":"x"}""")))
+            val nullConverter = object : OutputConverter<BoundaryOutput> {
+                override fun convert(source: String): BoundaryOutput? = null
+                override fun getFormat(): String = "{}"
+            }
+            val operations = createTestableOperations(messageSender, outputConverter = nullConverter)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransform(
+                    messages = listOf(UserMessage("parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+        }
+
+        @Test
+        fun `doTransformIfPossible fails fast with IllegalStateException when MaybeReturn converter is null`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("""{"success":{"value":"unused"}}""")
+            }
+            val operations = createTestableOperations(messageSender, maybeReturnConverter = null)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransformIfPossible(
+                    messages = listOf(UserMessage("parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls)
+        }
+
+        @Test
+        fun `doTransformIfPossible throws descriptive IllegalStateException when MaybeReturn converter returns null`() {
+            val messageSender = TestLlmMessageSender(listOf(textResponse("""{"success":{"value":"x"}}""")))
+            val nullMaybeConverter = object : OutputConverter<MaybeReturn<*>> {
+                override fun convert(source: String): MaybeReturn<*>? = null
+                override fun getFormat(): String = "{}"
+            }
+            val operations = createTestableOperations(messageSender, maybeReturnConverter = nullMaybeConverter)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransformIfPossible(
+                    messages = listOf(UserMessage("parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+        }
+
+        @Test
+        fun `doTransformWithThinking fails fast with IllegalStateException when converter is null for non-String output`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("<think>unused</think>{\"value\":\"unused\"}")
+            }
+            val operations = createTestableOperations(messageSender, outputConverter = null)
+
+            val ex = assertThrows<IllegalStateException> {
+                operations.testDoTransformWithThinking(
+                    messages = listOf(UserMessage("think and parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls, "Should fail before invoking LLM when converter is null")
+        }
+
+        @Test
+        fun `doTransformWithThinking wraps null converter result in ThinkingException preserving thinking blocks`() {
+            val messageSender = TestLlmMessageSender(
+                listOf(textResponse("<think>reasoning step</think>{\"value\":\"x\"}"))
+            )
+            val nullConverter = object : OutputConverter<BoundaryOutput> {
+                override fun convert(source: String): BoundaryOutput? = null
+                override fun getFormat(): String = "{}"
+            }
+            val operations = createTestableOperations(messageSender, outputConverter = nullConverter)
+
+            val ex = assertThrows<ThinkingException> {
+                operations.testDoTransformWithThinking(
+                    messages = listOf(UserMessage("think and parse")),
+                    interaction = createInteraction(),
+                    outputClass = BoundaryOutput::class.java,
+                )
+            }
+
+            assertInstanceOf(IllegalStateException::class.java, ex.cause)
+            assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(1, ex.thinkingBlocks.size)
+            assertEquals("reasoning step", ex.thinkingBlocks[0].content)
+        }
+
+        @Test
+        fun `doTransformWithThinkingIfPossible returns failure with IllegalStateException when MaybeReturn converter is null`() {
+            var llmCalls = 0
+            val messageSender = LlmMessageSender { _, _ ->
+                llmCalls++
+                textResponse("<think>unused</think>{\"success\":{\"value\":\"unused\"}}")
+            }
+            val operations = createTestableOperations(messageSender, maybeReturnConverter = null)
+
+            val result = operations.testDoTransformWithThinkingIfPossible(
+                messages = listOf(UserMessage("think and parse")),
+                interaction = createInteraction(),
+                outputClass = BoundaryOutput::class.java,
+            )
+
+            assertTrue(result.isFailure)
+            val ex = assertInstanceOf(IllegalStateException::class.java, result.exceptionOrNull())
+            assertTrue(ex.message?.contains("must not be null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(0, llmCalls, "Should fail before invoking LLM when MaybeReturn converter is null")
+        }
+
+        @Test
+        fun `doTransformWithThinkingIfPossible returns failure with ThinkingException when converter returns null`() {
+            val messageSender = TestLlmMessageSender(
+                listOf(textResponse("<think>checking</think>{\"success\":{\"value\":\"x\"}}"))
+            )
+            val nullMaybeConverter = object : OutputConverter<MaybeReturn<*>> {
+                override fun convert(source: String): MaybeReturn<*>? = null
+                override fun getFormat(): String = "{}"
+            }
+            val operations = createTestableOperations(messageSender, maybeReturnConverter = nullMaybeConverter)
+
+            val result = operations.testDoTransformWithThinkingIfPossible(
+                messages = listOf(UserMessage("think and parse")),
+                interaction = createInteraction(),
+                outputClass = BoundaryOutput::class.java,
+            )
+
+            assertTrue(result.isFailure)
+            val ex = assertInstanceOf(ThinkingException::class.java, result.exceptionOrNull())
+            assertTrue(ex.message?.contains("returned null") == true)
+            assertTrue(ex.message?.contains(BoundaryOutput::class.java.name) == true)
+            assertEquals(1, ex.thinkingBlocks.size)
+            assertEquals("checking", ex.thinkingBlocks[0].content)
         }
     }
 

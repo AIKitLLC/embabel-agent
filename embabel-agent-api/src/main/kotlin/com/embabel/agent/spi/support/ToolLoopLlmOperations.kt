@@ -165,17 +165,22 @@ open class ToolLoopLlmOperations(
         val messageSender = createMessageSender(llm, interaction.llm, llmRequestEvent)
 
         val converter = if (outputClass != String::class.java) {
-            createOutputConverter(outputClass, interaction)
+            checkNotNull(createOutputConverter(outputClass, interaction)) {
+                "Output converter must not be null for non-String output type ${outputClass.name}"
+            }
         } else null
 
         val schemaFormat = converter?.getFormat()
         val nativeStructuredOutputRequest = nativeStructuredOutputRequest(outputClass, converter, interaction)
 
-        val outputParser: (String) -> O = if (outputClass == String::class.java) {
+        val outputParser: (String) -> O = if (converter == null) {
             @Suppress("UNCHECKED_CAST")
             { text -> sanitizeStringOutput(text) as O }
         } else {
-            { text -> converter!!.convert(text)!! }
+            { text ->
+                converter.convert(text)
+                    ?: throw IllegalStateException("Output converter returned null for output type ${outputClass.name}")
+            }
         }
 
         val injectedToolDecorator = createInjectedToolDecorator(llmRequestEvent, interaction)
@@ -260,12 +265,20 @@ open class ToolLoopLlmOperations(
 
         val messageSender = createMessageSender(llm, interaction.llm, llmRequestEvent)
 
-        val converter = createMaybeReturnOutputConverter(outputClass, interaction)!!
+        val converter = checkNotNull(createMaybeReturnOutputConverter(outputClass, interaction)) {
+            "MaybeReturn output converter must not be null for output type ${outputClass.name}"
+        }
 
         val schemaFormat = converter.getFormat()
 
         val outputParser: (String) -> MaybeReturn<O> = { text ->
-            if (text.isNotBlank()) converter.convert(text)!! else MaybeReturn.noOutput()
+            if (text.isNotBlank()) {
+                checkNotNull(converter.convert(text)) {
+                    "MaybeReturn output converter returned null for output type ${outputClass.name}"
+                }
+            } else {
+                MaybeReturn.noOutput()
+            }
         }
 
         // Create a decorator for dynamically injected tools (e.g., from UnfoldingTool)
@@ -374,7 +387,9 @@ open class ToolLoopLlmOperations(
         val messageSender = createMessageSender(llm, interaction.llm, llmRequestEvent)
 
         val converter = if (outputClass != String::class.java) {
-            createOutputConverter(outputClass, interaction)
+            checkNotNull(createOutputConverter(outputClass, interaction)) {
+                "Output converter must not be null for non-String output type ${outputClass.name}"
+            }
         } else null
 
         val schemaFormat = converter?.getFormat()
@@ -389,12 +404,13 @@ open class ToolLoopLlmOperations(
                 includedTags = interaction.llm.thinking?.includedTags,
                 excludedTags = interaction.llm.thinking?.excludedTags,
             )
-            val result = if (outputClass == String::class.java) {
+            val result = if (converter == null) {
                 @Suppress("UNCHECKED_CAST")
                 text as O  // Raw text, not sanitized - thinking blocks preserved in response
             } else {
                 try {
-                    converter!!.convert(text)!!
+                    converter.convert(text)
+                        ?: throw IllegalStateException("Output converter returned null for output type ${outputClass.name}")
                 } catch (e: Exception) {
                     // Preserve thinking blocks in exceptions.
                     // cause = e restores the cause chain so hasNonRetryableDatabindException
@@ -519,7 +535,9 @@ open class ToolLoopLlmOperations(
 
             val messageSender = createMessageSender(llm, interaction.llm, llmRequestEvent)
 
-            val converter = createMaybeReturnOutputConverter(outputClass, interaction)!!
+            val converter = checkNotNull(createMaybeReturnOutputConverter(outputClass, interaction)) {
+                "MaybeReturn output converter must not be null for output type ${outputClass.name}"
+            }
 
             val schemaFormat = converter.getFormat()
 
@@ -532,7 +550,9 @@ open class ToolLoopLlmOperations(
                 )
                 try {
                     val maybeResult = if (text.isNotBlank()) {
-                        converter.convert(text)!!
+                        checkNotNull(converter.convert(text)) {
+                            "MaybeReturn output converter returned null for output type ${outputClass.name}"
+                        }
                     } else {
                         MaybeReturn.noOutput<O>()
                     }
@@ -651,23 +671,22 @@ open class ToolLoopLlmOperations(
 
             // Guardrails: Post-validation of assistant response
             // Validate ThinkingResponse on success, or thinking blocks on failure (if non-empty)
-            if (thinkingResult.isSuccess) {
+            thinkingResult.onSuccess { response ->
                 validateAssistantResponse(
-                    thinkingResult.getOrNull()!!,
+                    response,
                     interaction,
-                    llmRequestEvent?.agentProcess?.blackboard
+                    llmRequestEvent?.agentProcess?.blackboard,
                 )
-            } else {
-                val exception = thinkingResult.exceptionOrNull()
+            }.onFailure { exception ->
                 if (exception is ThinkingException && exception.thinkingBlocks.isNotEmpty()) {
                     val thinkingResponse = ThinkingResponse(
                         result = null,
-                        thinkingBlocks = exception.thinkingBlocks
+                        thinkingBlocks = exception.thinkingBlocks,
                     )
                     validateAssistantResponse(
                         thinkingResponse,
                         interaction,
-                        llmRequestEvent?.agentProcess?.blackboard
+                        llmRequestEvent?.agentProcess?.blackboard,
                     )
                 }
             }
@@ -1013,9 +1032,9 @@ open class ToolLoopLlmOperations(
         llmRequestEvent: LlmRequestEvent<*>?,
     ) {
         // Publish ToolLoopCompletedEvent after the tool loop
-        toolLoopStartEvent?.let { startEvent ->
-            llmRequestEvent!!.agentProcess.processContext.onProcessEvent(
-                startEvent.completedEvent(
+        if (toolLoopStartEvent != null && llmRequestEvent != null) {
+            llmRequestEvent.agentProcess.processContext.onProcessEvent(
+                toolLoopStartEvent.completedEvent(
                     totalIterations = result.totalIterations,
                     replanRequested = result.replanRequested,
                 )
@@ -1061,27 +1080,28 @@ open class ToolLoopLlmOperations(
         finalIterationResult: Result<ThinkingResponse<O>>,
         allThinkingBlocks: List<ThinkingBlock>
     ): Result<ThinkingResponse<O>> {
-        return if (finalIterationResult.isSuccess) {
-            val finalResponse = finalIterationResult.getOrNull()!!
-            Result.success(
-                ThinkingResponse(
-                    result = finalResponse.result,
-                    thinkingBlocks = allThinkingBlocks
-                )
-            )
-        } else {
-            val exception = finalIterationResult.exceptionOrNull()
-            if (exception is ThinkingException) {
-                Result.failure(
-                    ThinkingException(
-                        message = exception.message ?: "Unknown error",
-                        thinkingBlocks = allThinkingBlocks
+        return finalIterationResult.fold(
+            onSuccess = { finalResponse ->
+                Result.success(
+                    ThinkingResponse(
+                        result = finalResponse.result,
+                        thinkingBlocks = allThinkingBlocks,
                     )
                 )
-            } else {
-                finalIterationResult
-            }
-        }
+            },
+            onFailure = { exception ->
+                if (exception is ThinkingException) {
+                    Result.failure(
+                        ThinkingException(
+                            message = exception.message ?: "Unknown error",
+                            thinkingBlocks = allThinkingBlocks,
+                        )
+                    )
+                } else {
+                    finalIterationResult
+                }
+            },
+        )
     }
 
     /**
