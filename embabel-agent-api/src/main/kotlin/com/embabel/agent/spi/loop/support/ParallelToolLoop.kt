@@ -181,16 +181,8 @@ internal class ParallelToolLoop(
         // 4. Add results to history IN ORDER (preserves deterministic conversation)
         for (result in results) {
             when (result) {
-                is ParallelToolResult.Success -> {
+                is ParallelToolResult.Success ->
                     addToolResultToHistory(result.toolCall, result.result, result.resultContent, state)
-                    if (result.returnDirect && state.returnDirectContent == null) {
-                        logger.info(
-                            "Tool '{}' has returnDirect=true — short-circuiting parallel loop",
-                            result.toolCall.name,
-                        )
-                        state.returnDirectContent = result.resultContent
-                    }
-                }
 
                 is ParallelToolResult.Error ->
                     addToolResultToHistory(result.toolCall, Tool.Result.error(result.message), "Error: ${result.message}", state)
@@ -210,10 +202,13 @@ internal class ParallelToolLoop(
         checkForActionTerminationSignal()
 
         // 6. Apply injection strategy once (using last successful result's context)
-        val lastSuccess = results.filterIsInstance<ParallelToolResult.Success>().lastOrNull()
+        val successes = results.filterIsInstance<ParallelToolResult.Success>()
+        val lastSuccess = successes.lastOrNull()
         if (lastSuccess != null) {
             applyInjectionStrategy(lastSuccess.toolCall, lastSuccess.resultContent, state)
         }
+
+        state.returnDirectContent = successes.lastOrNull { it.returnDirect }?.resultContent
 
         return true
     }
@@ -278,7 +273,7 @@ internal class ParallelToolLoop(
             override val toolCall: ToolCall,
             val result: Tool.Result,
             val resultContent: String,
-            val returnDirect: Boolean = false,
+            val returnDirect: Boolean,
         ) : ParallelToolResult()
 
         data class ReplanRequest(
