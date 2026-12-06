@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-full-${{ github.ref }}
+  group: ci-full-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -185,7 +185,7 @@ jobs:
           if [ -s .attest-out/comment.md ]; then
             marker="<!-- arcade-attest-verdict -->"
             comment_id=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              --jq ".[] | select((.body // \"\") | contains(\"${marker}\")) | .id" | tail -n 1 || true)
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | contains(\"${marker}\"))) | .id" | tail -n 1 || true)
             if [ -n "$comment_id" ]; then
               gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" \
                 -F body=@.attest-out/comment.md > /dev/null

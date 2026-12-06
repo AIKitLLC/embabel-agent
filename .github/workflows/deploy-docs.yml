@@ -46,9 +46,13 @@ env:
   VM_INSTANCE: ${{ github.event.inputs.vm_instance || 'embabel-webserver' }}
   VM_ZONE: ${{ github.event.inputs.vm_zone || 'us-east1-b' }}
 
-jobs:
-  build:
+permissions:
+  contents: read
 
+jobs:
+  # Upstream-only docs publishing to embabel-webserver GCP VM.
+  build:
+    if: github.repository == 'embabel/embabel-agent'
     runs-on: ubuntu-latest
 
     # Set default working directory for all steps

@@ -11,11 +11,14 @@ on:
     branches:
       - main
 
-jobs:
-  build-and-deploy:
+permissions:
+  contents: read
 
+jobs:
+  # Upstream-only snapshot publishing (requires EMBABEL_ARTIFACTORY and PAT_TOKEN).
+  build-and-deploy:
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.repository == 'embabel/embabel-agent' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     steps:
       - uses: actions/checkout@v7
       - name: Set up JDK 21
@@ -36,6 +39,7 @@ jobs:
 
   dispatch:
     needs: build-and-deploy
+    if: github.repository == 'embabel/embabel-agent'
     runs-on: ubuntu-latest
     strategy:
       matrix:

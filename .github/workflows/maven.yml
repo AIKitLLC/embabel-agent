@@ -12,10 +12,19 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened ]
 
+permissions:
+  contents: read
+
 jobs:
+  # Upstream-only workflow: AIKitLLC/embabel-agent runs JDK 21 Maven verify in ci-full.yml
+  # to avoid duplicate Linux+Windows runner usage that triggers GitHub fork Actions suspension.
   # Detect if docs changed - runs first, in parallel with nothing
   detect-changes:
+    if: github.repository == 'embabel/embabel-agent'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       docs-changed: ${{ steps.filter.outputs.docs }}
     steps:
@@ -29,7 +38,10 @@ jobs:
 
   build:
     runs-on: ${{ matrix.os }}
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'embabel/embabel-agent' && (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    permissions:
+      contents: read
+      pull-requests: read
     
     strategy:
       matrix:
@@ -70,7 +82,7 @@ jobs:
   
   build-fork: #for public forks
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+    if: github.repository == 'embabel/embabel-agent' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
     
     steps:
       - uses: actions/checkout@v7
@@ -93,8 +105,9 @@ jobs:
     needs: [detect-changes, build]
     runs-on: ubuntu-latest
     if: |
-      github.event_name == 'push' && 
-      github.ref == 'refs/heads/main' && 
+      github.repository == 'embabel/embabel-agent' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
       needs.detect-changes.outputs.docs-changed == 'true'
     steps:
       - name: Trigger Publish Docs workflow
@@ -107,14 +120,16 @@ jobs:
   # Build Failure Notification
   notify:
     needs: [build]
-    if: failure() && github.ref == 'refs/heads/main'
+    if: github.repository == 'embabel/embabel-agent' && failure() && github.ref == 'refs/heads/main'
     uses: embabel/embabel-build/.github/workflows/discord-notify.yml@main
     secrets: inherit
 
   # Build Recovery (if prior build failed) Notification
   notify-recovery:
     needs: [build]
-    if: success() && github.ref == 'refs/heads/main'
+    if: github.repository == 'embabel/embabel-agent' && success() && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
     uses: embabel/embabel-build/.github/workflows/notify-recovery.yml@main
     with:
       branch: main
