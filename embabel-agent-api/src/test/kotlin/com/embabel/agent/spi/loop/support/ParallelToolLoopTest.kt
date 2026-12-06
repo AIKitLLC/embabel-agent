@@ -230,13 +230,14 @@ class ParallelToolLoopTest {
         @Test
         fun `results are added to history in original order`() {
             val completionOrder = mutableListOf<String>()
+            val toolBCompleted = CountDownLatch(1)
 
-            // Tool B completes first, Tool A completes last
+            // Tool B completes strictly before Tool A
             val toolA = MockTool(
                 name = "tool_a",
                 description = "Tool A (slow)",
                 onCall = {
-                    Thread.sleep(100)
+                    assertTrue(toolBCompleted.await(5, TimeUnit.SECONDS), "Tool B should complete before Tool A")
                     synchronized(completionOrder) { completionOrder.add("a") }
                     Tool.Result.text("""{"tool": "a"}""")
                 }
@@ -246,9 +247,12 @@ class ParallelToolLoopTest {
                 name = "tool_b",
                 description = "Tool B (fast)",
                 onCall = {
-                    Thread.sleep(10)
-                    synchronized(completionOrder) { completionOrder.add("b") }
-                    Tool.Result.text("""{"tool": "b"}""")
+                    try {
+                        synchronized(completionOrder) { completionOrder.add("b") }
+                        Tool.Result.text("""{"tool": "b"}""")
+                    } finally {
+                        toolBCompleted.countDown()
+                    }
                 }
             )
 
@@ -296,11 +300,13 @@ class ParallelToolLoopTest {
                 batchTimeout = Duration.ofSeconds(10),
             )
 
+            val releaseSlowTool = CountDownLatch(1)
+
             val slowTool = MockTool(
                 name = "slow_tool",
                 description = "Very slow tool",
                 onCall = {
-                    Thread.sleep(5000) // Way longer than timeout
+                    releaseSlowTool.await(5, TimeUnit.SECONDS) // Blocks until timed out or released
                     Tool.Result.text("""{"status": "ok"}""")
                 }
             )
@@ -328,11 +334,15 @@ class ParallelToolLoopTest {
                 parallelConfig = shortTimeoutConfig,
             )
 
-            val result = toolLoop.execute(
-                initialMessages = listOf(UserMessage("Run both")),
-                initialTools = listOf(slowTool, fastTool),
-                outputParser = { it }
-            )
+            val result = try {
+                toolLoop.execute(
+                    initialMessages = listOf(UserMessage("Run both")),
+                    initialTools = listOf(slowTool, fastTool),
+                    outputParser = { it }
+                )
+            } finally {
+                releaseSlowTool.countDown()
+            }
 
             val toolResults = result.conversationHistory.filterIsInstance<ToolResultMessage>()
             assertEquals(2, toolResults.size)
@@ -351,12 +361,13 @@ class ParallelToolLoopTest {
         @Test
         fun `first replan request wins and stops loop`() {
             val replanOrder = mutableListOf<String>()
+            val tool2Completed = CountDownLatch(1)
 
             val replanTool1 = MockTool(
                 name = "replan_a",
                 description = "First replanner",
                 onCall = {
-                    Thread.sleep(10)
+                    assertTrue(tool2Completed.await(5, TimeUnit.SECONDS), "Second tool should complete first")
                     synchronized(replanOrder) { replanOrder.add("a") }
                     throw ReplanRequestedException(reason = "Reason A")
                 }
@@ -366,9 +377,12 @@ class ParallelToolLoopTest {
                 name = "replan_b",
                 description = "Second replanner",
                 onCall = {
-                    Thread.sleep(50)
-                    synchronized(replanOrder) { replanOrder.add("b") }
-                    throw ReplanRequestedException(reason = "Reason B")
+                    try {
+                        synchronized(replanOrder) { replanOrder.add("b") }
+                        throw ReplanRequestedException(reason = "Reason B")
+                    } finally {
+                        tool2Completed.countDown()
+                    }
                 }
             )
 
@@ -396,20 +410,26 @@ class ParallelToolLoopTest {
             )
 
             assertTrue(result.replanRequested)
-            // First tool in order wins (not first to complete)
+            // Tool B completed first, yet first tool in call order wins
+            assertEquals(listOf("b", "a"), replanOrder)
             assertEquals("Reason A", result.replanReason)
         }
 
         @Test
         fun `successful tools complete even when one requests replan`() {
             val successToolCalled = AtomicInteger(0)
+            val successToolDone = CountDownLatch(1)
 
             val successTool = MockTool(
                 name = "success_tool",
                 description = "Successful tool",
                 onCall = {
-                    successToolCalled.incrementAndGet()
-                    Tool.Result.text("""{"status": "ok"}""")
+                    try {
+                        successToolCalled.incrementAndGet()
+                        Tool.Result.text("""{"status": "ok"}""")
+                    } finally {
+                        successToolDone.countDown()
+                    }
                 }
             )
 
@@ -417,7 +437,7 @@ class ParallelToolLoopTest {
                 name = "replan_tool",
                 description = "Replan tool",
                 onCall = {
-                    Thread.sleep(50) // Complete after success tool
+                    assertTrue(successToolDone.await(5, TimeUnit.SECONDS), "Success tool should complete first")
                     throw ReplanRequestedException(reason = "Need replan")
                 }
             )
