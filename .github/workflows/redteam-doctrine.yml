@@ -45,10 +45,11 @@ jobs:
         id: auth
         env:
           HAS_DOCTRINE_TOKEN: ${{ secrets.REDTEAM_DOCTRINE_TOKEN != '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$HAS_DOCTRINE_TOKEN" = "true" ]; then
             echo "available=true" >> "$GITHUB_OUTPUT"
-          elif curl -sf -o /dev/null "https://api.github.com/repos/${DOCTRINE_REPO}/commits/${DOCTRINE_REF}"; then
+          elif curl -sf -o /dev/null -H "Authorization: Bearer ${GH_TOKEN}" "https://api.github.com/repos/${DOCTRINE_REPO}/commits/${DOCTRINE_REF}"; then
             echo "available=true" >> "$GITHUB_OUTPUT"
           else
             echo "available=false" >> "$GITHUB_OUTPUT"
@@ -154,7 +155,7 @@ jobs:
           if [ -s .redteam-out/comment.md ]; then
             marker="<!-- pr-redteam-verdict -->"
             comment_id=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
-              --jq ".[] | select((.body // \"\") | contains(\"${marker}\")) | .id" | tail -n 1 || true)
+              --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | contains(\"${marker}\"))) | .id" | tail -n 1 || true)
             if [ -n "$comment_id" ]; then
               gh api -X PATCH "repos/${REPO}/issues/comments/${comment_id}" \
                 -F body=@.redteam-out/comment.md > /dev/null
