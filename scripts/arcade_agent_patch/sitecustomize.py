@@ -15,6 +15,7 @@ Fixes false-positive resolution bugs in arcade-agent 0.4.2's KotlinParser and Ja
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -146,4 +147,131 @@ def _apply_jvm_import_patches() -> None:
             pass
 
 
+def _maven_module_for_path(raw_path: str) -> str:
+    """Extract the exact Maven module path from an entity's file_path.
+
+    Examples:
+        ``embabel-agent-api/src/main/kotlin/...`` -> ``embabel-agent-api``
+        ``embabel-agent-rag/embabel-agent-rag-core/src/main/kotlin/...``
+            -> ``embabel-agent-rag/embabel-agent-rag-core``
+        ``/abs/repo/embabel-agent-common/embabel-agent-ai/src/main/java/...``
+            -> ``embabel-agent-common/embabel-agent-ai``
+    """
+    norm = (raw_path or "").strip().replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    for marker in ("/src/main/", "/src/test/", "/src/"):
+        idx = norm.find(marker)
+        if idx > 0:
+            prefix = norm[:idx].rstrip("/")
+            # If file_path was absolute, strip everything before the first embabel-agent-* segment
+            parts = [p for p in prefix.split("/") if p]
+            for i, seg in enumerate(parts):
+                if seg.startswith("embabel-agent"):
+                    return "/".join(parts[i:])
+            return "/".join(parts)
+    parts = [p for p in norm.split("/") if p]
+    return parts[0] if len(parts) > 1 else "(root)"
+
+
+def _apply_fqn_recovery_patch() -> None:
+    """Customize pkg recovery for multi-module JVM repos via env flags.
+
+    - ``ARCADE_RECOVERY_MODE=maven-modules``: Level 1 inter-module recovery grouping
+      entities by their actual Maven module path (e.g. ``embabel-agent-api``,
+      ``embabel-agent-rag/embabel-agent-rag-core``) instead of collapsing all modules
+      into shallow ``com.embabel.*`` buckets.
+    - ``ARCADE_FQN_NAMES=1``: Preserve full JVM package FQN names (e.g.
+      ``com.embabel.agent.core``) instead of stripped/title-cased short names.
+    """
+    try:
+        from arcade_agent.algorithms.architecture import Architecture, Component
+        from arcade_agent.tools import recover as recover_mod
+    except Exception:
+        return
+
+    if getattr(recover_mod, "_aikit_fqn_patched", False):
+        return
+
+    orig_pkg_recovery = recover_mod._package_based_recovery
+
+    def _fqn_package_recovery(dep_graph: object, depth: int | None = None) -> Architecture:
+        mode = os.environ.get("ARCADE_RECOVERY_MODE", "").strip().lower()
+        entities = getattr(dep_graph, "entities", {})
+
+        if mode == "maven-modules" and entities:
+            mod_groups: dict[str, list[str]] = {}
+            for fqn, entity in entities.items():
+                mod_name = _maven_module_for_path(getattr(entity, "file_path", "") or "")
+                mod_groups.setdefault(mod_name, []).append(fqn)
+            components = [
+                Component(
+                    name=mod_name,
+                    responsibility=f"Maven module {mod_name}",
+                    entities=sorted(mod_groups[mod_name]),
+                )
+                for mod_name in sorted(mod_groups.keys())
+            ]
+            return Architecture(
+                components=components,
+                rationale=f"Level 1 Maven multi-module grouping ({len(components)} modules with source entities).",
+                algorithm="maven-modules",
+            )
+
+        if os.environ.get("ARCADE_FQN_NAMES", "").strip().lower() not in ("1", "true", "yes"):
+            return orig_pkg_recovery(dep_graph, depth=depth)
+
+        env_depth = os.environ.get("ARCADE_PKG_DEPTH", "").strip()
+        effective_depth = depth
+        if effective_depth is None and env_depth.isdigit() and int(env_depth) > 0:
+            effective_depth = int(env_depth)
+
+        all_pkgs = [e.package for e in entities.values() if getattr(e, "package", "")]
+        common = recover_mod._common_prefix_segments(all_pkgs) if all_pkgs else []
+        if effective_depth is None:
+            effective_depth = recover_mod._auto_depth(all_pkgs, common)
+
+        prefix = ".".join(common)
+        raw_groups = recover_mod._build_package_groups(dep_graph, common, effective_depth)
+        fqn_groups: dict[str, list[str]] = {}
+        for key, member_fqns in raw_groups.items():
+            if key == "(default)":
+                full_key = "(default)"
+            elif prefix and key != prefix and not key.startswith(f"{prefix}."):
+                if common and key == common[-1]:
+                    full_key = prefix
+                else:
+                    full_key = f"{prefix}.{key}"
+            else:
+                full_key = key
+            fqn_groups.setdefault(full_key, []).extend(member_fqns)
+
+        fqn_groups, reassigned_count = recover_mod._refine_facade_groups(dep_graph, fqn_groups)
+        components = [
+            Component(
+                name=fqn_key,
+                responsibility=f"FQN package group {fqn_key}",
+                entities=sorted(fqn_groups[fqn_key]),
+            )
+            for fqn_key in sorted(fqn_groups.keys())
+        ]
+        return Architecture(
+            components=components,
+            rationale=(
+                f"FQN package-based grouping (depth={effective_depth} "
+                f"after common prefix '{prefix}')"
+                + (
+                    f" with dependency-affinity facade refinement ({reassigned_count} entities reassigned)."
+                    if reassigned_count
+                    else "."
+                )
+            ),
+            algorithm="pkg-fqn",
+        )
+
+    recover_mod._package_based_recovery = _fqn_package_recovery  # type: ignore[assignment]
+    recover_mod._aikit_fqn_patched = True  # type: ignore[attr-defined]
+
+
 _apply_jvm_import_patches()
+_apply_fqn_recovery_patch()
