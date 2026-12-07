@@ -197,6 +197,21 @@ abstract class AbstractAgentProcess(
     private fun childProcesses(): List<AgentProcess> =
         platformServices.agentProcessRepository.findByParentId(id)
 
+    internal val unpricedModelTracker = UnpricedModelTracker(this)
+
+    // Not the interface default, which would read the children twice on every budget check.
+    override fun unpricedModels(): Set<String> =
+        unpricedModelTracker.ownModels() + childProcesses().flatMap { it.unpricedModels() }
+
+    override fun anyCostEstimated(): Boolean =
+        super.anyCostEstimated() || childProcesses().any { it.anyCostEstimated() }
+
+    override fun unpricedLlmModels(): Set<String> =
+        unpricedModelTracker.ownLlmModels() + childProcesses().flatMap { it.unpricedLlmModels() }
+
+    override fun unpricedEmbeddingModels(): Set<String> =
+        unpricedModelTracker.ownEmbeddingModels() + childProcesses().flatMap { it.unpricedEmbeddingModels() }
+
     /** LLM cost = own LLM cost + sum of each child's LLM cost (recursive). */
     override fun cost(): Double =
         ownCost() + childProcesses().sumOf { it.cost() }
@@ -229,15 +244,19 @@ abstract class AbstractAgentProcess(
     internal fun ownTotalCost(): Double =
         priorCost + ownCost() + embeddingInvocations.sumOf { it.cost() }
 
-    /** Restored prior cost across this process and all descendants in the repository. */
-    private fun subtreePriorCost(): Double =
-        priorCost + childProcesses().sumOf { child ->
-            (child as? AbstractAgentProcess)?.subtreePriorCost() ?: 0.0
-        }
+    /** Subtree embedding cost + restored prior cost in a single child-process walk. */
+    private fun embeddingAndPriorCost(): Double =
+        priorCost + embeddingInvocations.sumOf { it.cost() } +
+            childProcesses().sumOf { child ->
+                when (child) {
+                    is AbstractAgentProcess -> child.embeddingAndPriorCost()
+                    else -> child.embeddingCost()
+                }
+            }
 
     /** Total cost = subtree LLM cost + subtree embedding cost + subtree restored prior cost. */
     override fun totalCost(): Double =
-        cost() + embeddingCost() + subtreePriorCost()
+        cost() + embeddingAndPriorCost()
 
     /** Embedding usage aggregated across the whole subtree. */
     override fun embeddingUsage(): Usage {
