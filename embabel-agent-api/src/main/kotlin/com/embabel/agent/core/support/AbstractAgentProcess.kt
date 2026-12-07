@@ -171,6 +171,9 @@ abstract class AbstractAgentProcess(
 
     private val _embeddingInvocations: MutableList<EmbeddingInvocation> = CopyOnWriteArrayList()
 
+    @Volatile
+    private var priorCost: Double = 0.0
+
     override val embeddingInvocations: List<EmbeddingInvocation>
         get() = _embeddingInvocations.toList()
 
@@ -218,6 +221,18 @@ abstract class AbstractAgentProcess(
     override fun embeddingCost(): Double =
         embeddingInvocations.sumOf { it.cost() } + childProcesses().sumOf { it.embeddingCost() }
 
+    /**
+     * This process's own accumulated cost (LLM + embedding + any cost carried over from a snapshot),
+     * excluding child processes. Persisted into snapshots so parent subtree aggregation never
+     * double-counts children after restore.
+     */
+    internal fun ownTotalCost(): Double =
+        priorCost + ownCost() + embeddingInvocations.sumOf { it.cost() }
+
+    /** Total cost = own accumulated cost (including restored prior cost) + sum of each child's total cost. */
+    override fun totalCost(): Double =
+        ownTotalCost() + childProcesses().sumOf { it.totalCost() }
+
     /** Embedding usage aggregated across the whole subtree. */
     override fun embeddingUsage(): Usage {
         val ownPrompt = embeddingInvocations.sumOf { it.usage.promptTokens ?: 0 }
@@ -253,10 +268,15 @@ abstract class AbstractAgentProcess(
     internal fun replaceRuntimeState(
         status: AgentProcessStatusCode,
         history: List<ActionInvocation>,
+        priorCost: Double = 0.0,
     ) {
+        require(priorCost.isFinite() && priorCost >= 0.0) {
+            "priorCost must be finite and non-negative, got $priorCost"
+        }
         _status.set(status)
         _history.clear()
         _history.addAll(history)
+        this.priorCost = priorCost
     }
 
     override val toolsStats: ToolsStats
