@@ -37,9 +37,12 @@ class InMemoryBlackboard(
 
     override fun spawn(): Blackboard {
         val entriesSnapshot = synchronized(_entries) { _entries.toList() }
-        val mapSnapshot = _map.toMap()
-        val hiddensSnapshot = hiddens.toSet()
-        val protectedSnapshot = protectedKeys.toSet()
+        // Use Java copy constructors rather than Kotlin's toMap()/toSet(): stdlib's size==1
+        // fast path calls iterator().next() without hasNext(), which throws NoSuchElementException
+        // if a concurrent clear() empties the ConcurrentHashMap between size() and next().
+        val mapSnapshot = HashMap(_map)
+        val hiddensSnapshot = HashSet(hiddens)
+        val protectedSnapshot = HashSet(protectedKeys)
         return InMemoryBlackboard().apply {
             _map.putAll(mapSnapshot)
             _entries.addAll(entriesSnapshot)
@@ -52,7 +55,7 @@ class InMemoryBlackboard(
 
     override fun clear() {
         // Preserve protected bindings and their values
-        val protectedKeySnapshot = protectedKeys.toSet()
+        val protectedKeySnapshot = HashSet(protectedKeys)
         val protectedValues = protectedKeySnapshot.mapNotNull { _map[it] }.toSet()
 
         // Clear non-protected map entries
@@ -148,17 +151,17 @@ class InMemoryBlackboard(
     }
 
     override fun expressionEvaluationModel(): Map<String, Any> {
-        return _map.toMap()
+        return HashMap(_map)
     }
 
     @InternalAgentStateApi
     internal fun internalState(): InMemoryBlackboardState =
         InMemoryBlackboardState(
             blackboardId = blackboardId,
-            bindings = _map.toMap(),
+            bindings = HashMap(_map),
             entries = synchronized(_entries) { _entries.toList() },
-            hiddenEntries = hiddens.toSet(),
-            protectedKeys = protectedKeys.toSet(),
+            hiddenEntries = HashSet(hiddens),
+            protectedKeys = HashSet(protectedKeys),
         )
 
     @InternalAgentStateApi
@@ -186,7 +189,7 @@ class InMemoryBlackboard(
         indent: Int,
     ): String {
         // Create snapshots for thread-safe iteration
-        val mapSnapshot = _map.toMap()
+        val mapSnapshot = HashMap(_map)
         val objectsSnapshot = synchronized(_entries) { _entries.toList() }
 
         return """

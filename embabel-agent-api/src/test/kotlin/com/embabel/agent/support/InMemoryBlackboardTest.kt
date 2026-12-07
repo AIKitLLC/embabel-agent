@@ -159,6 +159,53 @@ class InMemoryBlackboardTest : AbstractBlackboardTest() {
                 executor.shutdownNow()
             }
         }
+
+        @Test
+        @OptIn(InternalAgentStateApi::class)
+        fun `snapshots do not throw NoSuchElementException when size oscillates between 1 and 0`() {
+            val blackboard = InMemoryBlackboard()
+            val workerCount = 3
+            val iterations = 20_000
+            val executor = Executors.newFixedThreadPool(workerCount)
+            val ready = CountDownLatch(workerCount)
+            val start = CountDownLatch(1)
+
+            try {
+                val futures = listOf(
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            val dog = Dog("osc-$i")
+                            blackboard.bind("single", dog)
+                            blackboard.hide(dog)
+                            blackboard.clear()
+                        }
+                    }),
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            blackboard.spawn()
+                            blackboard.internalState()
+                        }
+                    }),
+                    executor.submit(Callable {
+                        ready.countDown()
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) {
+                            blackboard.expressionEvaluationModel()
+                            blackboard.infoString(verbose = false)
+                        }
+                    }),
+                )
+                assertTrue(ready.await(5, TimeUnit.SECONDS))
+                start.countDown()
+                futures.forEach { it.get(15, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 }
 
