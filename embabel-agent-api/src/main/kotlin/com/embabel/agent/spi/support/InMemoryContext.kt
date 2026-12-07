@@ -53,8 +53,8 @@ class InMemoryContext(
         verbose: Boolean?,
         indent: Int,
     ): String {
-        // Create snapshots for thread-safe iteration
-        val mapSnapshot = _map.toMap()
+        // Create snapshots for thread-safe iteration (avoid Kotlin toMap()'s size==1 TOCTOU race)
+        val mapSnapshot = HashMap(_map)
         val objectsSnapshot = synchronized(_entries) { _entries.toList() }
 
         return """
@@ -72,7 +72,7 @@ class InMemoryContext(
         // Snapshot _entries before _map to match bind()'s write order (_map then _entries),
         // preventing a concurrently bound value from leaking as an unbound standalone object.
         val entriesSnapshot = synchronized(_entries) { _entries.toList() }
-        val mapSnapshot = _map.toMap()
+        val mapSnapshot = HashMap(_map)
         mapSnapshot.forEach { (k, v) -> blackboard[k] = v }
         val boundValues = mapSnapshot.values.toHashSet()
         entriesSnapshot.filterNot { it in boundValues }.forEach { blackboard.addObject(it) }
