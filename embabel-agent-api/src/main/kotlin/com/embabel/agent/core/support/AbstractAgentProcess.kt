@@ -229,9 +229,15 @@ abstract class AbstractAgentProcess(
     internal fun ownTotalCost(): Double =
         priorCost + ownCost() + embeddingInvocations.sumOf { it.cost() }
 
-    /** Total cost = own accumulated cost (including restored prior cost) + sum of each child's total cost. */
+    /** Restored prior cost across this process and all descendants in the repository. */
+    private fun subtreePriorCost(): Double =
+        priorCost + childProcesses().sumOf { child ->
+            (child as? AbstractAgentProcess)?.subtreePriorCost() ?: 0.0
+        }
+
+    /** Total cost = subtree LLM cost + subtree embedding cost + subtree restored prior cost. */
     override fun totalCost(): Double =
-        ownTotalCost() + childProcesses().sumOf { it.totalCost() }
+        cost() + embeddingCost() + subtreePriorCost()
 
     /** Embedding usage aggregated across the whole subtree. */
     override fun embeddingUsage(): Usage {
