@@ -51,6 +51,7 @@ internal data class AgentProcessSnapshot(
     val blackboard: BlackboardSnapshot,
     val pendingAwaitableId: String?,
     val history: List<ActionInvocation> = emptyList(),
+    val priorCost: Double = 0.0,
     val metadata: Map<String, String> = emptyMap(),
 )
 

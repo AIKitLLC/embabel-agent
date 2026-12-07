@@ -19,6 +19,7 @@ import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.core.AgentProcessStatusCode
 import com.embabel.agent.core.hitl.Awaitable
 import com.embabel.agent.core.persistence.AgentProcessPersistenceException
+import com.embabel.agent.core.support.AbstractAgentProcess
 import com.embabel.agent.core.support.InMemoryBlackboard
 
 /**
@@ -66,6 +67,11 @@ internal class AgentProcessSnapshotFactory(
                 else -> null
             }
 
+        val ownCost = when (agentProcess) {
+            is AbstractAgentProcess -> agentProcess.ownTotalCost()
+            else -> agentProcess.ownCost() + agentProcess.embeddingInvocations.sumOf { it.cost() }
+        }
+
         return AgentProcessSnapshot(
             processId = agentProcess.id,
             parentId = agentProcess.parentId,
@@ -81,6 +87,7 @@ internal class AgentProcessSnapshotFactory(
             ),
             pendingAwaitableId = pendingAwaitableId,
             history = agentProcess.history,
+            priorCost = ownCost,
         )
     }
 }

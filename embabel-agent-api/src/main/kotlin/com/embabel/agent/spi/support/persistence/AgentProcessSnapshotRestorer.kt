@@ -84,6 +84,7 @@ internal class AgentProcessSnapshotRestorer(
         process.replaceRuntimeState(
             status = snapshot.status,
             history = snapshot.history,
+            priorCost = snapshot.priorCost,
         )
         return process
     }
