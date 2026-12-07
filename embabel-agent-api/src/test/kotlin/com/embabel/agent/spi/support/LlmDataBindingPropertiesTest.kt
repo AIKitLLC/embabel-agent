@@ -16,7 +16,9 @@
 package com.embabel.agent.spi.support
 
 import com.embabel.agent.core.Blackboard
+import com.embabel.agent.core.NonRetryable
 import com.embabel.agent.core.ReplanRequestedException
+import com.embabel.agent.core.Retryable
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -106,6 +108,74 @@ class LlmDataBindingPropertiesTest {
 
         // DatabindException constructors are protected — subclass to instantiate in tests
         private inner class TestDatabindException(msg: String) : DatabindException(msg)
+
+        private inner class RefusedException(msg: String = "refused") : RuntimeException(msg), NonRetryable
+
+        private inner class ExplicitRetryableException(msg: String, cause: Throwable? = null) :
+            RuntimeException(msg, cause),
+            Retryable
+
+        @Test
+        fun `retryTemplate aborts immediately on direct NonRetryable exception`(output: CapturedOutput) {
+            val properties = LlmDataBindingProperties(maxAttempts = 5)
+            val retryTemplate = properties.retryTemplate("test-non-retryable")
+            var attemptCount = 0
+            assertThrows<RefusedException> {
+                retryTemplate.execute<Unit, RuntimeException> {
+                    attemptCount++
+                    throw RefusedException("401 invalid_api_key")
+                }
+            }
+            assertEquals(1, attemptCount, "NonRetryable must not be retried")
+            assertFalse(output.out.contains("Retry attempt"), "Aborted NonRetryable should not log retry attempts")
+        }
+
+        @Test
+        fun `retryTemplate aborts immediately on NonRetryable wrapped in cause chain`() {
+            val properties = LlmDataBindingProperties(maxAttempts = 5)
+            val retryTemplate = properties.retryTemplate("test")
+            var attemptCount = 0
+            val root = RefusedException("503 x-should-retry: false")
+            val thrown = assertThrows<RuntimeException> {
+                retryTemplate.execute<Unit, RuntimeException> {
+                    attemptCount++
+                    throw RuntimeException("wrapped", root)
+                }
+            }
+            assertEquals(1, attemptCount, "Wrapped NonRetryable must be detected via cause-chain walk and not retried")
+            assertEquals(root, thrown.cause)
+        }
+
+        @Test
+        fun `retryTemplate honors outer Retryable marker over inner NonRetryable cause`() {
+            val properties = LlmDataBindingProperties(maxAttempts = 3)
+            val retryTemplate = properties.retryTemplate("test")
+            var attemptCount = 0
+            assertThrows<ExplicitRetryableException> {
+                retryTemplate.execute<Unit, RuntimeException> {
+                    attemptCount++
+                    throw ExplicitRetryableException("explicitly retryable", RefusedException())
+                }
+            }
+            assertEquals(3, attemptCount, "Outer Retryable marker should take precedence over inner NonRetryable")
+        }
+
+        @Test
+        fun `retryTemplate handles cyclic cause chain without hanging`() {
+            val properties = LlmDataBindingProperties(maxAttempts = 2)
+            val retryTemplate = properties.retryTemplate("test")
+            var attemptCount = 0
+            assertThrows<RuntimeException> {
+                retryTemplate.execute<Unit, RuntimeException> {
+                    attemptCount++
+                    val first = RuntimeException("first")
+                    val second = RuntimeException("second", first)
+                    first.initCause(second)
+                    throw first
+                }
+            }
+            assertEquals(2, attemptCount)
+        }
 
         @Test
         fun `retryTemplate aborts immediately on DatabindException — not retried`() {
