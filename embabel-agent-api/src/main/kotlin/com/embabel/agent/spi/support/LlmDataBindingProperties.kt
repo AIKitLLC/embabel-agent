@@ -30,6 +30,8 @@ import org.springframework.retry.support.RetryTemplate
 import tools.jackson.databind.DatabindException
 import tools.jackson.databind.exc.MismatchedInputException
 import java.time.Duration
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * We want to be more forgiving with data binding. This
@@ -66,6 +68,9 @@ class LlmDataBindingProperties(
                     // ToolControlFlowSignal exceptions (ReplanRequestedException, UserInputRequiredException, etc.)
                     // are control flow signals, not errors to retry - rethrow to abort retry
                     if (throwable is ToolControlFlowSignal) {
+                        throw throwable
+                    }
+                    if (LlmRetryDecision.isMarkedNonRetryable(throwable)) {
                         throw throwable
                     }
                     if (hasNonRetryableDatabindException(throwable)) throw throwable
@@ -123,8 +128,9 @@ class LlmDataBindingProperties(
          * simple instanceof check.
          */
         internal fun hasNonRetryableDatabindException(throwable: Throwable): Boolean {
+            val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
             var cause: Throwable? = throwable
-            while (cause != null) {
+            while (cause != null && visited.add(cause)) {
                 if (cause is DatabindException && cause !is MismatchedInputException) return true
                 cause = cause.cause
             }

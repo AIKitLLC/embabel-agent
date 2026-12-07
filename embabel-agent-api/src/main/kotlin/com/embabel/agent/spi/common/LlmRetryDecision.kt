@@ -67,6 +67,9 @@ internal object LlmRetryDecision {
         return RATE_LIMIT_PHRASES.any { message.contains(it) }
     }
 
+    /** True when the outermost [Retryable] / [NonRetryable] marker in the cause chain is [NonRetryable]. */
+    fun isMarkedNonRetryable(t: Throwable): Boolean = marker(t) == false
+
     fun isRetryable(t: Throwable): Boolean {
         marker(t)?.let { return it }
         if (LlmDataBindingProperties.hasNonRetryableDatabindException(t)) {
