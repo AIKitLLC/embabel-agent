@@ -15,10 +15,9 @@
  */
 package com.embabel.agent.mcpserver.health
 
-import com.embabel.agent.mcpserver.async.AsyncToolRegistry
 import com.embabel.agent.mcpserver.domain.McpExecutionMode
 import com.embabel.agent.mcpserver.domain.ServerHealthStatus
-import com.embabel.agent.mcpserver.sync.SyncToolRegistry
+import com.embabel.agent.mcpserver.support.toolNames
 import io.modelcontextprotocol.server.McpAsyncServer
 import io.modelcontextprotocol.server.McpSyncServer
 import org.springframework.context.ConfigurableApplicationContext
@@ -86,13 +85,13 @@ class McpServerHealthEvaluator(
             McpExecutionMode.ASYNC -> {
                 val server = applicationContext.getBeanProvider(McpAsyncServer::class.java).ifAvailable
                     ?: return 0
-                AsyncToolRegistry(server).getToolCount()
+                server.toolNames().size
             }
 
             McpExecutionMode.SYNC -> {
                 val server = applicationContext.getBeanProvider(McpSyncServer::class.java).ifAvailable
                     ?: return 0
-                SyncToolRegistry(server).getToolCount()
+                server.toolNames().size
             }
         }
     }
