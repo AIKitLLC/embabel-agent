@@ -15,32 +15,9 @@
  */
 package com.embabel.agent.skills
 
-import com.embabel.agent.skills.spec.SkillMetadata
-
 /**
- * Formats skill metadata for inclusion in system prompts.
- *
- * Per the Agent Skills integration specification, skills should be listed
- * with minimal metadata (~50-100 tokens per skill) to keep
- * initial context usage low while enabling informed skill selection.
- *
- * @see <a href="https://agentskills.io/integrate-skills">Agent Skills Integration</a>
+ * Source-compatible alias for [com.embabel.agent.skills.spec.SkillFrontMatterFormatter].
+ * Keeping the contract in `com.embabel.agent.skills.spec` preserves one-way package dependencies
+ * (`skills -> support -> spec`) without circular imports.
  */
-interface SkillFrontMatterFormatter {
-
-    /**
-     * Format a list of skills as a system prompt fragment.
-     *
-     * @param skills the skills to format
-     * @return formatted string for inclusion in system prompt
-     */
-    fun format(skills: List<SkillMetadata>): String
-
-    /**
-     * Format a single skill.
-     *
-     * @param skill the skill to format
-     * @return formatted string for the skill
-     */
-    fun formatSkill(skill: SkillMetadata): String
-}
+typealias SkillFrontMatterFormatter = com.embabel.agent.skills.spec.SkillFrontMatterFormatter
