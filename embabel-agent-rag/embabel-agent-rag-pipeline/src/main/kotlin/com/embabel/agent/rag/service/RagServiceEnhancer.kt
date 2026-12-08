@@ -15,25 +15,8 @@
  */
 package com.embabel.agent.rag.service
 
-import com.embabel.agent.api.common.OperationContext
-import com.embabel.agent.event.RagEventListener
-import org.jetbrains.annotations.ApiStatus
-
 /**
- * Given a RAG service, create an enhanced RAG service for use in a particular operation.
+ * Source-compatible alias for [com.embabel.agent.rag.pipeline.RagServiceEnhancer].
  */
 @Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
-interface RagServiceEnhancer {
-
-    /**
-     * Create a new Rag Service for use in a given operation
-     * @param operationContext context of the operation for which the RAG service is being created.
-     * Having the context allows for running LLM operations such as summarization
-     * and considering the current AgentProcess.
-     */
-    fun create(
-        operationContext: OperationContext,
-        delegate: RagService,
-        listener: RagEventListener,
-    ): RagService
-}
+typealias RagServiceEnhancer = com.embabel.agent.rag.pipeline.RagServiceEnhancer
