@@ -15,30 +15,11 @@
  */
 package com.embabel.agent.rag.service
 
-import com.embabel.agent.api.common.PromptRunner
-import com.embabel.agent.rag.tools.RagOptions
-
 interface RagResponseSummarizer {
     fun summarize(ragResponse: RagResponse): String
 }
 
-class PromptRunnerRagResponseSummarizer(
-    val promptRunner: PromptRunner,
-    val options: RagOptions,
-) : RagResponseSummarizer {
-
-    override fun summarize(ragResponse: RagResponse): String {
-        return promptRunner
-            .withId("summarizer")
-            .generateText(
-                prompt = """
-                Summarize the following information provided as context to answer a question.
-                Limit the summary to approximately ${options.dualShot?.summaryWords ?: 100} words.
-                <query>${ragResponse.request.query}</query>
-                <context>
-                ${options.retrievableResultsFormatter.formatResults(ragResponse)}
-                </context>
-            """.trimIndent(),
-            )
-    }
-}
+/**
+ * Source-compatible alias for [com.embabel.agent.rag.tools.PromptRunnerRagResponseSummarizer].
+ */
+typealias PromptRunnerRagResponseSummarizer = com.embabel.agent.rag.tools.PromptRunnerRagResponseSummarizer
