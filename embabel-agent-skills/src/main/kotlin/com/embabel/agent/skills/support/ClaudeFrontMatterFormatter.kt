@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.skills.support
 
-import com.embabel.agent.skills.SkillFrontMatterFormatter
+import com.embabel.agent.skills.spec.SkillFrontMatterFormatter
 import com.embabel.agent.skills.spec.SkillMetadata
 
 /**
