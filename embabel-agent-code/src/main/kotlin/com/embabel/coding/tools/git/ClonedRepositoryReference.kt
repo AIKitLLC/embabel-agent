@@ -16,7 +16,6 @@
 package com.embabel.coding.tools.git
 
 import com.embabel.agent.api.reference.LlmReference
-import com.embabel.agent.domain.library.code.SymbolSearch
 import com.embabel.agent.tools.file.DefaultFileReadLog
 import com.embabel.agent.tools.file.FileReadLog
 import com.embabel.agent.tools.file.FileReadTools
