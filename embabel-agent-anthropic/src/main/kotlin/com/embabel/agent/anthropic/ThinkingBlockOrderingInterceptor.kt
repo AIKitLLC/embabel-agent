@@ -21,6 +21,8 @@ import com.anthropic.core.http.Interceptor
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import com.fasterxml.jackson.databind.node.ObjectNode
+import java.lang.reflect.Method
+import java.util.Optional
 
 /**
  * Anthropic SDK interceptor that fixes content block ordering in assistant messages
@@ -63,6 +65,39 @@ internal object ThinkingBlockOrderingInterceptor {
     private val mapper = ObjectMapper()
 
     /**
+     * Cached zero-arg `HttpRequest.body()` lookup so a single compiled artifact works with both
+     * `anthropic-java-core` 2.x (`HttpRequestBody body()`) and 3.x (`Optional<HttpRequestBody> body()`)
+     * without throwing [NoSuchMethodError] on return-type mismatch (embabel/embabel-agent#2315).
+     */
+    private val httpRequestBodyMethod: Method? = try {
+        HttpRequest::class.java.getMethod("body")
+    } catch (_: NoSuchMethodException) {
+        null
+    }
+
+    /**
+     * Reads [HttpRequest.body] across Anthropic Java SDK 2.x (`HttpRequestBody?`) and 3.x
+     * (`Optional<HttpRequestBody>`). Returns null if absent or unreadable so callers fall through safely.
+     */
+    internal fun extractBody(request: HttpRequest): HttpRequestBody? {
+        val method = httpRequestBodyMethod ?: return null
+        val raw = try {
+            method.invoke(request)
+        } catch (_: ReflectiveOperationException) {
+            return null
+        }
+        return unwrapBodyResult(raw)
+    }
+
+    /** Unwraps either a direct [HttpRequestBody] (SDK 2.x) or an [Optional] containing one (SDK 3.x). */
+    internal fun unwrapBodyResult(raw: Any?): HttpRequestBody? = when (raw) {
+        null -> null
+        is HttpRequestBody -> raw
+        is Optional<*> -> raw.orElse(null) as? HttpRequestBody
+        else -> null
+    }
+
+    /**
      * Returns an [Interceptor] for use with
      * [com.anthropic.client.okhttp.AnthropicOkHttpClient.Builder.addInterceptor].
      *
@@ -81,8 +116,8 @@ internal object ThinkingBlockOrderingInterceptor {
 
         // All Anthropic API calls with a body are JSON POST requests.
         // No body means a GET or streaming request — nothing to fix, pass through immediately.
-        // The null check is the guard; buffered() in buildFixedRequest reads body separately.
-        if (request.body == null) return@syncOnly httpClient.execute(request, options)
+        // Uses reflective extraction so SDK 2.x (HttpRequestBody?) and 3.x (Optional<HttpRequestBody>) both work.
+        if (extractBody(request) == null) return@syncOnly httpClient.execute(request, options)
 
         // Wrap ALL our fix logic in a single try/catch.
         // If anything we do throws — buffering failure, JSON parse error, re-serialization
@@ -116,8 +151,7 @@ internal object ThinkingBlockOrderingInterceptor {
 
         // Parse the JSON body into a mutable Jackson tree so we can edit it in place.
         // Returns null if the body is empty — forward buffered as-is in that case.
-        // body is a Kotlin property on HttpRequest — access without parentheses
-        val root: ObjectNode = buffered.body?.json(ObjectNode::class.java)
+        val root: ObjectNode = extractBody(buffered)?.json(ObjectNode::class.java)
             ?: return buffered
 
         // Fast exit for non-thinking requests.

@@ -15,11 +15,23 @@
  */
 package com.embabel.agent.anthropic
 
+import com.anthropic.core.RequestOptions
+import com.anthropic.core.http.HttpClient
+import com.anthropic.core.http.HttpMethod
+import com.anthropic.core.http.HttpRequest
+import com.anthropic.core.http.HttpRequestBody
+import com.anthropic.core.http.HttpResponse
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Unit tests for [ThinkingBlockOrderingInterceptor.fixMessages].
@@ -216,6 +228,113 @@ class ThinkingBlockOrderingInterceptorTest {
                     "assistant message at index $idx: thinking must be first"
                 )
             }
+        }
+    }
+
+    @Nested
+    inner class SdkBodyCompatibility {
+
+        @Test
+        fun `unwrapBodyResult handles null, SDK 2x HttpRequestBody, and SDK 3x Optional`() {
+            val body = HttpRequestBody.ofJson(mapOf("ok" to true))
+            assertNull(ThinkingBlockOrderingInterceptor.unwrapBodyResult(null))
+            assertSame(body, ThinkingBlockOrderingInterceptor.unwrapBodyResult(body))
+            assertSame(body, ThinkingBlockOrderingInterceptor.unwrapBodyResult(Optional.of(body)))
+            assertNull(ThinkingBlockOrderingInterceptor.unwrapBodyResult(Optional.empty<HttpRequestBody>()))
+            assertNull(ThinkingBlockOrderingInterceptor.unwrapBodyResult("unexpected"))
+        }
+
+        @Test
+        fun `asInterceptor extracts body without direct body return-type binding and reorders thinking blocks`() {
+            val captured = AtomicReference<HttpRequest>()
+            val stubClient = object : HttpClient {
+                override fun execute(request: HttpRequest, requestOptions: RequestOptions): HttpResponse {
+                    captured.set(request)
+                    return object : HttpResponse {
+                        override fun statusCode(): Int = 200
+                        override fun headers() = com.anthropic.core.http.Headers.builder().build()
+                        override fun body(): InputStream = ByteArrayInputStream(ByteArray(0))
+                        override fun close() {}
+                    }
+                }
+
+                override fun executeAsync(
+                    request: HttpRequest,
+                    requestOptions: RequestOptions,
+                ): CompletableFuture<HttpResponse> = CompletableFuture.completedFuture(execute(request, requestOptions))
+
+                override fun close() {}
+            }
+
+            val payload = mapper.readTree(
+                """
+                {
+                  "thinking": {"type": "enabled", "budget_tokens": 1024},
+                  "messages": [
+                    {
+                      "role": "assistant",
+                      "content": [
+                        {"type": "text", "text": "internal reasoning"},
+                        {"type": "thinking", "thinking": "internal reasoning", "signature": "sig1"},
+                        {"type": "tool_use", "id": "t1", "name": "lookup", "input": {}}
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+            val request = HttpRequest.builder()
+                .method(HttpMethod.POST)
+                .baseUrl("https://api.anthropic.com")
+                .addPathSegment("v1")
+                .addPathSegment("messages")
+                .body(HttpRequestBody.ofJson(payload))
+                .build()
+
+            val interceptor = ThinkingBlockOrderingInterceptor.asInterceptor()
+            interceptor.intercept(stubClient).execute(request, RequestOptions.none())
+
+            val forwarded = captured.get()
+            assertNotNull(forwarded)
+            val forwardedRoot = ThinkingBlockOrderingInterceptor.extractBody(forwarded!!)!!
+                .json(ObjectNode::class.java)
+            val content = (forwardedRoot.get("messages").get(0).get("content") as ArrayNode).toList()
+            assertEquals(2, content.size, "duplicate text block should be removed")
+            assertEquals("thinking", content[0].get("type").asText())
+            assertEquals("tool_use", content[1].get("type").asText())
+        }
+
+        @Test
+        fun `asInterceptor passes GET request with no body straight through`() {
+            val captured = AtomicReference<HttpRequest>()
+            val stubClient = object : HttpClient {
+                override fun execute(request: HttpRequest, requestOptions: RequestOptions): HttpResponse {
+                    captured.set(request)
+                    return object : HttpResponse {
+                        override fun statusCode(): Int = 200
+                        override fun headers() = com.anthropic.core.http.Headers.builder().build()
+                        override fun body(): InputStream = ByteArrayInputStream(ByteArray(0))
+                        override fun close() {}
+                    }
+                }
+
+                override fun executeAsync(
+                    request: HttpRequest,
+                    requestOptions: RequestOptions,
+                ): CompletableFuture<HttpResponse> = CompletableFuture.completedFuture(execute(request, requestOptions))
+
+                override fun close() {}
+            }
+
+            val getReq = HttpRequest.builder()
+                .method(HttpMethod.GET)
+                .baseUrl("https://api.anthropic.com")
+                .addPathSegment("v1")
+                .addPathSegment("models")
+                .build()
+
+            ThinkingBlockOrderingInterceptor.asInterceptor().intercept(stubClient).execute(getReq, RequestOptions.none())
+            assertSame(getReq, captured.get())
         }
     }
 }
