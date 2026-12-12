@@ -15,9 +15,9 @@
  */
 package com.embabel.coding.tools.jvm
 
-import com.embabel.coding.tools.api.Api
-import com.embabel.coding.tools.api.ApiClass
-import com.embabel.coding.tools.api.ApiMethod
+import com.embabel.coding.tools.api.model.Api
+import com.embabel.coding.tools.api.model.ApiClass
+import com.embabel.coding.tools.api.model.ApiMethod
 import io.github.classgraph.ClassGraph
 
 /**
