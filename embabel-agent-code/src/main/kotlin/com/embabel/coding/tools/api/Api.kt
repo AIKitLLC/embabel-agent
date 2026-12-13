@@ -15,35 +15,11 @@
  */
 package com.embabel.coding.tools.api
 
-import com.embabel.common.core.types.Named
+import com.embabel.coding.tools.api.model.Api
+import com.embabel.coding.tools.api.model.ApiClass
+import com.embabel.coding.tools.api.model.ApiMethod
 
-data class ApiMethod(
-    val name: String,
-    val parameters: List<String>,
-    val returnType: String,
-    val annotations: List<String> = emptyList(),
-    val comment: String? = null,
-)
-
-data class ApiClass(
-    val name: String,
-    val packageName: String,
-    val type: String, // class, interface, enum, annotation
-    val methods: List<ApiMethod> = emptyList(),
-    val annotations: List<String> = emptyList(),
-    val superTypes: List<String> = emptyList(),
-    val comment: String? = null,
-) {
-
-    fun fqn() = "$packageName.$name"
-}
-
-/**
- * Representation of an API with its classes and methods.
- */
-data class Api(
-    override val name: String,
-    val classes: List<ApiClass>,
-    val totalClasses: Int,
-    val totalMethods: Int,
-) : Named
+// Source-compatible type aliases so existing callers of com.embabel.coding.tools.api.* continue to compile unchanged.
+typealias ApiMethod = com.embabel.coding.tools.api.model.ApiMethod
+typealias ApiClass = com.embabel.coding.tools.api.model.ApiClass
+typealias Api = com.embabel.coding.tools.api.model.Api

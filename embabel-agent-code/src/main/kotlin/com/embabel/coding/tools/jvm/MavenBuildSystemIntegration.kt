@@ -15,28 +15,7 @@
  */
 package com.embabel.coding.tools.jvm
 
-import com.embabel.coding.tools.ci.BuildStatus
-import com.embabel.coding.tools.ci.BuildSystemIntegration
-
-class MavenBuildSystemIntegration : BuildSystemIntegration {
-
-    override fun parseBuildOutput(
-        root: String,
-        rawOutput: String,
-    ): BuildStatus? {
-
-        // TODO messy test
-        if (!rawOutput.contains("[INFO]")) {
-            // Not a Maven build
-            return null
-        }
-        val success = rawOutput.contains("BUILD SUCCESS")
-        val warnings = rawOutput.lines().filter { it.contains("[WARNING]") }.joinToString("\n")
-        val errors = rawOutput.lines().filter { it.contains("[ERROR]") }.joinToString("\n")
-        val relevantOutput = "$warnings\n$errors"
-        return BuildStatus(
-            success = success,
-            relevantOutput = relevantOutput,
-        )
-    }
-}
+/**
+ * Source-compatible alias for [com.embabel.coding.tools.ci.MavenBuildSystemIntegration].
+ */
+typealias MavenBuildSystemIntegration = com.embabel.coding.tools.ci.MavenBuildSystemIntegration
