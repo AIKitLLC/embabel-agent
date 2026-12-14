@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.shell.config
 
+import com.embabel.agent.shell.prompt.DefaultPromptProvider
 import org.jline.utils.AttributedString
 import org.jline.utils.AttributedStyle
 import org.junit.jupiter.api.Assertions.*

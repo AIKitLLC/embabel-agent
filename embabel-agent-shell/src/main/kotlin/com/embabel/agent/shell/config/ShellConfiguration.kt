@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.shell.config
 
+import com.embabel.agent.shell.prompt.DefaultPromptProvider
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
