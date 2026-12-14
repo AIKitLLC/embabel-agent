@@ -23,37 +23,7 @@ import java.time.Duration
  * Examples include HyDE, result compression and DesiredMaxLatency
  */
 @Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
-interface RagHint
-
-open class ResultCompression(
-    val enabled: Boolean = true,
-) : RagHint
-
-/**
- * Desired maximum latency for RAG retrieval
- * @param duration the desired maximum latency
- */
-data class DesiredMaxLatency(
-    val duration: Duration,
-) : RagHint {
-
-    companion object {
-        val UNBOUNDED = DesiredMaxLatency(Duration.ofMillis(Long.MAX_VALUE))
-
-        @JvmStatic
-        fun of(duration: Duration): DesiredMaxLatency = DesiredMaxLatency(duration)
-    }
-}
-
-/**
- * Hypothetical Document Embedding
- * Used to generate a synthetic document for embedding from the query.
- * @param context the context to use for generating the synthetic document:
- * @param wordCount the number of words to generate for the synthetic document (default is 50)
- * what the answer should relate to.
- * For example: "The history of the Roman Empire."
- */
-data class HyDE @JvmOverloads constructor(
-    val context: String,
-    val wordCount: Int = 50,
-) : RagHint
+typealias RagHint = com.embabel.agent.rag.service.hint.RagHint
+typealias ResultCompression = com.embabel.agent.rag.service.hint.ResultCompression
+typealias DesiredMaxLatency = com.embabel.agent.rag.service.hint.DesiredMaxLatency
+typealias HyDE = com.embabel.agent.rag.service.hint.HyDE

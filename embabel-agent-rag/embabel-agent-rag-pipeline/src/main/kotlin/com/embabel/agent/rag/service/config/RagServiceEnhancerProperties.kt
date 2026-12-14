@@ -13,10 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.service
+package com.embabel.agent.rag.service.config
 
-/**
- * Source-compatible alias for [com.embabel.agent.rag.pipeline.RagServiceEnhancer].
- */
+import com.embabel.common.ai.model.LlmOptions
+import org.springframework.boot.context.properties.ConfigurationProperties
+
 @Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
-typealias RagServiceEnhancer = com.embabel.agent.rag.pipeline.RagServiceEnhancer
+@ConfigurationProperties(prefix = "embabel.agent.rag")
+data class RagServiceEnhancerProperties(
+    val compressionLlm: LlmOptions = LlmOptions.withAutoLlm(),
+    val rerankingLlm: LlmOptions = LlmOptions.withAutoLlm(),
+    val maxConcurrency: Int = 12,
+)

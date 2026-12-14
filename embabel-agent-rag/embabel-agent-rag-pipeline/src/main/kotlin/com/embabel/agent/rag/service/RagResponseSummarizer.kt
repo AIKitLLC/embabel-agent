@@ -18,8 +18,3 @@ package com.embabel.agent.rag.service
 interface RagResponseSummarizer {
     fun summarize(ragResponse: RagResponse): String
 }
-
-/**
- * Source-compatible alias for [com.embabel.agent.rag.tools.PromptRunnerRagResponseSummarizer].
- */
-typealias PromptRunnerRagResponseSummarizer = com.embabel.agent.rag.tools.PromptRunnerRagResponseSummarizer

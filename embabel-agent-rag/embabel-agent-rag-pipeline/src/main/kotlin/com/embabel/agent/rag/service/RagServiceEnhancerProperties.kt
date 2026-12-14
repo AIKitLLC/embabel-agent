@@ -15,14 +15,4 @@
  */
 package com.embabel.agent.rag.service
 
-import com.embabel.common.ai.model.LlmOptions
-import org.jetbrains.annotations.ApiStatus
-import org.springframework.boot.context.properties.ConfigurationProperties
-
-@Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
-@ConfigurationProperties(prefix = "embabel.agent.rag")
-data class RagServiceEnhancerProperties(
-    val compressionLlm: LlmOptions = LlmOptions.withAutoLlm(),
-    val rerankingLlm: LlmOptions = LlmOptions.withAutoLlm(),
-    val maxConcurrency: Int = 12,
-)
+typealias RagServiceEnhancerProperties = com.embabel.agent.rag.service.config.RagServiceEnhancerProperties
