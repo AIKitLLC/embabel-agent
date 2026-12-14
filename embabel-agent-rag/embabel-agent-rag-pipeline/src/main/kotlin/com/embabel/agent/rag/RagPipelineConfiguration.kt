@@ -19,7 +19,7 @@ import com.embabel.agent.rag.pipeline.HyDEQueryGenerator
 import com.embabel.agent.rag.pipeline.PipelinedRagServiceEnhancer
 import com.embabel.agent.rag.pipeline.RagServiceEnhancer
 import com.embabel.agent.rag.pipeline.support.LlmHyDEQueryGenerator
-import com.embabel.agent.rag.service.RagServiceEnhancerProperties
+import com.embabel.agent.rag.service.config.RagServiceEnhancerProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
