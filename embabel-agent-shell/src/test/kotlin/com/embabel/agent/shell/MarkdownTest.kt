@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.shell
 
+import com.embabel.agent.shell.render.markdownToConsole
+
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 

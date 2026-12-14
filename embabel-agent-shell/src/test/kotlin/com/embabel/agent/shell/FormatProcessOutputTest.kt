@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.shell
 
+import com.embabel.agent.shell.render.formatProcessOutput
+
 import com.embabel.agent.api.common.autonomy.AgentProcessExecution
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.domain.library.HasContent

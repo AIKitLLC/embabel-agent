@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.shell.personality.severance
 
-import com.embabel.agent.shell.MessageGeneratorPromptProvider
+import com.embabel.agent.shell.prompt.MessageGeneratorPromptProvider
 import com.embabel.agent.spi.logging.personality.severance.LumonColorPalette
 import com.embabel.common.util.RandomFromFileMessageGenerator
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty

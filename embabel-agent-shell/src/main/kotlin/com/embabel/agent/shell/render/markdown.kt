@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.shell
+package com.embabel.agent.shell.render
 
 // Thanks to Guillaume Laforge: https://glaforge.dev/posts/2025/02/27/pretty-print-markdown-on-the-console/
 fun markdownToConsole(md: String): String {
