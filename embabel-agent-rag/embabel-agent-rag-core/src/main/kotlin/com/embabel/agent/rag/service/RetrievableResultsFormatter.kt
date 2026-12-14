@@ -16,7 +16,7 @@
 package com.embabel.agent.rag.service
 
 import com.embabel.agent.rag.model.Retrievable
-import com.embabel.agent.rag.service.support.formatRetrievableResult
+
 
 /**
  * Implemented by classes that can format SimilarityResults objects into a string
