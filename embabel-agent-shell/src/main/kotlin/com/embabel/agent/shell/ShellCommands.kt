@@ -22,6 +22,7 @@ import com.embabel.agent.api.tool.ToolCallContext
 import com.embabel.agent.core.*
 import com.embabel.agent.domain.io.UserInput
 import com.embabel.agent.shell.config.ShellProperties
+import com.embabel.agent.shell.render.formatProcessOutput
 import com.embabel.agent.spi.logging.ColorPalette
 import com.embabel.agent.spi.logging.LoggingPersonality
 import com.embabel.common.util.EmbabelObjectMapperHolder
