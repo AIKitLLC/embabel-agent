@@ -15,17 +15,4 @@
  */
 package com.embabel.agent.mcpserver
 
-import com.embabel.common.core.types.HasInfoString
-import org.springframework.ai.tool.ToolCallback
-
-/**
- * Interface for publishing tools that our MCP server exposes.
- * This is at the MCP export boundary where Spring AI ToolCallback usage is allowed.
- */
-interface McpExportToolCallbackPublisher : HasInfoString {
-
-    /**
-     * Tool callbacks to expose via MCP.
-     */
-    val toolCallbacks: List<ToolCallback>
-}
+typealias McpExportToolCallbackPublisher = com.embabel.agent.mcpserver.export.McpExportToolCallbackPublisher
