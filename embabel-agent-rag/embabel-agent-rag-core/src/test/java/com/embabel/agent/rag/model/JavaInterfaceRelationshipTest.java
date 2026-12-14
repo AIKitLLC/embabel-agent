@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.rag.model;
 
-import com.embabel.agent.rag.service.RetrievableIdentifier;
+import com.embabel.agent.rag.model.RetrievableIdentifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
