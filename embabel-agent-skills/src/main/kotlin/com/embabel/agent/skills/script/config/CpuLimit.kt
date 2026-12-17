@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.script
+package com.embabel.agent.skills.script.config
 
 import kotlin.math.roundToInt
 

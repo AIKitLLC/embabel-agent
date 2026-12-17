@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.skills.script
 
+import com.embabel.agent.skills.script.ScriptArtifact
 import com.embabel.agent.tools.file.FileTools
 import java.nio.file.Files
 import java.nio.file.Path
