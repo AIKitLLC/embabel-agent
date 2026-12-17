@@ -16,15 +16,11 @@
 package com.embabel.agent.rag.service
 
 import com.embabel.agent.rag.model.Retrievable
-sealed interface ExplorationRequest
+import com.embabel.agent.rag.service.exploration.ExplorationRequest
 
-data class DepthExplorationRequest(
-    val depth: Int,
-) : ExplorationRequest
-
-data class PathsExplorationRequest(
-    val paths: List<String>,
-) : ExplorationRequest
+typealias ExplorationRequest = com.embabel.agent.rag.service.exploration.ExplorationRequest
+typealias DepthExplorationRequest = com.embabel.agent.rag.service.exploration.DepthExplorationRequest
+typealias PathsExplorationRequest = com.embabel.agent.rag.service.exploration.PathsExplorationRequest
 
 /**
  * Rag service that supports navigation in a graph of retrievable objects.

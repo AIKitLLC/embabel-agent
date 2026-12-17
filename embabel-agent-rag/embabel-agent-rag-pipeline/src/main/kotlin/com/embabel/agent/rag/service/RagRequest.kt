@@ -15,107 +15,37 @@
  */
 package com.embabel.agent.rag.service
 
-import com.embabel.agent.rag.model.Chunk
-import com.embabel.agent.rag.model.ContentElement
-import com.embabel.common.core.types.SimilarityCutoff
+import com.embabel.agent.rag.service.filter.ContentElementSearch
+import com.embabel.agent.rag.service.filter.EntitySearch
+import com.embabel.agent.rag.service.filter.RagRequestRefinement
+import com.embabel.agent.rag.service.filter.RetrievalFilters
+import com.embabel.agent.rag.service.filter.TypedEntitySearch
+import com.embabel.agent.rag.service.hint.RagHint
 import com.embabel.common.core.types.TextSimilaritySearchRequest
 import com.embabel.common.core.types.Timestamped
 import com.embabel.common.core.types.ZeroToOne
 import java.time.Instant
 
-interface RetrievalFilters<T : RetrievalFilters<T>> : SimilarityCutoff {
-
-    val entitySearch: EntitySearch?
-
-    val contentElementSearch: ContentElementSearch
-
-    fun withSimilarityThreshold(similarityThreshold: ZeroToOne): T
-
-    fun withTopK(topK: Int): T
-
-    fun withEntitySearch(entitySearch: EntitySearch): T
-
-    fun withContentElementSearch(contentElementSearch: ContentElementSearch): T
-
-}
-
-/**
- * Narrowing of RagRequest
- */
-interface RagRequestRefinement<T : RagRequestRefinement<T>> : RetrievalFilters<T> {
-
-    /**
-     * Hints to guide retrieval.
-     * Allows RAG to be extensible.
-     * Not all implementations will support all hints.
-     */
-    val hints: List<RagHint>
-
-    fun <T : RagHint> hintOfType(hintClass: Class<T>): T? {
-        return hints.filterIsInstance(hintClass).firstOrNull()
-    }
-
-    /**
-     * Create a RagRequest from this refinement and a query.
-     */
-    fun toRequest(query: String): RagRequest {
-        return RagRequest(
-            query = query,
-            similarityThreshold = similarityThreshold,
-            topK = topK,
-            hints = hints,
-            contentElementSearch = contentElementSearch,
-            entitySearch = entitySearch,
-        )
-    }
-
-    // Java-friendly builder
-
-    fun withHint(hint: RagHint): T
-
-}
+typealias RetrievalFilters<T> = com.embabel.agent.rag.service.filter.RetrievalFilters<T>
+typealias RagRequestRefinement<T> = com.embabel.agent.rag.service.filter.RagRequestRefinement<T>
+typealias ContentElementSearch = com.embabel.agent.rag.service.filter.ContentElementSearch
+typealias EntitySearch = com.embabel.agent.rag.service.filter.EntitySearch
+typealias TypedEntitySearch = com.embabel.agent.rag.service.filter.TypedEntitySearch
 
 inline fun <reified T : RagHint> RagRequestRefinement<*>.hintOfType(): T? {
     return hintOfType(T::class.java)
 }
 
-data class ContentElementSearch(
-    val types: List<Class<out ContentElement>>,
-) {
-    companion object {
-
-        @JvmField
-        val NONE = ContentElementSearch(emptyList())
-
-        @JvmField
-        val CHUNKS_ONLY: ContentElementSearch = ContentElementSearch(
-            types = listOf(Chunk::class.java),
-        )
-    }
+fun RagRequestRefinement<*>.toRequest(query: String): RagRequest {
+    return RagRequest(
+        query = query,
+        similarityThreshold = similarityThreshold,
+        topK = topK,
+        hints = hints,
+        contentElementSearch = contentElementSearch,
+        entitySearch = entitySearch,
+    )
 }
-
-
-/**
- * Controls entity search
- * Open to allow specializations
- *
- */
-open class EntitySearch(
-    val labels: Set<String>,
-    val generateQueries: Boolean = false,
-)
-
-open class TypedEntitySearch(
-    val entities: List<Class<*>>,
-    generateQueries: Boolean = false,
-) : EntitySearch(
-    labels = entities.map { it.simpleName }.toSet(),
-    generateQueries = generateQueries,
-) {
-
-    constructor (vararg entities: Class<*>) : this(entities.toList())
-}
-
 
 /**
  * RAG request.
@@ -159,7 +89,6 @@ data class RagRequest(
     }
 
     companion object {
-
         @JvmStatic
         fun query(
             query: String,
