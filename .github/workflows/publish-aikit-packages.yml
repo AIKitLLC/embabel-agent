@@ -1,0 +1,67 @@
+name: Publish AIKitLLC Fork Packages (GitHub Packages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pom.xml"
+      - "embabel-agent-dependencies/**"
+      - "embabel-agent-common/**"
+      - "embabel-agent-api/**"
+      - "embabel-agent-jdbc/**"
+      - ".mvn/public-maven-settings.xml"
+      - "scripts/install-embabel-build.sh"
+  workflow_dispatch:
+    inputs:
+      modules:
+        description: "Comma-separated Maven modules to publish (with -am)"
+        type: string
+        default: "embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: publish-aikit-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Build from source & publish to GitHub Packages
+    if: github.repository == 'AIKitLLC/embabel-agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PKG_REPO_URL: https://maven.pkg.github.com/AIKitLLC/embabel-agent
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Install & publish embabel-build parent POMs from public source
+        run: |
+          WORK_DIR="$(mktemp -d)"
+          trap 'rm -rf "${WORK_DIR}"' EXIT
+          git clone --depth 1 -q https://github.com/embabel/embabel-build.git "${WORK_DIR}"
+          mvn -B -ntp -s .mvn/public-maven-settings.xml \
+            -Dspotless.check.skip=true -Dspotless.apply.skip=true \
+            -DaltDeploymentRepository="github-aikitllc::${PKG_REPO_URL}" \
+            -f "${WORK_DIR}/pom.xml" deploy
+
+      - name: Build & publish AIKitLLC embabel-agent fork modules from source
+        run: |
+          MODULES="${{ inputs.modules || 'embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc' }}"
+          mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
+            -Dmaven.test.skip=true \
+            -Dspotless.check.skip=true \
+            -Dmaven.javadoc.skip=true \
+            -Dmaven.source.skip=true \
+            -DaltDeploymentRepository="github-aikitllc::${PKG_REPO_URL}" \
+            -pl "${MODULES}" -am deploy

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0 https://maven.apache.org/xsd/settings-1.0.0.xsd">
+  <!--
+    Route Embabel Artifactory release/snapshot lookups to public Maven Central.
+    Embabel build parent (com.embabel.build:*) and fork artifacts are installed
+    from source via scripts/install-embabel-build.sh or published to GitHub Packages,
+    eliminating HTTP 401 failures and latency against repo.embabel.com.
+  -->
+  <mirrors>
+    <mirror>
+      <id>public-central-for-embabel</id>
+      <name>Route embabel Artifactory repos to public Maven Central</name>
+      <url>https://repo.maven.apache.org/maven2</url>
+      <mirrorOf>embabel-releases,embabel-snapshots</mirrorOf>
+    </mirror>
+  </mirrors>
+
+  <servers>
+    <server>
+      <id>github-aikitllc</id>
+      <username>${env.GITHUB_ACTOR}</username>
+      <password>${env.GITHUB_TOKEN}</password>
+    </server>
+  </servers>
+</settings>
