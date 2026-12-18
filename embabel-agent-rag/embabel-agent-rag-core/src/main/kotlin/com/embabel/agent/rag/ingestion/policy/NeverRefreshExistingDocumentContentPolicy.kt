@@ -15,7 +15,6 @@
  */
 package com.embabel.agent.rag.ingestion.policy
 
-import com.embabel.agent.rag.ingestion.ContentRefreshPolicy
 import com.embabel.agent.rag.model.NavigableDocument
 import com.embabel.agent.rag.store.ChunkingContentElementRepository
 
