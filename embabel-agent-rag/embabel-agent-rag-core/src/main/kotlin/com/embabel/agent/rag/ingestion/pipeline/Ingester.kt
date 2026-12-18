@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.ingestion
+package com.embabel.agent.rag.ingestion.pipeline
 
 import com.embabel.agent.rag.store.ChunkingContentElementRepository
 import com.embabel.common.core.types.HasInfoString

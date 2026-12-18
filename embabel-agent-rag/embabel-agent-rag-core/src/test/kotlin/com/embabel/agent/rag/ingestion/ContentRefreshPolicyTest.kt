@@ -16,6 +16,7 @@
 package com.embabel.agent.rag.ingestion
 
 import com.embabel.agent.rag.ingestion.policy.AlwaysRefreshContentRefreshPolicy
+import com.embabel.agent.rag.ingestion.policy.ContentRefreshPolicy
 import com.embabel.agent.rag.ingestion.policy.NeverRefreshExistingDocumentContentPolicy
 import com.embabel.agent.rag.ingestion.policy.TtlContentRefreshPolicy
 import com.embabel.agent.rag.ingestion.policy.UrlSpecificContentRefreshPolicy

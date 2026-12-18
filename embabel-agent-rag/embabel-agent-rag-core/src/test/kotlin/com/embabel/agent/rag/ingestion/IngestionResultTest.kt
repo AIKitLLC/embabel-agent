@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.rag.ingestion
 
+import com.embabel.agent.rag.ingestion.pipeline.IngestionResult
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
