@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.openai;
 
+import com.embabel.agent.openai.converters.StandardOpenAiOptionsConverter;
 import com.embabel.common.ai.model.LlmOptions;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.openai.OpenAiChatOptions;

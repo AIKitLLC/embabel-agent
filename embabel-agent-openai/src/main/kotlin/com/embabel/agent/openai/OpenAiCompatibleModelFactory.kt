@@ -67,6 +67,17 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.reactive.function.client.WebClient
 import java.net.URI
 import java.time.LocalDate
+import com.embabel.agent.openai.converters.ModelCapabilities
+import com.embabel.agent.openai.converters.CapabilityAwareOpenAiOptionsConverter
+import com.embabel.agent.openai.converters.Gpt5ChatOptionsConverter
+import com.embabel.agent.openai.converters.StandardOpenAiOptionsConverter
+import com.embabel.agent.openai.client.OpenAiClientTimeouts
+import com.embabel.agent.openai.OpenAiClientOwnership
+import com.embabel.agent.openai.closeClient
+import com.embabel.agent.openai.OpenAiCompatibleEmbeddingModel
+import com.embabel.agent.openai.usage.GeminiNativeUsageReader
+import com.embabel.agent.openai.usage.OpenAiNativeUsageReader
+import com.embabel.agent.openai.OpenAiReasoningEffortOptionsConverter
 
 /**
  * Generic support for OpenAI compatible models.

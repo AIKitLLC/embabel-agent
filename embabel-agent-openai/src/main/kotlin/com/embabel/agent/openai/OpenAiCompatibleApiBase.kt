@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.openai
-
 private val EXPLICIT_API_VERSION = Regex("/v[0-9]+$")
 
 /**

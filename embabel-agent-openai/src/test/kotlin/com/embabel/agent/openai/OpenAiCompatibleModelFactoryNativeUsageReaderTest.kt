@@ -29,6 +29,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.ai.openai.OpenAiChatOptions
 import org.springframework.retry.support.RetryTemplate
 import java.time.LocalDate
+import com.embabel.agent.openai.usage.OpenAiNativeUsageReader
+import com.embabel.agent.openai.withOpenAiReasoningEffort
 
 class OpenAiCompatibleModelFactoryNativeUsageReaderTest {
 

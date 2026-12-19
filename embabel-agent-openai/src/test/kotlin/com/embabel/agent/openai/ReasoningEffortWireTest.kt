@@ -32,6 +32,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import com.embabel.agent.openai.withOpenAiReasoningEffort
 
 /**
  * What a provider-neutral [LlmOptions.reasoningEffort] puts on the wire for each OpenAI transport,

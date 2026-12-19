@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.openai
-
 import com.openai.client.OpenAIClient
 import com.openai.core.RequestOptions
 import com.openai.models.embeddings.CreateEmbeddingResponse
