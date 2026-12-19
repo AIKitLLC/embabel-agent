@@ -164,7 +164,7 @@ object SetupRequiredLlm {
     }
 
     /**
-     * Builds the placeholder service. Registered as a bean by [SetupRequiredLlmConfig]; call this
+     * Builds the placeholder service. Registered as a bean by `SetupRequiredLlmConfig`; call this
      * directly only when constructing a model provider outside a Spring context.
      */
     fun llmService(): LlmService<*> = SetupRequiredLlmService()
