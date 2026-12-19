@@ -34,6 +34,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import com.embabel.agent.a2a.server.support.TaskStateManager
 
 class TaskStateManagerTest {
 

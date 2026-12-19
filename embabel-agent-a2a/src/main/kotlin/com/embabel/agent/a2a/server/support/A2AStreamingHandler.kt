@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.a2a.server.support
-
 import com.embabel.common.util.EmbabelObjectMapperHolder
 import io.a2a.spec.SendStreamingMessageResponse
 import io.a2a.spec.StreamingEventKind

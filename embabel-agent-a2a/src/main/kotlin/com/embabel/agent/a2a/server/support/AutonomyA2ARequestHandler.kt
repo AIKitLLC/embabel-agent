@@ -40,6 +40,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.time.OffsetDateTime
 import java.util.*
 import javax.annotation.concurrent.ThreadSafe
+import com.embabel.agent.a2a.server.support.A2AStreamingHandler
+import com.embabel.agent.a2a.server.support.TaskStateManager
 
 /**
  * Handle A2A messages according to the A2A protocol.

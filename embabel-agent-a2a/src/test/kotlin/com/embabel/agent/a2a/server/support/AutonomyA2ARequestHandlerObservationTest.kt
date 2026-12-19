@@ -41,6 +41,8 @@ import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.util.UUID
+import com.embabel.agent.a2a.server.support.A2AStreamingHandler
+import com.embabel.agent.a2a.server.support.TaskStateManager
 
 /**
  * Verifies that [AutonomyA2ARequestHandler] emits correctly tagged Micrometer observations
