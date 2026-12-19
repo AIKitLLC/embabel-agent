@@ -18,7 +18,7 @@ package com.embabel.agent.a2a.server.config
 import com.embabel.agent.a2a.config.A2AConfigurationProperties
 import com.embabel.agent.a2a.server.AgentCardHandler
 import com.embabel.agent.a2a.server.support.AutonomyA2ARequestHandler
-import com.embabel.agent.a2a.server.support.EmbabelServerGoalsAgentCardHandler
+import com.embabel.agent.a2a.server.EmbabelServerGoalsAgentCardHandler
 import com.embabel.agent.core.AgentPlatform
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean

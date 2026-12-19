@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.a2a.server.support
-
 import com.embabel.agent.a2a.config.A2AConfigurationProperties
 import io.a2a.spec.StreamingEventKind
 import io.a2a.spec.Task

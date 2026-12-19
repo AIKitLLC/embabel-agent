@@ -25,6 +25,8 @@ import io.a2a.spec.TextPart
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import com.embabel.agent.a2a.server.support.A2AStreamingHandler
+import com.embabel.agent.a2a.server.support.TaskStateManager
 
 class A2AStreamingHandlerTest {
 

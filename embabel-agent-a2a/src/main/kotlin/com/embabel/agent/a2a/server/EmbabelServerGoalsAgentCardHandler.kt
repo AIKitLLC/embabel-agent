@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.a2a.server.support
-
+package com.embabel.agent.a2a.server
 import com.embabel.agent.a2a.server.A2ARequestHandler
 import com.embabel.agent.a2a.server.AgentCardHandler
 import com.embabel.agent.core.AgentPlatform
