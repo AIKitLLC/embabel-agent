@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.ocigenai
-
+package com.embabel.agent.config.models.ocigenai.model
 import com.oracle.bmc.generativeaiinference.GenerativeAiInference
 import com.oracle.bmc.generativeaiinference.model.DedicatedServingMode
 import com.oracle.bmc.generativeaiinference.model.EmbedTextDetails
@@ -32,6 +31,9 @@ import org.springframework.ai.embedding.EmbeddingResultMetadata
 import org.springframework.ai.chat.metadata.DefaultUsage
 import org.springframework.ai.chat.metadata.EmptyUsage
 import org.springframework.retry.support.RetryTemplate
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiServingMode
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingTruncate
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingInputType
 
 class OciGenAiEmbeddingModel(
     private val client: GenerativeAiInference,

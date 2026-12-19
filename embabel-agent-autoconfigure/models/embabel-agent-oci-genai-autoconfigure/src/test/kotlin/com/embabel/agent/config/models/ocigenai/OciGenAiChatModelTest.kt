@@ -35,6 +35,9 @@ import org.springframework.ai.chat.messages.UserMessage
 import org.springframework.ai.chat.prompt.Prompt
 import org.springframework.retry.support.RetryTemplate
 import org.springframework.ai.chat.messages.AssistantMessage as SpringAssistantMessage
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.OciGenAiChatModel
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiChatOptions
 
 class OciGenAiChatModelTest {
 

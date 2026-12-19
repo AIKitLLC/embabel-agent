@@ -21,6 +21,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiServingMode
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiChatOptions
+import com.embabel.agent.config.models.ocigenai.OciGenAiOptionsConverter
 
 class OciGenAiOptionsConverterTest : OptionsConverterTestSupport(
     optionsConverter = OciGenAiOptionsConverter,

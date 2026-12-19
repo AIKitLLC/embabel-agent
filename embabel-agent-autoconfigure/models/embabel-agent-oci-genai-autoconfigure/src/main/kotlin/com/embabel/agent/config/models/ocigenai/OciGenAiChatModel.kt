@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.config.models.ocigenai
-
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.oracle.bmc.generativeaiinference.GenerativeAiInference
 import com.oracle.bmc.generativeaiinference.model.BaseChatResponse
@@ -69,6 +68,9 @@ import com.oracle.bmc.generativeaiinference.model.Message as OciMessage
 import com.oracle.bmc.generativeaiinference.model.SystemMessage as OciSystemMessage
 import com.oracle.bmc.generativeaiinference.model.ToolMessage as OciToolMessage
 import com.oracle.bmc.generativeaiinference.model.UserMessage as OciUserMessage
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiServingMode
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiChatOptions
 
 /**
  * Spring AI [ChatModel] backed by OCI Generative AI Inference.
