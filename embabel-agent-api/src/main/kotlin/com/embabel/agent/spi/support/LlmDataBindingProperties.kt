@@ -70,9 +70,6 @@ class LlmDataBindingProperties(
                     if (throwable is ToolControlFlowSignal) {
                         throw throwable
                     }
-                    if (LlmRetryDecision.isMarkedNonRetryable(throwable)) {
-                        throw throwable
-                    }
                     if (hasNonRetryableDatabindException(throwable)) throw throwable
                     // An interrupted thread is being asked to stop, so another attempt is not wanted
                     if (Thread.currentThread().isInterrupted) throw throwable
