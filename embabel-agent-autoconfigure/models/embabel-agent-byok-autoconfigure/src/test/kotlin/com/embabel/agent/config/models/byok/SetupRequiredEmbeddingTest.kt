@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import com.embabel.agent.config.models.byok.config.SetupRequiredEmbeddingConfig
 
 /**
  * The embedding placeholder exists so a BYOK application that uses RAG or memory starts with no

@@ -103,7 +103,7 @@ object SetupRequiredEmbedding {
     }
 
     /**
-     * Builds the placeholder service. Registered as a bean by [SetupRequiredEmbeddingConfig]; call
+     * Builds the placeholder service. Registered as a bean by `SetupRequiredEmbeddingConfig`; call
      * this directly only when constructing a model provider outside a Spring context.
      *
      * @param availableRealServices names of the registered embedding services that are not

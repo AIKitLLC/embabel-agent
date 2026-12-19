@@ -65,6 +65,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import com.embabel.agent.config.models.byok.credential.CredentialEndpointConfig
+import com.embabel.agent.config.models.byok.credential.InvalidProviderTimeoutException
 
 /**
  * Per-user keys do not work out of the box unless something ships a [CredentialLlmServiceFactory]:

@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.byok
+package com.embabel.agent.config.models.byok.config
 
+import com.embabel.agent.config.models.byok.SetupRequiredEmbedding
 import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.common.util.loggerFor
 import org.springframework.beans.factory.ObjectProvider

@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.byok
-
+package com.embabel.agent.config.models.byok.credential
 /**
  * A provider's `connect-timeout` or `read-timeout` is set but is not a duration.
  *

@@ -15,9 +15,9 @@
  */
 package com.embabel.agent.autoconfigure.models.byok;
 
-import com.embabel.agent.config.models.byok.CredentialEndpointConfig;
-import com.embabel.agent.config.models.byok.SetupRequiredEmbeddingConfig;
-import com.embabel.agent.config.models.byok.SetupRequiredLlmConfig;
+import com.embabel.agent.config.models.byok.credential.CredentialEndpointConfig;
+import com.embabel.agent.config.models.byok.config.SetupRequiredEmbeddingConfig;
+import com.embabel.agent.config.models.byok.config.SetupRequiredLlmConfig;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureBefore;
 import org.springframework.context.annotation.Import;
