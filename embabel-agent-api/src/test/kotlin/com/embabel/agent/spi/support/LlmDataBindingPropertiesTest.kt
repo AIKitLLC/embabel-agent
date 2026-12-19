@@ -233,6 +233,39 @@ class LlmDataBindingPropertiesTest {
             assertEquals(1, attemptCount, "Wrapped DatabindException must be detected via cause-chain walk and not retried")
         }
 
+        private inner class Refused : RuntimeException("refused"), NonRetryable
+
+        private inner class RetryableWrapper(cause: Throwable) : RuntimeException("retry me", cause), Retryable
+
+        @Test
+        fun `retryTemplate aborts immediately on NonRetryable wrapped in RuntimeException`() {
+            val properties = LlmDataBindingProperties(maxAttempts = 5)
+            val retryTemplate = properties.retryTemplate("test")
+            var attemptCount = 0
+            val thrown = assertThrows<RuntimeException> {
+                retryTemplate.execute<Unit, Exception> {
+                    attemptCount++
+                    throw RuntimeException("wrapped", Refused())
+                }
+            }
+            assertTrue(thrown.cause is Refused)
+            assertEquals(1, attemptCount, "NonRetryable anywhere in the cause chain must not be retried")
+        }
+
+        @Test
+        fun `retryTemplate retries when a Retryable marker comes before a NonRetryable cause`() {
+            val properties = LlmDataBindingProperties(maxAttempts = 3, fixedBackoffMillis = 1)
+            val retryTemplate = properties.retryTemplate("test")
+            var attemptCount = 0
+            assertThrows<RetryableWrapper> {
+                retryTemplate.execute<Unit, Exception> {
+                    attemptCount++
+                    throw RetryableWrapper(Refused())
+                }
+            }
+            assertEquals(3, attemptCount, "The first marker in the cause chain wins, so Retryable is retried")
+        }
+
         @Test
         fun `retryTemplate retries on MismatchedInputException (LLM omitted required field)`() {
             val properties = LlmDataBindingProperties(maxAttempts = 3)

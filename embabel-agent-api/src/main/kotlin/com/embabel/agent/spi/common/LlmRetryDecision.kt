@@ -67,9 +67,6 @@ internal object LlmRetryDecision {
         return RATE_LIMIT_PHRASES.any { message.contains(it) }
     }
 
-    /** True when the outermost [Retryable] / [NonRetryable] marker in the cause chain is [NonRetryable]. */
-    fun isMarkedNonRetryable(t: Throwable): Boolean = marker(t) == false
-
     fun isRetryable(t: Throwable): Boolean {
         marker(t)?.let { return it }
         if (LlmDataBindingProperties.hasNonRetryableDatabindException(t)) {
@@ -105,6 +102,17 @@ internal object LlmRetryDecision {
      */
     private fun isRejectedRequestParameter(t: Throwable): Boolean =
         UnsupportedRequestParameterRetry.extractUnsupportedParameters(t).isNotEmpty()
+
+    /**
+     * True if the failure, or one of its causes, is marked [NonRetryable].
+     * If a [Retryable] marker comes first in the cause chain, the [Retryable] marker wins
+     * and this function returns false.
+     *
+     * The data-binding retry has its own retry rules and does not call [isRetryable].
+     * The data-binding retry calls [isMarkedNonRetryable] instead, so a failure marked
+     * [NonRetryable] still stops the data-binding retry.
+     */
+    fun isMarkedNonRetryable(t: Throwable): Boolean = marker(t) == false
 
     /** A [Retryable] or [NonRetryable] marker anywhere in the cause chain overrides every other rule. */
     private fun marker(t: Throwable): Boolean? {
