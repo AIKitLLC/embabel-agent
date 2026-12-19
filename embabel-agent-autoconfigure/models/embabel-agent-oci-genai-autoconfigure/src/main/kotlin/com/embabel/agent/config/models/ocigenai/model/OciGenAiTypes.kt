@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.ocigenai
-
+package com.embabel.agent.config.models.ocigenai.model
 enum class OciGenAiApiFormat {
     GENERIC,
     COHERE_V2,

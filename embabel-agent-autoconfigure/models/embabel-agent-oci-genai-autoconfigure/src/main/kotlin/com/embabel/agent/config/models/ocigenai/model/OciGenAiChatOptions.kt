@@ -13,11 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.ocigenai
-
+package com.embabel.agent.config.models.ocigenai.model
 import org.springframework.ai.chat.prompt.ChatOptions
 import org.springframework.ai.model.tool.ToolCallingChatOptions
 import org.springframework.ai.tool.ToolCallback
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiServingMode
 
 /**
  * Spring AI chat options for OCI Generative AI.

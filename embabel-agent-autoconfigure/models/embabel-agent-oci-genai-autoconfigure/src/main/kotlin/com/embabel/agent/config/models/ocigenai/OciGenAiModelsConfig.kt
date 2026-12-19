@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.config.models.ocigenai
-
 import com.embabel.agent.api.models.OciGenAiModels
 import com.embabel.agent.config.models.ocigenai.OciGenAiProperties.Companion.PREFIX
 import com.embabel.agent.spi.LlmService
@@ -53,6 +52,15 @@ import org.springframework.context.annotation.Configuration
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Paths
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiServingMode
+import com.embabel.agent.config.models.ocigenai.OciGenAiChatModel
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiChatOptions
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingModel
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingOptions
+import com.embabel.agent.config.models.ocigenai.OciGenAiModelDefinitions
+import com.embabel.agent.config.models.ocigenai.OciGenAiModelDefinition
+import com.embabel.agent.config.models.ocigenai.OciGenAiEmbeddingModelDefinition
+import com.embabel.agent.config.models.ocigenai.OciGenAiModelLoader
 
 @ConfigurationProperties(prefix = PREFIX)
 class OciGenAiProperties : RetryProperties {

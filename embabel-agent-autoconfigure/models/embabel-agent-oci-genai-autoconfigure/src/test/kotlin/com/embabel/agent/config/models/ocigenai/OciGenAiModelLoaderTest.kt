@@ -22,6 +22,9 @@ import org.junit.jupiter.api.Test
 import org.springframework.core.io.DefaultResourceLoader
 import java.io.File
 import java.nio.file.Files
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingTruncate
+import com.embabel.agent.config.models.ocigenai.OciGenAiModelLoader
 
 class OciGenAiModelLoaderTest {
 

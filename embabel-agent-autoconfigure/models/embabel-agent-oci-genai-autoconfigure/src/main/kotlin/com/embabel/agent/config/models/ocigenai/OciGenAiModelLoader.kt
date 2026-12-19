@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.config.models.ocigenai
-
 import com.embabel.common.ai.autoconfig.AbstractYamlModelLoader
 import com.embabel.common.ai.autoconfig.LlmAutoConfigMetadata
 import com.embabel.common.ai.autoconfig.LlmAutoConfigProvider
@@ -22,6 +21,9 @@ import com.embabel.common.ai.model.PerTokenPricingModel
 import org.springframework.core.io.DefaultResourceLoader
 import org.springframework.core.io.ResourceLoader
 import java.time.LocalDate
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiApiFormat
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingTruncate
+import com.embabel.agent.config.models.ocigenai.model.OciGenAiEmbeddingInputType
 
 data class OciGenAiModelDefinitions(
     override val models: List<OciGenAiModelDefinition> = emptyList(),
