@@ -33,6 +33,7 @@ import org.springframework.ai.openai.OpenAiChatOptions
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.web.client.RestClient
 import java.util.function.Supplier
+import com.embabel.agent.openai.withOpenAiReasoningEffort
 
 class OpenAiCompatibleModelFactoryTest {
 

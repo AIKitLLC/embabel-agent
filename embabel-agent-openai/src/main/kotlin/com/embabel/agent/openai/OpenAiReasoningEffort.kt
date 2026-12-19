@@ -16,7 +16,6 @@
 @file:JvmName("OpenAiReasoningEffort")
 
 package com.embabel.agent.openai
-
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.OptionsConverter
 import com.embabel.common.ai.model.spi.InternalExtensionApi

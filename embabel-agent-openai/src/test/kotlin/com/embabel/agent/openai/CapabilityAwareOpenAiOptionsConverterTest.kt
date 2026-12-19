@@ -26,6 +26,9 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.ai.openai.OpenAiChatOptions
+import com.embabel.agent.openai.withOpenAiReasoningEffort
+import com.embabel.agent.openai.getOpenAiReasoningEffort
+import com.embabel.agent.openai.OpenAiReasoningEffortOptionsConverter
 
 class CapabilityAwareOpenAiOptionsConverterTest {
 

@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.openai
-
+package com.embabel.agent.openai.usage
 import com.embabel.agent.spi.support.springai.SpringAiNativeUsageReader
 import com.embabel.common.ai.model.NativeUsage
 import org.springframework.ai.chat.metadata.Usage

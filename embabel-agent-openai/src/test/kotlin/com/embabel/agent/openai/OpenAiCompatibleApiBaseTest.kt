@@ -17,6 +17,7 @@ package com.embabel.agent.openai
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import com.embabel.agent.openai.openAiCompatibleApiBase
 
 class OpenAiCompatibleApiBaseTest {
 

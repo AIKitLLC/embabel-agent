@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.ai.chat.metadata.DefaultUsage
+import com.embabel.agent.openai.usage.GeminiNativeUsageReader
+import com.embabel.agent.openai.usage.OpenAiNativeUsageReader
 
 /**
  * Gemini's OpenAI-compatible endpoint leaves thinking out of `completion_tokens` but keeps it in

@@ -39,6 +39,7 @@ import org.springframework.ai.embedding.EmbeddingModel
 import org.springframework.ai.embedding.EmbeddingRequest
 import org.springframework.ai.embedding.TokenCountBatchingStrategy
 import java.net.InetSocketAddress
+import com.embabel.agent.openai.OpenAiCompatibleEmbeddingModel
 
 /**
  * What an OpenAI-compatible provider actually sends back from `/embeddings`, through the real

@@ -54,6 +54,7 @@ import org.springframework.util.MimeTypeUtils
 import java.net.InetSocketAddress
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import com.embabel.agent.openai.withOpenAiReasoningEffort
 
 /**
  * What [OpenAiCompatibleModelFactory.openAiResponsesLlm] puts on the wire, captured by a local

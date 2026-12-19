@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.openai
-
 import com.embabel.agent.spi.LlmService
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.model.EmbeddingService
@@ -22,6 +21,7 @@ import com.embabel.common.ai.model.SpringAiEmbeddingService
 import com.openai.client.OpenAIClient
 import com.openai.client.OpenAIClientAsync
 import org.slf4j.Logger
+import com.embabel.agent.openai.OpenAiCompatibleEmbeddingModel
 
 internal class OpenAiClientOwnership(
     sync: OpenAIClient,
