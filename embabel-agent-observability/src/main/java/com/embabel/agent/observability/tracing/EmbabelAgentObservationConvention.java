@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.observability.tracing;
 
-import com.embabel.agent.observability.SpanAttributes;
+import com.embabel.agent.observability.tracing.SpanAttributes;
 
 import com.embabel.agent.api.event.observation.AgentObservationContext;
 import com.embabel.agent.api.identity.User;

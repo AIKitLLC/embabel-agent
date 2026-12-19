@@ -57,7 +57,7 @@ import com.embabel.agent.event.AgentProcessRagEvent;
 import com.embabel.agent.event.RagEvent;
 import com.embabel.agent.event.RagResponseEvent;
 import com.embabel.agent.observability.ObservabilityProperties;
-import com.embabel.agent.observability.SpanAttributes;
+import com.embabel.agent.observability.tracing.SpanAttributes;
 import io.micrometer.tracing.Tracer;
 import com.embabel.agent.rag.service.QualityMetrics;
 import com.embabel.agent.rag.service.RagRequest;

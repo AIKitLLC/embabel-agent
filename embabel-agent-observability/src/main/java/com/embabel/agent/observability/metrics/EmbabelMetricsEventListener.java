@@ -20,7 +20,6 @@ import com.embabel.agent.api.event.observation.ToolCallOutcomes;
 import com.embabel.agent.core.ActionInvocation;
 import com.embabel.agent.core.AgentProcess;
 import com.embabel.agent.core.Usage;
-import com.embabel.agent.observability.ObservabilityProperties;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,7 +62,7 @@ public class EmbabelMetricsEventListener implements AgenticEventListener {
     private static final Logger log = LoggerFactory.getLogger(EmbabelMetricsEventListener.class);
 
     private final MeterRegistry registry;
-    private final ObservabilityProperties properties;
+    private final MetricsSettings properties;
     private final Set<String> activeProcessIds = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<String, Instant> creationTimestamps = new ConcurrentHashMap<>();
 
@@ -73,7 +72,7 @@ public class EmbabelMetricsEventListener implements AgenticEventListener {
      * @param registry   the Micrometer meter registry to publish metrics to
      * @param properties observability configuration properties controlling metrics emission
      */
-    public EmbabelMetricsEventListener(MeterRegistry registry, ObservabilityProperties properties) {
+    public EmbabelMetricsEventListener(MeterRegistry registry, MetricsSettings properties) {
         this.registry = registry;
         this.properties = properties;
         // STUCK/WAITING/PAUSED processes stay counted: they are still live (resumable, held in

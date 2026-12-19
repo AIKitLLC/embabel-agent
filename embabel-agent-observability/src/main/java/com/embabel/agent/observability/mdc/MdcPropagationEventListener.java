@@ -17,7 +17,6 @@ package com.embabel.agent.observability.mdc;
 
 import com.embabel.agent.api.event.*;
 import com.embabel.agent.core.AgentProcess;
-import com.embabel.agent.observability.ObservabilityProperties;
 import org.slf4j.MDC;
 
 /**
@@ -41,14 +40,14 @@ public class MdcPropagationEventListener implements AgenticEventListener {
     static final String MDC_AGENT_NAME = "embabel.agent.name";
     static final String MDC_ACTION_NAME = "embabel.action.name";
 
-    private final ObservabilityProperties properties;
+    private final MdcPropagationSettings properties;
 
     /**
      * Creates a new MDC propagation event listener.
      *
-     * @param properties observability configuration properties controlling MDC propagation
+     * @param properties settings controlling MDC propagation
      */
-    public MdcPropagationEventListener(ObservabilityProperties properties) {
+    public MdcPropagationEventListener(MdcPropagationSettings properties) {
         this.properties = properties;
     }
 

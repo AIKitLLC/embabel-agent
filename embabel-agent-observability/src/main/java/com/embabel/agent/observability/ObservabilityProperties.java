@@ -15,6 +15,9 @@
  */
 package com.embabel.agent.observability;
 
+import com.embabel.agent.observability.mdc.MdcPropagationSettings;
+import com.embabel.agent.observability.metrics.MetricsSettings;
+import com.embabel.agent.observability.tracing.TracingSettings;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -28,7 +31,7 @@ import java.util.List;
  * @since 0.3.4
  */
 @ConfigurationProperties(prefix = "embabel.agent.platform.observability")
-public class ObservabilityProperties {
+public class ObservabilityProperties implements MdcPropagationSettings, MetricsSettings, TracingSettings {
 
     /**
      * Default constructor.

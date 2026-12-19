@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.observability.tracing;
 
-import com.embabel.agent.observability.SpanAttributes;
+import com.embabel.agent.observability.tracing.SpanAttributes;
 
 import com.embabel.agent.core.AgentProcess;
 import com.embabel.agent.observability.annotation.Tracked;
