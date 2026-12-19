@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.observability.tracing;
 
-import com.embabel.agent.observability.SpanAttributes;
+import com.embabel.agent.observability.tracing.SpanAttributes;
 
 import com.embabel.agent.api.event.AbstractAgentProcessEvent;
 import com.embabel.agent.api.event.AgentPlatformEvent;
@@ -55,7 +55,7 @@ import com.embabel.agent.core.ToolGroupMetadata;
 import com.embabel.agent.core.Usage;
 import com.embabel.agent.event.AgentProcessRagEvent;
 import com.embabel.agent.event.RagResponseEvent;
-import com.embabel.agent.observability.ObservabilityProperties;
+
 import com.embabel.agent.rag.service.QualityMetrics;
 import com.embabel.agent.rag.service.RagRequest;
 import com.embabel.agent.rag.service.RagResponse;
@@ -77,7 +77,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class EmbabelSpanEventListener implements AgenticEventListener, EmbeddingEventListener {
 
     private final ObservationRegistry registry;
-    private final ObservabilityProperties properties;
+    private final TracingSettings properties;
     private final Tracer tracer;
 
     /**
@@ -90,12 +90,12 @@ public class EmbabelSpanEventListener implements AgenticEventListener, Embedding
     private final Map<String, Integer> planIterations = new ConcurrentHashMap<>();
 
     /** Observation-only constructor. With tracing enabled, use the overload accepting the registry's tracer. */
-    public EmbabelSpanEventListener(ObservationRegistry registry, ObservabilityProperties properties) {
+    public EmbabelSpanEventListener(ObservationRegistry registry, TracingSettings properties) {
         this(registry, properties, Tracer.NOOP);
     }
 
     /** Supply the registry's tracer so cross-process lifecycle events can detach the caller span. */
-    public EmbabelSpanEventListener(ObservationRegistry registry, ObservabilityProperties properties, Tracer tracer) {
+    public EmbabelSpanEventListener(ObservationRegistry registry, TracingSettings properties, Tracer tracer) {
         this.registry = registry;
         this.properties = properties;
         this.tracer = tracer;

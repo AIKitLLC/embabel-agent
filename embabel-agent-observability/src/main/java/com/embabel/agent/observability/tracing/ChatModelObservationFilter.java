@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.observability.tracing;
 
-import com.embabel.agent.observability.SpanAttributes;
+import com.embabel.agent.observability.tracing.SpanAttributes;
 
 import io.micrometer.common.KeyValue;
 import io.micrometer.observation.Observation;
