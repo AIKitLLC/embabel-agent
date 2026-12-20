@@ -13,9 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.model
+package com.embabel.agent.rag.model.document
 
 import com.embabel.agent.domain.library.HasContent
+import com.embabel.agent.rag.model.core.ContentElement
+import com.embabel.agent.rag.model.core.Retrievable
 import java.time.Instant
 
 /**

@@ -17,6 +17,9 @@ package com.embabel.agent.rag.model
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.model.Retrievable
+import com.embabel.agent.rag.model.Source
+import com.embabel.agent.rag.model.Fact
 
 class FactTest {
 

@@ -123,7 +123,7 @@ class InMemoryContentChunker(
         combinedMetadata[TOTAL_CHUNKS] = 1
         combinedMetadata[SEQUENCE_NUMBER] = 0
 
-        return Chunk.Companion(
+        return Chunk(
             id = UUID.randomUUID().toString(),
             text = combinedContent,
             metadata = combinedMetadata,
@@ -230,7 +230,7 @@ class InMemoryContentChunker(
         combinedMetadata[TOTAL_CHUNKS] = 1
         combinedMetadata[SEQUENCE_NUMBER] = sequenceNumber
 
-        return Chunk.Companion(
+        return Chunk(
             id = UUID.randomUUID().toString(),
             text = combinedContent,
             metadata = combinedMetadata,
@@ -246,7 +246,7 @@ class InMemoryContentChunker(
     ): Chunk {
         val content = if (leaf.title.isNotBlank()) "${leaf.title}\n${leaf.content}" else leaf.content
 
-        return Chunk.Companion(
+        return Chunk(
             id = UUID.randomUUID().toString(),
             text = content.trim(),
             metadata = leaf.metadata + root.metadata() + mapOf(
@@ -276,7 +276,7 @@ class InMemoryContentChunker(
         logger.debug("Split leaf section '{}' into {} text chunks", leaf.title, textChunks.size)
 
         textChunks.forEachIndexed { index, textChunk ->
-            val chunk = Chunk.Companion(
+            val chunk = Chunk(
                 id = UUID.randomUUID().toString(),
                 text = textChunk.trim(),
                 metadata = leaf.metadata + root.metadata() + mapOf(
