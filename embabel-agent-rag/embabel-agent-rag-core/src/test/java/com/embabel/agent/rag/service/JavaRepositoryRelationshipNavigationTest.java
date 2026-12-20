@@ -17,6 +17,7 @@ package com.embabel.agent.rag.service;
 
 import com.embabel.agent.core.DataDictionary;
 import com.embabel.agent.rag.model.*;
+import com.embabel.agent.rag.service.model.RelationshipData;
 import com.embabel.agent.rag.service.support.InMemoryNamedEntityDataRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

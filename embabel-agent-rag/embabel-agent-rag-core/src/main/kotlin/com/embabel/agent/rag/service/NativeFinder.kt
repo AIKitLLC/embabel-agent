@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.service
-
 import com.embabel.agent.rag.model.NamedEntity
 
 /**

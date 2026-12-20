@@ -13,24 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.service
+package com.embabel.agent.rag.service.model
 
-import com.embabel.agent.rag.model.Retrievable
-import com.embabel.common.core.types.SimilarityResult
-
-interface SimilarityResults<R : Retrievable> {
-
-    val results: List<SimilarityResult<out R>>
-
-    companion object {
-
-        @JvmStatic
-        fun <R : Retrievable> fromList(
-            results: List<SimilarityResult<out R>>,
-        ): SimilarityResults<Retrievable> {
-            return object : SimilarityResults<Retrievable> {
-                override val results = results
-            }
-        }
-    }
-}
+/**
+ * One section heading of an ingested document, as reported by SectionReader.listSections.
+ */
+data class SectionSummary(
+    val title: String,
+    val documentTitle: String,
+    val chunkCount: Int,
+)

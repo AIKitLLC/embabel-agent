@@ -20,6 +20,7 @@ import com.embabel.agent.rag.service.support.ChainedNativeFinder
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.service.NativeFinder
 
 class NativeFinderTest {
 

@@ -22,6 +22,8 @@ import com.embabel.agent.rag.model.ContentElement
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
+import com.embabel.agent.rag.service.model.SectionSummary
+import com.embabel.agent.rag.service.model.TextQueryMode
 
 /**
  * Tag interface for search operations
@@ -113,39 +115,6 @@ interface FilteringVectorSearch : VectorSearch {
         metadataFilter: PropertyFilter? = null,
         entityFilter: EntityFilter? = null,
     ): List<SimilarityResult<T>>
-}
-
-/**
- * How an implementation interprets the `query` string handed to [TextSearch.textSearch].
- *
- * The two are mutually exclusive by design: a surface that escapes *some* of its input is
- * predictable to nobody, human or model. An implementation declares what it can serve via
- * [TextSearch.supportedQueryModes], and which it is serving via [TextSearch.queryMode].
- */
-enum class TextQueryMode {
-
-    /**
-     * The query is **literal text**. The implementation escapes it, so no character can be mistaken
-     * for an operator and no input can fail to parse — a pasted URL, file path or code fragment is
-     * searched for rather than interpreted.
-     *
-     * The caller cannot express required terms, exclusions or phrases, so any precision beyond
-     * ranking has to come from the implementation. What that means varies: an engine-backed store
-     * may escape the text and then ENHANCE it — requiring identifier-shaped tokens on the caller's
-     * behalf — while a substring-matching store simply matches. Both are honest [LITERAL]; the mode
-     * describes how the caller's text is read, not how hard the implementation works afterwards.
-     *
-     * Prefer this for callers that cannot reliably compose an expression, notably small models, for
-     * which a malformed expression is a likelier outcome than a useful one.
-     */
-    LITERAL,
-
-    /**
-     * The query is a **Lucene expression** the caller composes, passed through unaltered. The caller
-     * owns precision, and owns escaping: an unbalanced `/` or a bare `:` is a parse failure, not a
-     * search for those characters.
-     */
-    LUCENE_EXPRESSION,
 }
 
 /**
@@ -303,15 +272,6 @@ interface FilteringRegexSearch : RegexSearchOperations {
         entityFilter: EntityFilter? = null,
     ): List<SimilarityResult<T>>
 }
-
-/**
- * One section heading of an ingested document, as reported by [SectionReader.listSections].
- */
-data class SectionSummary(
-    val title: String,
-    val documentTitle: String,
-    val chunkCount: Int,
-)
 
 /**
  * Interface to be implemented by stores that can navigate a document's section

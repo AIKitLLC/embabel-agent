@@ -23,9 +23,9 @@ import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.model.RelationshipDirection
 import com.embabel.agent.rag.service.NamedEntityDataRepository
 import com.embabel.agent.rag.service.NativeFinder
-import com.embabel.agent.rag.service.RelationshipData
-import com.embabel.agent.rag.service.TextQueryMode
-import com.embabel.agent.rag.service.RetrievableIdentifier
+import com.embabel.agent.rag.service.model.RelationshipData
+import com.embabel.agent.rag.service.model.TextQueryMode
+import com.embabel.agent.rag.model.RetrievableIdentifier
 import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest

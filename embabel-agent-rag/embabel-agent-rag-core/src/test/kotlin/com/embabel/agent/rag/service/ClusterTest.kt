@@ -18,6 +18,7 @@ package com.embabel.agent.rag.service
 import com.embabel.common.core.types.SimilarityResult
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.service.model.Cluster
 
 class ClusterTest {
 

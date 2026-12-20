@@ -17,8 +17,8 @@ package com.embabel.agent.rag.service.support
 
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.agent.rag.service.RetrievableResultsFormatter
-import com.embabel.agent.rag.service.SimilarityResults
-import com.embabel.agent.rag.service.formatRetrievableResult
+import com.embabel.agent.rag.service.model.SimilarityResults
+import com.embabel.agent.rag.service.model.formatRetrievableResult
 import com.embabel.common.ai.model.TokenCountEstimator
 import org.jetbrains.annotations.ApiStatus
 

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.service.NativeFinder
 
 // Test interfaces
 interface Person : NamedEntity {

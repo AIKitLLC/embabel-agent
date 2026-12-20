@@ -17,6 +17,7 @@ package com.embabel.agent.rag.service
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.service.model.ClusterRetrievalRequest
 
 class ClusterRetrievalRequestTest {
 

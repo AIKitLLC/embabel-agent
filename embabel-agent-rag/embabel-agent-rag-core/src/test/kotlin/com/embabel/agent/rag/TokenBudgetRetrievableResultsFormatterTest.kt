@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.rag
 
-import com.embabel.agent.rag.service.SimilarityResults
+import com.embabel.agent.rag.service.model.SimilarityResults
 import com.embabel.agent.rag.service.support.TokenBudgetRetrievableResultsFormatter
 import com.embabel.agent.rag.service.spring.DocumentSimilarityResult
 import com.embabel.common.ai.model.TokenCountEstimator
