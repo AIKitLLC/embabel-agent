@@ -16,7 +16,7 @@
 package com.embabel.agent.rag.service
 
 import com.embabel.agent.rag.model.NamedEntity
-import com.embabel.agent.rag.service.support.ChainedNativeFinder
+import com.embabel.agent.rag.service.support.repository.ChainedNativeFinder
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test

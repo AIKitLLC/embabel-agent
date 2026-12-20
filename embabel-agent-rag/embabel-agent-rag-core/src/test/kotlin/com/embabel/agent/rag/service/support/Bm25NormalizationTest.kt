@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import com.embabel.agent.rag.service.support.math.Bm25Normalization
 
 /**
  * The properties that the discarded `score / maxScore` normalization violated.

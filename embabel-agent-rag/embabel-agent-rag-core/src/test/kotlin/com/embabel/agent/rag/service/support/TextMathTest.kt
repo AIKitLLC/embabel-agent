@@ -18,6 +18,7 @@ package com.embabel.agent.rag.service.support
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.service.support.math.TextMath
 
 class TextMathTest {
 

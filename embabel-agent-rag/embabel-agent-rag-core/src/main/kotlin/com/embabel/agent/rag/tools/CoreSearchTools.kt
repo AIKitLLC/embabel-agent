@@ -25,7 +25,7 @@ import com.embabel.agent.rag.model.Chunk
 import com.embabel.agent.rag.model.Embeddable
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.agent.rag.service.*
-import com.embabel.agent.rag.service.support.Bm25Normalization
+import com.embabel.agent.rag.service.support.math.Bm25Normalization
 import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.SimpleSimilaritySearchResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
