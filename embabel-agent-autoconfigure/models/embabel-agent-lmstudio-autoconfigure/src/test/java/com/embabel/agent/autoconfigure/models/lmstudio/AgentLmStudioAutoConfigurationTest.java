@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.autoconfigure.models.lmstudio;
 
-import com.embabel.agent.config.models.lmstudio.LmStudioProperties;
+import com.embabel.agent.config.models.lmstudio.config.LmStudioProperties;
 import com.embabel.common.ai.autoconfig.ProviderInitialization;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

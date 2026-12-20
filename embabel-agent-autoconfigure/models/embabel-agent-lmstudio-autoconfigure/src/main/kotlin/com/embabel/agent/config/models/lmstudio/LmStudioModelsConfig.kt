@@ -16,15 +16,15 @@
 package com.embabel.agent.config.models.lmstudio
 
 import com.embabel.agent.api.models.LmStudioModels
-import com.embabel.agent.config.models.lmstudio.LmStudioProperties.Companion.PREFIX
-import com.embabel.agent.openai.OpenAiCompatibleClientProperties
+import com.embabel.agent.config.models.lmstudio.discovery.LlmType
+import com.embabel.agent.config.models.lmstudio.discovery.LmStudioModelDiscovery
+import com.embabel.agent.config.models.lmstudio.discovery.LmStudioUrls
+import com.embabel.agent.config.models.lmstudio.discovery.ModelData
+import com.embabel.agent.config.models.lmstudio.discovery.normalizeLmStudioModelName
 import com.embabel.agent.openai.OpenAiCompatibleModelFactory
-import com.embabel.agent.openai.openAiCompatibleApiBase
-import com.embabel.agent.spi.common.RetryProperties
 import com.embabel.common.ai.autoconfig.ProviderInitialization
 import com.embabel.common.ai.autoconfig.RegisteredModel
 import com.embabel.common.ai.model.ConfigurableModelProviderProperties
-import com.embabel.common.ai.model.local.DiscoveryFailureReporter
 import com.embabel.common.ai.model.local.LocalModel
 import com.embabel.common.ai.model.local.LocalModelBeans
 import com.embabel.common.ai.model.local.LocalModelCatalog
@@ -34,70 +34,18 @@ import com.embabel.common.ai.model.local.LocalModelKind
 import com.embabel.common.ai.model.local.LocalModelRoleResolver
 import com.embabel.common.ai.model.local.LocalModelSource
 import com.embabel.common.ai.model.PricingModel
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties
-import com.fasterxml.jackson.annotation.JsonProperty
-import tools.jackson.databind.ObjectMapper
 import io.micrometer.observation.ObservationRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.config.ConfigurableBeanFactory
-import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.http.MediaType
-import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import org.springframework.web.reactive.function.client.WebClient
 
-@ConfigurationProperties(prefix = PREFIX)
-class LmStudioProperties : OpenAiCompatibleClientProperties(), RetryProperties {
-
-    /**
-     * Base URL for LM Studio endpoint
-     */
-    var baseUrl: String = DEFAULT_BASE_URL
-
-    /**
-     * API version segment appended to [baseUrl] when it does not already end in `/v<digits>`.
-     * Same rule as Docker Model Runner's `api-version`. A leading `/`, as in `/v1`, is ignored.
-     */
-    var apiVersion: String = "v1"
-
-    /**
-     * API key for LM Studio. Defaults to null as apiKey isn't supported yet.
-     */
-    var apiKey: String? = null
-
-    /**
-     *  Maximum number of attempts.
-     */
-    override var maxAttempts: Int = 10
-
-    /**
-     * Initial backoff interval (in milliseconds).
-     */
-    override var backoffMillis: Long = 5000L
-
-    /**
-     * Backoff interval multiplier.
-     */
-    override var backoffMultiplier: Double = 5.0
-
-    /**
-     * Maximum backoff interval (in milliseconds).
-     */
-    override var backoffMaxInterval: Long = 180000L
-
-    override val propertyPrefix: String = PREFIX
-    companion object {
-        const val PREFIX = "embabel.agent.platform.models.lmstudio"
-        const val DEFAULT_HOST = "localhost"
-        const val DEFAULT_PORT = 1234
-        const val DEFAULT_BASE_URL = "http://$DEFAULT_HOST:$DEFAULT_PORT"
-    }
-}
+typealias LmStudioProperties = com.embabel.agent.config.models.lmstudio.config.LmStudioProperties
 
 /**
  * Configuration for LM Studio models.
@@ -125,7 +73,7 @@ class LmStudioModelsConfig(
     // apiVersion). Discovery uses modelsDiscoveryUrl, which requests
     // <server root>/api/v1/models, so a configured /v1 does not become
     // /v1/api/v1/models.
-    baseUrl = chatBaseUrl(lmStudioProperties.baseUrl, lmStudioProperties.apiVersion),
+    baseUrl = LmStudioUrls.chatBaseUrl(lmStudioProperties.baseUrl, lmStudioProperties.apiVersion),
     apiKey = lmStudioProperties.apiKey,
     completionsPath = null,
     embeddingsPath = null,
@@ -137,63 +85,14 @@ class LmStudioModelsConfig(
 
     private val log = LoggerFactory.getLogger(LmStudioModelsConfig::class.java)
 
-    private val discoveryFailures = DiscoveryFailureReporter(log)
+    private val discovery = LmStudioModelDiscovery(log)
 
     companion object {
-        // `/api` or `/api/v<number>`: LM Studio's own REST API, not an OpenAI `/v<number>`.
-        private val NATIVE_API_SUFFIX = Regex("/api(/v\\d+)?$")
+        internal fun chatBaseUrl(baseUrl: String, apiVersion: String): String =
+            LmStudioUrls.chatBaseUrl(baseUrl, apiVersion)
 
-        // Any trailing API path on the configured address: `/api`, `/v<number>` or `/api/v<number>`.
-        private val API_SUFFIX = Regex("(/api)?/v\\d+$|/api$")
-
-        private fun serverRootUrl(baseUrl: String): String =
-            baseUrl.trimEnd('/').replace(API_SUFFIX, "")
-
-        /**
-         * OpenAI chat root for the SDK.
-         *
-         * `/api` and `/api/v<number>` are LM Studio's own REST paths. They are
-         * removed once. [openAiCompatibleApiBase] then keeps an explicit
-         * `/v<digits>` or appends [apiVersion]
-         * (`embabel.agent.platform.models.lmstudio.api-version`).
-         *
-         * `http://localhost:1234/api/v0` with `v1` becomes `http://localhost:1234/v1`.
-         * `http://localhost:1234/v2` stays `http://localhost:1234/v2`.
-         */
-        internal fun chatBaseUrl(baseUrl: String, apiVersion: String): String {
-            val withoutNativeApi = baseUrl.trimEnd('/').replace(NATIVE_API_SUFFIX, "")
-            return openAiCompatibleApiBase(withoutNativeApi, apiVersion)
-        }
-
-        /**
-         * Always `<server root>/api/v1/models`.
-         *
-         * That `v1` is LM Studio's list endpoint (`GET /api/v1/models`), not the
-         * chat `api-version`. The response is `models[].key` and `models[].type`.
-         * A chat base of `/v2` must not turn this into `/api/v2/models`.
-         *
-         * Example: `http://localhost:1234/v2` lists models at
-         * `http://localhost:1234/api/v1/models`, not `/v2/api/v1/models`.
-         */
         internal fun modelsDiscoveryUrl(baseUrl: String): String =
-            "${serverRootUrl(baseUrl)}/api/v1/models"
-    }
-
-    // OpenAI-compatible models response
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class ModelResponse(
-        @param:JsonProperty("models") val models: List<ModelData>? = null,
-    )
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private data class ModelData(
-        @param:JsonProperty("key") val key: String,
-        @param:JsonProperty("type") val type: LlmType,
-    )
-
-    enum class LlmType {
-        embedding,
-        llm
+            LmStudioUrls.modelsDiscoveryUrl(baseUrl)
     }
 
     @Bean
@@ -216,7 +115,7 @@ class LmStudioModelsConfig(
                 try {
                     val llm = lmStudioLlmOf(modelData.key)
 
-                    val beanName = "lmStudioModel-${normalizeModelName(modelData.key)}"
+                    val beanName = "lmStudioModel-${normalizeLmStudioModelName(modelData.key)}"
                     configurableBeanFactory.registerSingleton(beanName, llm)
                     add(RegisteredModel(beanName = beanName, modelId = modelData.key))
                     log.debug("Successfully registered LM Studio LLM {} as bean {}", modelData.key, beanName)
@@ -234,7 +133,7 @@ class LmStudioModelsConfig(
                     try {
                         val llm = lmStudioEmbeddingServiceOf(modelData.key)
 
-                        val beanName = "lmStudioModel-${normalizeModelName(modelData.key)}"
+                        val beanName = "lmStudioModel-${normalizeLmStudioModelName(modelData.key)}"
                         configurableBeanFactory.registerSingleton(beanName, llm)
                         add(RegisteredModel(beanName = beanName, modelId = modelData.key))
                         log.debug("Successfully registered LM Studio LLM {} as bean {}", modelData.key, beanName)
@@ -252,53 +151,8 @@ class LmStudioModelsConfig(
         ).also { logger.info(it.summary()) }
     }
 
-    private fun loadModelsFromUrl(): List<ModelData> {
-        return try {
-            val requestFactory = SimpleClientHttpRequestFactory()
-            requestFactory.setConnectTimeout(2000)
-            requestFactory.setReadTimeout(2000)
-
-            val restClient = RestClient.builder()
-                .requestFactory(requestFactory)
-                .build()
-
-            // List models at <server root>/api/v1/models.
-            // The chat base can end in /v2, so it is not this URL.
-            val url = modelsDiscoveryUrl(lmStudioProperties.baseUrl)
-
-            log.debug("Attempting to fetch models from: {}", url)
-
-            val responseBody = restClient.get()
-                .uri(url)
-                .accept(MediaType.APPLICATION_JSON)
-                .retrieve()
-                .body(String::class.java)
-
-            log.debug("Received response from LM Studio: {}", responseBody)
-
-            if (responseBody == null) {
-                log.warn("Received empty response from LM Studio")
-                return emptyList()
-            }
-
-            val objectMapper = ObjectMapper()
-            val response = objectMapper.readValue(responseBody, ModelResponse::class.java)
-
-            discoveryFailures.succeeded(lmStudioProperties.baseUrl)
-            response.models?: emptyList()
-        } catch (e: Exception) {
-            discoveryFailures.failed(lmStudioProperties.baseUrl, e)
-            emptyList()
-        }
-    }
-
-    private fun normalizeModelName(modelId: String): String {
-        // Replace characters that might be invalid in bean names or just to be consistent
-        return modelId.replace(":", "-")
-            .replace("/", "-")
-            .replace("\\", "-")
-            .lowercase()
-    }
+    private fun loadModelsFromUrl(): List<ModelData> =
+        discovery.loadModels(lmStudioProperties.baseUrl)
 
     private fun lmStudioLlmOf(model: String) = openAiCompatibleLlm(
         model = model,
