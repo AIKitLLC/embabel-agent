@@ -13,9 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.model.document
-
+package com.embabel.agent.rag.model.document.navigation
 import java.time.Instant
+import com.embabel.agent.rag.model.document.hierarchy.ContentRoot
+import com.embabel.agent.rag.model.document.hierarchy.NavigableSection
+import com.embabel.agent.rag.model.document.hierarchy.ContainerSection
+import com.embabel.agent.rag.model.document.hierarchy.LeafSection
 
 interface NavigableContainerSection : ContainerSection, NavigableSection {
 

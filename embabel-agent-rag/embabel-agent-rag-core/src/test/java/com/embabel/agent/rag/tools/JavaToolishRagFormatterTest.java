@@ -17,7 +17,7 @@ package com.embabel.agent.rag.tools;
 
 import com.embabel.agent.api.tool.Tool;
 import com.embabel.agent.rag.model.core.Retrievable;
-import com.embabel.agent.rag.model.document.Chunk;
+import com.embabel.agent.rag.model.document.chunk.Chunk;
 import com.embabel.agent.rag.service.RetrievableResultsFormatter;
 import com.embabel.agent.rag.service.TextSearch;
 import com.embabel.agent.rag.service.VectorSearch;

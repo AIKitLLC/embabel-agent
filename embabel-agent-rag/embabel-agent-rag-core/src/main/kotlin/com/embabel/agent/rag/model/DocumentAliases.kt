@@ -15,18 +15,18 @@
  */
 package com.embabel.agent.rag.model
 
-typealias HierarchicalContentElement = com.embabel.agent.rag.model.document.HierarchicalContentElement
-typealias ContentRoot = com.embabel.agent.rag.model.document.ContentRoot
-typealias Section = com.embabel.agent.rag.model.document.Section
-typealias NavigableSection = com.embabel.agent.rag.model.document.NavigableSection
-typealias ContainerSection = com.embabel.agent.rag.model.document.ContainerSection
-typealias LeafSection = com.embabel.agent.rag.model.document.LeafSection
-typealias NavigableContainerSection = com.embabel.agent.rag.model.document.NavigableContainerSection
-typealias SectionPlace = com.embabel.agent.rag.model.document.SectionPlace
-typealias DefaultMaterializedContainerSection = com.embabel.agent.rag.model.document.DefaultMaterializedContainerSection
-typealias NavigableDocument = com.embabel.agent.rag.model.document.NavigableDocument
-typealias MaterializedDocument = com.embabel.agent.rag.model.document.MaterializedDocument
+typealias HierarchicalContentElement = com.embabel.agent.rag.model.document.hierarchy.HierarchicalContentElement
+typealias ContentRoot = com.embabel.agent.rag.model.document.hierarchy.ContentRoot
+typealias Section = com.embabel.agent.rag.model.document.hierarchy.Section
+typealias NavigableSection = com.embabel.agent.rag.model.document.hierarchy.NavigableSection
+typealias ContainerSection = com.embabel.agent.rag.model.document.hierarchy.ContainerSection
+typealias LeafSection = com.embabel.agent.rag.model.document.hierarchy.LeafSection
+typealias NavigableContainerSection = com.embabel.agent.rag.model.document.navigation.NavigableContainerSection
+typealias SectionPlace = com.embabel.agent.rag.model.document.navigation.SectionPlace
+typealias DefaultMaterializedContainerSection = com.embabel.agent.rag.model.document.navigation.DefaultMaterializedContainerSection
+typealias NavigableDocument = com.embabel.agent.rag.model.document.navigation.NavigableDocument
+typealias MaterializedDocument = com.embabel.agent.rag.model.document.navigation.MaterializedDocument
 typealias ChunkStructure = com.embabel.agent.rag.model.document.ChunkStructure
-typealias Chunk = com.embabel.agent.rag.model.document.Chunk
-typealias Source = com.embabel.agent.rag.model.document.Source
-typealias Fact = com.embabel.agent.rag.model.document.Fact
+typealias Chunk = com.embabel.agent.rag.model.document.chunk.Chunk
+typealias Source = com.embabel.agent.rag.model.document.chunk.Source
+typealias Fact = com.embabel.agent.rag.model.document.chunk.Fact
