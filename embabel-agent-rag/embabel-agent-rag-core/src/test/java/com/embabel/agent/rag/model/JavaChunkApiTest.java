@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.rag.model;
 
-import com.embabel.agent.rag.model.document.Chunk;
+import com.embabel.agent.rag.model.document.chunk.Chunk;
 import com.embabel.agent.rag.model.document.ChunkStructure;
 import org.junit.jupiter.api.Test;
 

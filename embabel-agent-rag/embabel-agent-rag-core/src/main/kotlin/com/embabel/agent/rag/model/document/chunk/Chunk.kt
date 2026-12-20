@@ -13,10 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.model.document
-
+package com.embabel.agent.rag.model.document.chunk
 import com.embabel.common.util.indent
 import java.util.*
+import com.embabel.agent.rag.model.document.ChunkStructure
+import com.embabel.agent.rag.model.document.hierarchy.HierarchicalContentElement
+import com.embabel.agent.rag.model.document.chunk.Source
 
 /**
  * Traditional RAG. Text chunk.
