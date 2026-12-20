@@ -27,6 +27,8 @@ import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
+import com.embabel.agent.rag.store.embedding.EmbeddingBatchGenerator
+import com.embabel.agent.rag.store.embedding.EmbeddingBatchResult
 
 class EmbeddingBatchGeneratorTest {
 

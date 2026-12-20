@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.store
-
+package com.embabel.agent.rag.store.embedding
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.common.util.VisualizableTask
