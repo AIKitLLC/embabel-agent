@@ -23,6 +23,10 @@ import com.embabel.agent.rag.model.MaterializedDocument
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.ingestion.ContentChunker
+import com.embabel.agent.rag.ingestion.ChunkTransformationContext
+import com.embabel.agent.rag.ingestion.ChunkTransformer
+import com.embabel.agent.rag.ingestion.InMemoryContentChunker
 
 class ContentChunkerTest {
 

@@ -27,6 +27,8 @@ import java.io.IOException
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import org.springframework.util.MimeType
+import com.embabel.agent.rag.ingestion.fetch.FetchResult
+import com.embabel.agent.rag.ingestion.fetch.RssContentFetcher
 
 class RssContentFetcherTest {
 

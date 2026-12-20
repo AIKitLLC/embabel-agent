@@ -22,6 +22,8 @@ import com.embabel.agent.rag.model.MaterializedDocument
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.util.*
+import com.embabel.agent.rag.ingestion.ContentChunker
+import com.embabel.agent.rag.ingestion.ChunkTransformer
 
 /**
  * Tests to verify that all chunks created by ContentChunker have non-null pathFromRoot.
