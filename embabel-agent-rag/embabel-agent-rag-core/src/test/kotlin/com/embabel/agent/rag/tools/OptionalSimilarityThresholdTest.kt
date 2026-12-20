@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.tools.model.SearchDefaults
+import com.embabel.agent.rag.tools.VectorSearchTools
+import com.embabel.agent.rag.tools.TextSearchTools
 
 /**
  * `threshold` is optional on the search tools.
