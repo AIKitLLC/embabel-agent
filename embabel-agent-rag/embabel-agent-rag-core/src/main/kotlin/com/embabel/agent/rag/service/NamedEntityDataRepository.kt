@@ -27,17 +27,12 @@ import com.embabel.agent.rag.model.Relationship
 import com.embabel.agent.rag.model.RelationshipDirection
 import com.embabel.agent.rag.model.RelationshipNavigator
 import com.embabel.agent.rag.model.Retrievable
+import com.embabel.agent.rag.model.RetrievableIdentifier
 import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
 import tools.jackson.databind.ObjectMapper
-
-/**
- * Named relationship that may have properties.
- */
-data class RelationshipData(
-    val name: String,
-    val properties: Map<String, Any> = emptyMap(),
-)
+import com.embabel.agent.rag.service.NativeFinder
+import com.embabel.agent.rag.service.model.RelationshipData
 
 /**
  * Simple storage interface for named entities.

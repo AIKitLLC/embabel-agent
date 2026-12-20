@@ -14,8 +14,9 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.service
-
 import com.embabel.agent.rag.model.Retrievable
+import com.embabel.agent.rag.service.model.SimilarityResults
+import com.embabel.agent.rag.service.model.formatRetrievableResult
 
 
 /**

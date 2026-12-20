@@ -31,7 +31,7 @@ import com.embabel.agent.rag.service.ResultExpander
 import com.embabel.agent.rag.service.RetrievableResultsFormatter
 import com.embabel.agent.rag.service.SearchOperations
 import com.embabel.agent.rag.service.SectionReader
-import com.embabel.agent.rag.service.SimilarityResults
+import com.embabel.agent.rag.service.model.SimilarityResults
 import com.embabel.agent.rag.service.SimpleRetrievableResultsFormatter
 import com.embabel.agent.rag.service.TextSearch
 import com.embabel.agent.rag.service.VectorSearch
