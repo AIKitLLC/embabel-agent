@@ -45,7 +45,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.embabel.agent.anthropic.AnthropicCachingConfigKt.withAnthropicCaching;
-import static com.embabel.agent.config.models.anthropic.AnthropicUsage.*;
+import static com.embabel.agent.config.models.anthropic.usage.AnthropicUsage.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**

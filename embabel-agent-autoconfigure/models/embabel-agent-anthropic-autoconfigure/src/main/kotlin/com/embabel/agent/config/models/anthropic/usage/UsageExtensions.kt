@@ -15,8 +15,7 @@
  */
 @file:JvmName("AnthropicUsage")
 
-package com.embabel.agent.config.models.anthropic
-
+package com.embabel.agent.config.models.anthropic.usage
 import com.anthropic.models.messages.Usage as AnthropicSdkUsage
 import com.embabel.agent.core.Usage
 
