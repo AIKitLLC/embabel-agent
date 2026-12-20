@@ -19,7 +19,7 @@ import com.embabel.agent.core.DataDictionary
 import com.embabel.agent.rag.model.NamedEntity
 import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.model.SimpleNamedEntityData
-import com.embabel.agent.rag.service.support.InMemoryNamedEntityDataRepository
+import com.embabel.agent.rag.service.support.repository.InMemoryNamedEntityDataRepository
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested

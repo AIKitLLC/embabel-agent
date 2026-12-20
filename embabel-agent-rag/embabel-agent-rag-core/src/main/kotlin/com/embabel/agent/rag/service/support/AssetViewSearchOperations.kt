@@ -24,6 +24,8 @@ import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.SimpleSimilaritySearchResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
 import java.util.concurrent.ConcurrentHashMap
+import com.embabel.agent.rag.service.support.math.TextMath
+import com.embabel.agent.rag.service.support.math.VectorMath
 
 /**
  * In-memory search operations for conversation assets.

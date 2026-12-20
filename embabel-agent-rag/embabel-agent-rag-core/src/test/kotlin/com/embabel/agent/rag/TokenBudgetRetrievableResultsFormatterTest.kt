@@ -16,7 +16,7 @@
 package com.embabel.agent.rag
 
 import com.embabel.agent.rag.service.model.SimilarityResults
-import com.embabel.agent.rag.service.support.TokenBudgetRetrievableResultsFormatter
+import com.embabel.agent.rag.service.support.formatting.TokenBudgetRetrievableResultsFormatter
 import com.embabel.agent.rag.service.spring.DocumentSimilarityResult
 import com.embabel.common.ai.model.TokenCountEstimator
 import org.junit.jupiter.api.Assertions.*

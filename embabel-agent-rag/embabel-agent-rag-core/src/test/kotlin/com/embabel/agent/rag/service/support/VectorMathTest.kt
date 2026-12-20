@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
+import com.embabel.agent.rag.service.support.math.VectorMath
 
 class VectorMathTest {
 
