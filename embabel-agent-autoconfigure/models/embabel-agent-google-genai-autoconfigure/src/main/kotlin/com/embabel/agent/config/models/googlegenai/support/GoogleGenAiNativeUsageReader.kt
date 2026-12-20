@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.googlegenai
-
+package com.embabel.agent.config.models.googlegenai.support
 import com.embabel.agent.spi.support.springai.SpringAiNativeUsageReader
 import com.embabel.common.ai.model.NativeUsage
 import org.springframework.ai.google.genai.metadata.GoogleGenAiUsage
