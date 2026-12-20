@@ -16,6 +16,11 @@
 package com.embabel.agent.config.models.bedrock
 
 import com.embabel.agent.config.models.bedrock.BedrockProperties.Companion.PREFIX
+import com.embabel.agent.config.models.bedrock.model.BedrockEmbeddingModelDefinition
+import com.embabel.agent.config.models.bedrock.model.BedrockModelDefinition
+import com.embabel.agent.config.models.bedrock.model.BedrockModelDefinitions
+import com.embabel.agent.config.models.bedrock.support.BedrockOptionsConverter
+import com.embabel.agent.config.models.bedrock.support.EmbabelBedrockProxyChatModelBuilder
 import com.embabel.agent.spi.LlmService
 import com.embabel.agent.spi.common.RetryProperties
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
@@ -35,7 +40,6 @@ import org.springframework.ai.bedrock.titan.BedrockTitanEmbeddingModel
 import org.springframework.ai.bedrock.titan.api.TitanEmbeddingBedrockApi
 import org.springframework.ai.chat.model.ChatModel
 import org.springframework.ai.chat.observation.ChatModelObservationConvention
-import org.springframework.ai.chat.prompt.ChatOptions
 import org.springframework.ai.model.bedrock.autoconfigure.BedrockAwsConnectionConfiguration
 import org.springframework.ai.model.bedrock.autoconfigure.BedrockAwsConnectionProperties
 import org.springframework.ai.model.bedrock.cohere.autoconfigure.BedrockCohereEmbeddingProperties
@@ -49,13 +53,10 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider
-import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient
-import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.regions.providers.AwsRegionProvider
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeAsyncClient
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient
 import tools.jackson.databind.json.JsonMapper
-import java.time.Duration
 
 /**
  * Configuration properties for Bedrock models.
@@ -293,117 +294,5 @@ class BedrockModelsConfig(
         const val APAC_ANTHROPIC_CLAUDE_HAIKU_4_5 = "apac.anthropic.claude-haiku-4-5-20251001-v1:0"
         const val APAC_ANTHROPIC_CLAUDE_SONNET_4 = "apac.anthropic.claude-sonnet-4-20250514-v1:0"
         const val APAC_ANTHROPIC_CLAUDE_OPUS_4 = "apac.anthropic.claude-opus-4-20250514-v1:0"
-    }
-}
-
-object BedrockOptionsConverter : OptionsConverter {
-    override fun convertOptions(options: LlmOptions, model: String): ChatOptions =
-        BedrockChatOptions.builder()
-            .model(model)
-            .temperature(options.temperature)
-            .topP(options.topP)
-            .maxTokens(options.maxTokens)
-            .presencePenalty(options.presencePenalty)
-            .frequencyPenalty(options.frequencyPenalty)
-            .topK(options.topK)
-            .build()
-}
-
-/**
- * Custom builder for BedrockProxyChatModel to avoid AWS configuration warning logs.
- * Inspired by org.springframework.ai.bedrock.converse.BedrockProxyChatModel.Builder.
- */
-class EmbabelBedrockProxyChatModelBuilder internal constructor() {
-    private var credentialsProvider: AwsCredentialsProvider? = null
-    private var region: Region? = Region.US_EAST_1
-    private var timeout: Duration? = Duration.ofMinutes(10)
-    private var toolCallingManager: ToolCallingManager? = null
-    private var defaultOptions = BedrockChatOptions.builder().build()
-    private var observationRegistry = ObservationRegistry.NOOP
-    private var customObservationConvention: ChatModelObservationConvention? = null
-    private var bedrockRuntimeClient: BedrockRuntimeClient? = null
-    private var bedrockRuntimeAsyncClient: BedrockRuntimeAsyncClient? = null
-    private val defaultToolCallingManager: ToolCallingManager = ToolCallingManager.builder().build()
-
-    fun toolCallingManager(toolCallingManager: ToolCallingManager?): EmbabelBedrockProxyChatModelBuilder {
-        this.toolCallingManager = toolCallingManager
-        return this
-    }
-
-    fun credentialsProvider(credentialsProvider: AwsCredentialsProvider): EmbabelBedrockProxyChatModelBuilder {
-        this.credentialsProvider = credentialsProvider
-        return this
-    }
-
-    fun region(region: Region): EmbabelBedrockProxyChatModelBuilder {
-        this.region = region
-        return this
-    }
-
-    fun timeout(timeout: Duration): EmbabelBedrockProxyChatModelBuilder {
-        this.timeout = timeout
-        return this
-    }
-
-    fun defaultOptions(defaultOptions: BedrockChatOptions): EmbabelBedrockProxyChatModelBuilder {
-        this.defaultOptions = defaultOptions
-        return this
-    }
-
-    fun observationRegistry(observationRegistry: ObservationRegistry): EmbabelBedrockProxyChatModelBuilder {
-        this.observationRegistry = observationRegistry
-        return this
-    }
-
-    fun customObservationConvention(observationConvention: ChatModelObservationConvention): EmbabelBedrockProxyChatModelBuilder {
-        this.customObservationConvention = observationConvention
-        return this
-    }
-
-    fun bedrockRuntimeClient(bedrockRuntimeClient: BedrockRuntimeClient?): EmbabelBedrockProxyChatModelBuilder {
-        this.bedrockRuntimeClient = bedrockRuntimeClient
-        return this
-    }
-
-    fun bedrockRuntimeAsyncClient(bedrockRuntimeAsyncClient: BedrockRuntimeAsyncClient?): EmbabelBedrockProxyChatModelBuilder {
-        this.bedrockRuntimeAsyncClient = bedrockRuntimeAsyncClient
-        return this
-    }
-
-    fun build(): BedrockProxyChatModel {
-        if (this.bedrockRuntimeClient == null) {
-            this.bedrockRuntimeClient = BedrockRuntimeClient.builder()
-                .region(this.region)
-                .httpClientBuilder(null)
-                .credentialsProvider(this.credentialsProvider)
-                .overrideConfiguration { c -> c.apiCallTimeout(this.timeout) }
-                .build()
-        }
-
-        if (this.bedrockRuntimeAsyncClient == null) {
-            this.bedrockRuntimeAsyncClient = BedrockRuntimeAsyncClient.builder()
-                .region(this.region)
-                .httpClientBuilder(
-                    NettyNioAsyncHttpClient.builder()
-                        .tcpKeepAlive(true)
-                        .connectionAcquisitionTimeout(Duration.ofSeconds(30))
-                        .maxConcurrency(200)
-                )
-                .credentialsProvider(this.credentialsProvider)
-                .overrideConfiguration { c -> c.apiCallTimeout(this.timeout) }
-                .build()
-        }
-
-        return BedrockProxyChatModel(
-            bedrockRuntimeClient,
-            bedrockRuntimeAsyncClient,
-            defaultOptions,
-            observationRegistry,
-            toolCallingManager ?: defaultToolCallingManager
-        ).apply {
-            if (customObservationConvention != null) {
-                setObservationConvention(customObservationConvention)
-            }
-        }
     }
 }

@@ -16,63 +16,8 @@
 package com.embabel.agent.config.models.bedrock
 
 import com.embabel.common.ai.autoconfig.AbstractYamlModelLoader
-import com.embabel.common.ai.autoconfig.LlmAutoConfigMetadata
-import com.embabel.common.ai.autoconfig.LlmAutoConfigProvider
-import com.embabel.common.ai.model.PerTokenPricingModel
 import org.springframework.core.io.DefaultResourceLoader
 import org.springframework.core.io.ResourceLoader
-import java.time.LocalDate
-
-/**
- * Container for Bedrock model definitions loaded from YAML.
- *
- * Implements [LlmAutoConfigProvider] to supply Bedrock-specific model metadata
- * for auto-configuration purposes.
- *
- * @property models list of Bedrock LLM model definitions
- * @property embeddingModels list of Bedrock embedding model definitions
- */
-data class BedrockModelDefinitions(
-    override val models: List<BedrockModelDefinition> = emptyList(),
-    val embeddingModels: List<BedrockEmbeddingModelDefinition> = emptyList()
-) : LlmAutoConfigProvider<BedrockModelDefinition>
-
-/**
- * Bedrock-specific LLM model definition.
- *
- * Implements [LlmAutoConfigMetadata] with Bedrock-specific features
- * like regional deployment.
- *
- * @property name the unique name of the model
- * @property modelId the Bedrock model identifier (e.g., us.anthropic.claude-3-5-sonnet-20241022-v2:0)
- * @property displayName optional human-readable name
- * @property region the AWS region prefix (us, eu, apac)
- * @property knowledgeCutoffDate optional knowledge cutoff date
- * @property pricingModel optional per-token pricing information
- */
-data class BedrockModelDefinition(
-    override val name: String,
-    override val modelId: String,
-    override val displayName: String? = null,
-    val region: String,
-    override val knowledgeCutoffDate: LocalDate? = null,
-    override val pricingModel: PerTokenPricingModel? = null,
-) : LlmAutoConfigMetadata
-
-/**
- * Bedrock embedding model definition.
- *
- * @property name the unique name of the model
- * @property modelId the model identifier
- * @property displayName optional human-readable name
- * @property modelType the type of embedding model (titan or cohere)
- */
-data class BedrockEmbeddingModelDefinition(
-    val name: String,
-    val modelId: String,
-    val displayName: String? = null,
-    val modelType: String
-)
 
 /**
  * Loader for Bedrock model definitions from YAML configuration.
