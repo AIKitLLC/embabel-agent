@@ -32,6 +32,7 @@ import org.springframework.ai.chat.model.Generation
 import org.springframework.ai.google.genai.metadata.GoogleGenAiUsage
 import java.time.Duration
 import java.time.Instant
+import com.embabel.agent.config.models.googlegenai.support.GoogleGenAiNativeUsageReader
 
 class GoogleGenAiNativeUsageReaderTest {
 
