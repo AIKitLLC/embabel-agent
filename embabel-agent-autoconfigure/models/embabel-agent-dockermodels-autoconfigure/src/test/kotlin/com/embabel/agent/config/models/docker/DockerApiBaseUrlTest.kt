@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.config.models.docker
 
+import com.embabel.agent.config.models.docker.support.dockerApiBaseUrl
+import com.embabel.agent.config.models.docker.support.dockerModelsUrl
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
