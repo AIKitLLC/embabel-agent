@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.model
+package com.embabel.agent.rag.model.document
 
 /**
  * Load-bearing structural fields for a [Chunk], promoted out of free-form [Chunk.metadata].

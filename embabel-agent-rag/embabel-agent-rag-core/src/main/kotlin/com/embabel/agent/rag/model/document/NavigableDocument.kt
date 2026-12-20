@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.model
+package com.embabel.agent.rag.model.document
 
 import java.time.Instant
 

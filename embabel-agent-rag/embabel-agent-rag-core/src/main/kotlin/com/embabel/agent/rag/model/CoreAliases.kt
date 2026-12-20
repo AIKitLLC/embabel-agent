@@ -15,10 +15,8 @@
  */
 package com.embabel.agent.rag.model
 
-/**
- * Supertype for all content elements.
- */
-interface ContentElement : Datum {
-
-    override fun labels(): Set<String> = super.labels() + setOf("ContentElement")
-}
+typealias Datum = com.embabel.agent.rag.model.core.Datum
+typealias ContentElement = com.embabel.agent.rag.model.core.ContentElement
+typealias Retrievable = com.embabel.agent.rag.model.core.Retrievable
+typealias Embedded = com.embabel.agent.rag.model.core.Embedded
+typealias Embeddable = com.embabel.agent.rag.model.core.Embeddable

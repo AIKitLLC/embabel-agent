@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.rag.model
 
+import com.embabel.agent.rag.model.Retrievable
+
 /**
  * Identifier for any [Retrievable] (Chunk, NamedEntity, etc.).
  * Ensures that ids don't need to be globally unique by namespacing them with a type/label.

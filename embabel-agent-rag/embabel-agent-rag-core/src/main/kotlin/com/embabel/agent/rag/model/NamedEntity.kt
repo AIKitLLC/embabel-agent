@@ -22,6 +22,7 @@ import com.embabel.common.util.indent
 import org.slf4j.LoggerFactory
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.core.type.classreading.CachingMetadataReaderFactory
+import com.embabel.agent.rag.model.Retrievable
 
 /**
  * Base contract for any named entity that can be stored and retrieved.
