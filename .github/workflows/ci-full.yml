@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: ci-full-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DECISION_RECORD: .arcade-attest/decision-record.json
@@ -41,14 +41,89 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: "21", cache: maven }
       - name: Install embabel-build parent POMs from public source
         run: bash scripts/install-embabel-build.sh
       - name: Testcontainers reuse
         run: echo "testcontainers.reuse.enable=true" > ~/.testcontainers.properties
-      - name: Maven verify (public Maven Central)
-        run: mvn -B -ntp -s .mvn/public-maven-settings.xml verify
+      - name: Resolve Maven build scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 scripts/test_resolve_changed_modules.py
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            head="$PR_HEAD_SHA"
+            base=$(git merge-base "$PR_BASE_SHA" "$PR_HEAD_SHA" 2>/dev/null || echo "$PR_BASE_SHA")
+          else
+            head="$HEAD_SHA"
+            base=""
+          fi
+          python3 scripts/resolve_changed_modules.py \
+            --repo-root . \
+            --event-name "$EVENT_NAME" \
+            --base-sha "$base" \
+            --head-sha "$head" \
+            --github-output "$GITHUB_OUTPUT"
+      - name: Maven verify (parallel -T 1C, public Maven Central)
+        env:
+          BUILD_SCOPE: ${{ steps.scope.outputs.scope }}
+          BUILD_REASON: ${{ steps.scope.outputs.reason }}
+          MODULES: ${{ steps.scope.outputs.modules }}
+          UPSTREAM_MODULES: ${{ steps.scope.outputs.upstream_modules }}
+          VERIFY_COUNT: ${{ steps.scope.outputs.verify_count }}
+          UPSTREAM_COUNT: ${{ steps.scope.outputs.upstream_count }}
+          LEAF_COUNT: ${{ steps.scope.outputs.leaf_module_count }}
+        run: |
+          t_start=$(date +%s)
+          t_upstream=0
+          if [ "$BUILD_SCOPE" = "scoped" ] && [ -n "$MODULES" ]; then
+            echo "::notice::Scoped Maven reactor build (${VERIFY_COUNT}/${LEAF_COUNT} verified modules; changed: ${MODULES}; upstream compile-only: ${UPSTREAM_COUNT})"
+            if [ -n "$UPSTREAM_MODULES" ]; then
+              t_u0=$(date +%s)
+              mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
+                -pl "$UPSTREAM_MODULES" -am \
+                -DskipTests -Dmaven.test.skip=true -Djacoco.skip=true \
+                -Dmaven.gitcommitid.skip=true \
+                -Dspotless.check.skip=true -Dspotless.apply.skip=true \
+                -Dmaven.javadoc.skip=true -Dmaven.source.skip=true \
+                install
+              t_upstream=$(( $(date +%s) - t_u0 ))
+            fi
+            t_v0=$(date +%s)
+            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
+              -pl "$MODULES" -amd \
+              verify
+            t_verify=$(( $(date +%s) - t_v0 ))
+          else
+            echo "::notice::Full Maven reactor build (${BUILD_REASON})"
+            t_v0=$(date +%s)
+            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml verify
+            t_verify=$(( $(date +%s) - t_v0 ))
+          fi
+          t_total=$(( $(date +%s) - t_start ))
+          {
+            echo "### Maven verify summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Scope | \`${BUILD_SCOPE}\` (\`${BUILD_REASON}\`) |"
+            if [ "$BUILD_SCOPE" = "scoped" ]; then
+              echo "| Changed modules | \`${MODULES}\` |"
+              echo "| Verified modules | ${VERIFY_COUNT} / ${LEAF_COUNT} leaf modules (\`-amd\`) |"
+              echo "| Upstream install (\`-DskipTests\`) | ${UPSTREAM_COUNT} modules (${t_upstream}s) |"
+            else
+              echo "| Verified modules | Full reactor (${LEAF_COUNT} leaf modules) |"
+            fi
+            echo "| Verify elapsed | ${t_verify}s |"
+            echo "| Total elapsed | ${t_total}s |"
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -72,7 +147,14 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: { python-version: "3.12", cache: pip, cache-dependency-path: .arcade-attest/decision-record.json }
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-arcade-${{ hashFiles('.github/workflows/ci-full.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-arcade-
       - run: pip install "${ATTEST_INSTALL}" "arcade-agent==0.4.2" "tree-sitter-kotlin==1.1.0" "tree-sitter-java==0.23.5"
       - name: Run ARCADE & CI reporter self-tests
         run: |
