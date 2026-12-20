@@ -17,6 +17,8 @@ package com.embabel.agent.config.models.ollama
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.config.models.ollama.config.OllamaNodeProperties
+import com.embabel.agent.config.models.ollama.config.OllamaNodeConfig
 
 class OllamaNodePropertiesTest {
 

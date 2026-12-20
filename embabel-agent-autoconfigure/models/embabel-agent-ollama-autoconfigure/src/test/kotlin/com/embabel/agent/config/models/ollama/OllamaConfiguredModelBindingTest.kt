@@ -40,7 +40,7 @@ import kotlin.test.assertIs
  * Spring AI 2.0 no longer merges the [org.springframework.ai.ollama.OllamaChatModel]'s
  * configured default options into a prompt that already carries per-request options, and
  * `OllamaChatOptions` coerces a null model to `OllamaModel.MISTRAL.id()`. Because Embabel
- * always supplies per-request options built by [OllamaOptionsConverter] — which sets no
+ * always supplies per-request options built by [com.embabel.agent.config.models.ollama.support.OllamaOptionsConverter] — which sets no
  * model — every request to a registered Ollama LLM would silently target `mistral`
  * instead of the model the service was registered for.
  */
@@ -60,11 +60,11 @@ class OllamaConfiguredModelBindingTest {
 
     // Use reflection to access the actual internal ModelResponse class from OllamaModelsConfig
     private val modelResponseClass = ClassUtils.forName(
-        "com.embabel.agent.config.models.ollama.OllamaModelsConfig\$ModelResponse",
+        "com.embabel.agent.config.models.ollama.discovery.ModelResponse",
         OllamaModelsConfig::class.java.classLoader,
     )
     private val modelDetailsClass = ClassUtils.forName(
-        "com.embabel.agent.config.models.ollama.OllamaModelsConfig\$ModelDetails",
+        "com.embabel.agent.config.models.ollama.discovery.ModelDetails",
         OllamaModelsConfig::class.java.classLoader,
     )
 

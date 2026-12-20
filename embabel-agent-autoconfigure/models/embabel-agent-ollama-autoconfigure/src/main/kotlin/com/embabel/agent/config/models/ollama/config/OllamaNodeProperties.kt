@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.ollama
-
+package com.embabel.agent.config.models.ollama.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**

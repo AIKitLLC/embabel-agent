@@ -41,6 +41,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.embabel.agent.config.models.ollama.config.OllamaNodeProperties
+import com.embabel.agent.config.models.ollama.config.OllamaNodeConfig
 
 /**
  * Unit tests for multi-ollama instance registration algorithm and logic.
@@ -62,9 +64,9 @@ class OllamaModelsConfigTest {
 
     // Use reflection to access the actual internal ModelResponse class from OllamaModelsConfig
     private val modelResponseClass =
-        Class.forName("com.embabel.agent.config.models.ollama.OllamaModelsConfig\$ModelResponse")
+        Class.forName("com.embabel.agent.config.models.ollama.discovery.ModelResponse")
     private val modelDetailsClass =
-        Class.forName("com.embabel.agent.config.models.ollama.OllamaModelsConfig\$ModelDetails")
+        Class.forName("com.embabel.agent.config.models.ollama.discovery.ModelDetails")
 
     // Create test data using reflection to match the actual internal classes
     private val testModels by lazy {
@@ -335,16 +337,11 @@ class OllamaModelsConfigTest {
         // Given - test the core name normalization logic in isolation
         val config = createConfig("http://localhost:11434", null)
 
-        // Create a mock Model using reflection to access the private class
-        val modelClass = Class.forName("com.embabel.agent.config.models.ollama.OllamaModelsConfig\$Model")
-        val modelConstructor =
-            modelClass.getDeclaredConstructor(String::class.java, String::class.java, Long::class.java)
-        val testModel = modelConstructor.newInstance("gemma3-latest", "gemma3:latest", 12345L)
-
         // When - invoke actual private normalizeModelNameForBean method via reflection
-        val normalizeMethod = config.javaClass.getDeclaredMethod("normalizeModelNameForBean", modelClass)
+        val normalizeMethod =
+            config.javaClass.getDeclaredMethod("normalizeModelNameForBean", String::class.java)
         normalizeMethod.isAccessible = true
-        val normalizedName = normalizeMethod.invoke(config, testModel) as String
+        val normalizedName = normalizeMethod.invoke(config, "gemma3:latest") as String
 
         // Then - verify that colons are replaced with dashes and lowercased
         assertEquals("gemma3-latest", normalizedName)
