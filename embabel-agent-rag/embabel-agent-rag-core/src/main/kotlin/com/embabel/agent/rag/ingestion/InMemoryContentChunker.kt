@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.ingestion
-
 import com.embabel.agent.rag.ingestion.ContentChunker.Companion.CHUNK_INDEX
 import com.embabel.agent.rag.ingestion.ContentChunker.Companion.CONTAINER_SECTION_ID
 import com.embabel.agent.rag.ingestion.ContentChunker.Companion.CONTAINER_SECTION_TITLE
@@ -29,6 +28,8 @@ import com.embabel.agent.rag.ingestion.ContentChunker.Companion.TOTAL_CHUNKS
 import com.embabel.agent.rag.model.*
 import org.slf4j.LoggerFactory
 import java.util.*
+import com.embabel.agent.rag.ingestion.ChunkTransformationContext
+import com.embabel.agent.rag.ingestion.ChunkTransformer
 
 // Blank line between leaves when they are combined into one chunk.
 private const val LEAF_SEPARATOR = "\n\n"

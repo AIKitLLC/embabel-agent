@@ -20,6 +20,11 @@ import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import com.embabel.agent.rag.ingestion.fetch.HttpContentFetcher
+import com.embabel.agent.rag.ingestion.fetch.RoutingContentFetcher
+import com.embabel.agent.rag.ingestion.fetch.RssContentFetcher
+import com.embabel.agent.rag.ingestion.fetch.FetchRouteType
+import com.embabel.agent.rag.ingestion.fetch.FetchRoute
 
 class FetchRouteTest {
 

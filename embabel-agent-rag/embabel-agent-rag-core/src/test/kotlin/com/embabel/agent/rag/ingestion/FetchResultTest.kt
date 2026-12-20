@@ -18,6 +18,7 @@ package com.embabel.agent.rag.ingestion
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.springframework.util.MimeType
+import com.embabel.agent.rag.ingestion.fetch.FetchResult
 
 class FetchResultTest {
 

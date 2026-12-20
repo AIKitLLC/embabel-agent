@@ -22,6 +22,7 @@ import org.junit.jupiter.api.assertThrows
 import java.io.IOException
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import com.embabel.agent.rag.ingestion.fetch.RssArticleContentMapper
 
 class RssArticleContentMapperTest {
 

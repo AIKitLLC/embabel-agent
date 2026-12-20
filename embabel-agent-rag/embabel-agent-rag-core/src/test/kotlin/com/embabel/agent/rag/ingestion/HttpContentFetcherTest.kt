@@ -30,6 +30,7 @@ import java.net.InetSocketAddress
 import java.net.URI
 import java.time.Duration
 import java.util.zip.GZIPOutputStream
+import com.embabel.agent.rag.ingestion.fetch.HttpContentFetcher
 
 class HttpContentFetcherTest {
 

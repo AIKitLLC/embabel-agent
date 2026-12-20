@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.ingestion
-
 import com.embabel.agent.rag.model.Chunk
 import com.embabel.agent.rag.model.ChunkStructure
 import com.embabel.agent.rag.model.NavigableContainerSection
