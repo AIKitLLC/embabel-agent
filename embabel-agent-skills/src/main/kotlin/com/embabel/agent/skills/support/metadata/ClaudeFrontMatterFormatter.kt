@@ -13,53 +13,59 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.support
-
+package com.embabel.agent.skills.support.metadata
 import com.embabel.agent.skills.spec.SkillFrontMatterFormatter
 import com.embabel.agent.skills.spec.SkillMetadata
 
 /**
- * Formats skill metadata in Cursor's preferred markdown format.
+ * Formats skill metadata in Claude's recommended XML format.
  *
  * Output format:
- * ```markdown
- * ## Available Skills
- *
- * - **skill-name**: What it does
- * - **another-skill**: Description of this skill
+ * ```xml
+ * <available_skills>
+ *   <skill>
+ *     <name>skill-name</name>
+ *     <description>What it does</description>
+ *   </skill>
+ * </available_skills>
  * ```
  *
  * @see <a href="https://agentskills.io/integrate-skills">Agent Skills Integration</a>
  */
-object CursorFrontMatterFormatter : SkillFrontMatterFormatter {
+object ClaudeFrontMatterFormatter : SkillFrontMatterFormatter {
 
     override fun format(skills: List<SkillMetadata>): String {
         if (skills.isEmpty()) {
-            return "## Available Skills\n\nNo skills available."
+            return "<available_skills>\n</available_skills>"
         }
 
-        val skillsList = skills.joinToString("\n") { skill ->
-            formatSkill(skill)
+        val skillsXml = skills.joinToString("\n") { skill ->
+            formatSkill(skill).prependIndent("  ")
         }
 
         return """
-            |## Available Skills
-            |
-            |$skillsList
+            |<available_skills>
+            |$skillsXml
+            |</available_skills>
         """.trimMargin()
     }
 
     override fun formatSkill(skill: SkillMetadata): String {
-        return "- **${escapeMarkdown(skill.name)}**: ${escapeMarkdown(skill.description)}"
+        return """
+            |<skill>
+            |  <name>${escapeXml(skill.name)}</name>
+            |  <description>${escapeXml(skill.description)}</description>
+            |</skill>
+        """.trimMargin()
     }
 
-    private fun escapeMarkdown(text: String): String {
+    private fun escapeXml(text: String): String {
         return text
-            .replace("\\", "\\\\")
-            .replace("*", "\\*")
-            .replace("_", "\\_")
-            .replace("`", "\\`")
-            .replace("[", "\\[")
-            .replace("]", "\\]")
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
     }
+
 }

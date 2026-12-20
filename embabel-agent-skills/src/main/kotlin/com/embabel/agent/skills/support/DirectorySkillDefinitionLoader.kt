@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 package com.embabel.agent.skills.support
-
+import com.embabel.agent.skills.support.LoadedSkill
 import java.nio.file.Path
 
 /**

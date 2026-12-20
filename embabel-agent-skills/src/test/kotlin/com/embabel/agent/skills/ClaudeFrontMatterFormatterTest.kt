@@ -16,7 +16,7 @@
 package com.embabel.agent.skills
 
 import com.embabel.agent.skills.spec.SkillDefinition
-import com.embabel.agent.skills.support.ClaudeFrontMatterFormatter
+import com.embabel.agent.skills.support.metadata.ClaudeFrontMatterFormatter
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
