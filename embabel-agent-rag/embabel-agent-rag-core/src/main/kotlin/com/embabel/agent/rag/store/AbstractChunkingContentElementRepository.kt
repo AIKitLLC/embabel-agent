@@ -24,6 +24,9 @@ import com.embabel.agent.rag.model.SectionPlace
 import com.embabel.common.ai.model.EmbeddingService
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import com.embabel.agent.rag.store.embedding.EmbeddingBatchGenerator
+import com.embabel.agent.rag.store.embedding.EmbeddingBatchResult
+import com.embabel.agent.rag.store.embedding.EmbeddingIncompleteException
 
 /**
  * Convenience base class for [ChunkingContentElementRepository] implementations.
