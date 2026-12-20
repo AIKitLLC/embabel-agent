@@ -13,12 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.support
-
+package com.embabel.agent.skills.support.github
 import com.embabel.coding.tools.git.ClonedRepositoryReference
 import com.embabel.coding.tools.git.RepositoryReferenceProvider
 import java.io.Closeable
 import java.nio.file.Path
+import com.embabel.agent.skills.support.LoadedSkill
+import com.embabel.agent.skills.support.DefaultDirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.DirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.SkillLoadException
 import java.util.concurrent.ConcurrentLinkedQueue
 
 /**

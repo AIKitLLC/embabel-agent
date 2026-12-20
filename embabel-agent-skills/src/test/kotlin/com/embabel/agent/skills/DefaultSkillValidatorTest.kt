@@ -16,7 +16,7 @@
 package com.embabel.agent.skills
 
 import com.embabel.agent.skills.spec.SkillDefinition
-import com.embabel.agent.skills.support.DefaultSkillValidator
+import com.embabel.agent.skills.support.metadata.DefaultSkillValidator
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
