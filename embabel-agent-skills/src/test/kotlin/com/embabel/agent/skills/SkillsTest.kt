@@ -16,7 +16,7 @@
 package com.embabel.agent.skills
 
 import com.embabel.agent.api.tool.Tool
-import com.embabel.agent.skills.script.ScriptExecutionResult
+import com.embabel.agent.skills.script.model.ScriptExecutionResult
 import com.embabel.agent.skills.script.ScriptLanguage
 import com.embabel.agent.skills.script.SkillScript
 import com.embabel.agent.skills.script.SkillScriptExecutionEngine

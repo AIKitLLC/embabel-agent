@@ -22,6 +22,7 @@ import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.api.tool.ToolCallContext
 import com.embabel.agent.skills.script.NoOpExecutionEngine
 import com.embabel.agent.skills.script.SkillScriptExecutionEngine
+import com.embabel.agent.skills.script.getScriptTools
 import com.embabel.agent.skills.support.*
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap

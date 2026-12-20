@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.skills.script;
 
+import com.embabel.agent.skills.script.DockerSkillScriptExecutionEngine;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

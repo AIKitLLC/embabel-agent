@@ -24,6 +24,10 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Duration.Companion.milliseconds
+import com.embabel.agent.skills.script.ProcessSkillScriptExecutionEngine
+import com.embabel.agent.skills.script.ScriptLanguage
+import com.embabel.agent.skills.script.SkillScript
+import com.embabel.agent.skills.script.model.ScriptExecutionResult
 
 class ProcessSkillScriptExecutionEngineTest {
 

@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.script
-
+package com.embabel.agent.skills.script.engine
+import com.embabel.agent.skills.script.model.ScriptArtifact
 import com.embabel.agent.tools.file.FileTools
 import java.nio.file.Files
 import java.nio.file.Path
