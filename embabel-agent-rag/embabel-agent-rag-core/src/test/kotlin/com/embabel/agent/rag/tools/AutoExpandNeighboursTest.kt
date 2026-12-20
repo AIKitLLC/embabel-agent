@@ -21,6 +21,7 @@ import com.embabel.agent.rag.service.ResultExpander
 import com.embabel.common.core.types.SimilarityResult
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.tools.model.SearchDefaults
 
 /**
  * The contract of [SearchDefaults.expandNeighbours]: OFF unless asked for, and additive when on.

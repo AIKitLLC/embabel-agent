@@ -47,7 +47,7 @@ import org.slf4j.Logger
  * Absolute BM25 magnitudes still depend on corpus statistics, so the output is a
  * *stable, comparable* score rather than a calibrated probability of relevance. Rank —
  * and topK — remain the meaningful selector; see
- * [com.embabel.agent.rag.tools.SearchDefaults].
+ * [com.embabel.agent.rag.tools.model.SearchDefaults].
  */
 object Bm25Normalization {
 

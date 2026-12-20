@@ -34,6 +34,14 @@ import io.mockk.verify
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.tools.TryHyDE
+import com.embabel.agent.rag.tools.vectorSearchWithFilterDispatch
+import com.embabel.agent.rag.tools.VectorSearchTools
+import com.embabel.agent.rag.tools.ResultExpanderTools
+import com.embabel.agent.rag.tools.textSearchWithFilterDispatch
+import com.embabel.agent.rag.tools.TextSearchTools
+import com.embabel.agent.rag.tools.RegexSearchTools
+import com.embabel.agent.rag.tools.TypeRetrievalTools
 
 class ToolishRagTest {
 

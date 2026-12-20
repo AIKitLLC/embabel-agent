@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.tools
-
 import com.embabel.common.ai.prompt.PromptContributor
 
 /**

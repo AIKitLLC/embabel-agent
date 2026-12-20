@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import com.embabel.agent.rag.tools.model.SearchDefaults
 
 class ToolishRagEagerSearchTest {
 

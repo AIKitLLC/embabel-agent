@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.tools
-
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.filter.PropertyFilter
@@ -36,6 +35,12 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
+import com.embabel.agent.rag.tools.model.PostFilteringSearch
+import com.embabel.agent.rag.tools.model.ResultsEvent
+import com.embabel.agent.rag.tools.model.ResultsListener
+import com.embabel.agent.rag.tools.model.SearchDefaults
+import com.embabel.agent.rag.tools.model.SearchTools
+import com.embabel.agent.rag.tools.model.TopKInflationStrategy
 
 /**
  * Classic vector search
@@ -618,35 +623,6 @@ internal class TypeRetrievalTools(
             "Type '$typeName' is supported"
         } else {
             "Type '$typeName' is not supported by this store"
-        }
-    }
-}
-
-/**
- * Tools to retrieve items by ID from the store.
- */
-internal class FinderTools(
-    private val finderOperations: FinderOperations,
-) : SearchTools {
-
-    private val logger: Logger = LoggerFactory.getLogger(javaClass)
-
-    @LlmTool(description = "Retrieve an item by its ID. Provide the type as a simple class name.")
-    fun findById(
-        @LlmTool.Param(description = "The ID of the item to retrieve") id: String,
-        @LlmTool.Param(description = "The type name (usually simple class name) of the item") typeName: String,
-    ): String {
-        logger.info("Finding retrievable by id='{}', type='{}'", id, typeName)
-
-        if (!finderOperations.supportsType(typeName)) {
-            return "Type '$typeName' is not supported by this store"
-        }
-
-        val result = finderOperations.findById<Retrievable>(id, typeName)
-        return if (result != null) {
-            "Found ${result.javaClass.simpleName} with id '$id': ${result.infoString(verbose = true)}"
-        } else {
-            "No item found with id '$id' of type '$typeName'"
         }
     }
 }

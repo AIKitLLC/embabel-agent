@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.tools
-
+package com.embabel.agent.rag.tools.model
 import com.embabel.agent.filter.PropertyFilter
 import com.embabel.agent.rag.filter.InMemoryPropertyFilter
 import com.embabel.agent.rag.model.Datum

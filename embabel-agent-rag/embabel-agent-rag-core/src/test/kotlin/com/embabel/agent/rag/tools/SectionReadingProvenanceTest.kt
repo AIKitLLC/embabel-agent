@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import com.embabel.agent.rag.tools.SectionReadingTools
 
 /**
  * The anti-blending guard, exercised over chunks the REAL chunker produced.

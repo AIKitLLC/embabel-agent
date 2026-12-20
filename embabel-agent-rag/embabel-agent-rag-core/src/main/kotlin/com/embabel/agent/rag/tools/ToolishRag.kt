@@ -43,24 +43,13 @@ import com.embabel.common.core.types.Timestamped
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
-
-/**
- * Event representing results from a RAG search operation
- * @param source the source of the event, e.g. the ToolishRag instance
- */
-data class ResultsEvent(
-    val source: SearchTools,
-    val query: String,
-    val results: List<SimilarityResult<out Retrievable>>,
-    override val runningTime: Duration,
-    override val timestamp: Instant = Instant.now().minus(runningTime),
-) : Timed, Timestamped
-
-fun interface ResultsListener {
-
-    fun onResultsEvent(event: ResultsEvent)
-
-}
+import com.embabel.agent.rag.tools.model.SearchDefaults
+import com.embabel.agent.rag.tools.TryHyDE
+import com.embabel.agent.rag.tools.VectorSearchTools
+import com.embabel.agent.rag.tools.ResultExpanderTools
+import com.embabel.agent.rag.tools.SectionReadingTools
+import com.embabel.agent.rag.tools.TextSearchTools
+import com.embabel.agent.rag.tools.RegexSearchTools
 
 /**
  * Reference for fine-grained RAG tools, allowing the LLM to
@@ -372,10 +361,3 @@ data class ToolishRag @JvmOverloads constructor(
         """.trimIndent()
     }
 }
-
-/**
- * Marker interface for RAG search tools
- * Implementations should provide search functionality
- * via methods annotated with @LlmTool
- */
-interface SearchTools
