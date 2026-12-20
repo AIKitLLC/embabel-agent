@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.script
-
+package com.embabel.agent.skills.script.model
 import com.embabel.agent.api.reference.LlmReference
 import com.embabel.chat.MaterializableAsset
 import java.nio.file.Files

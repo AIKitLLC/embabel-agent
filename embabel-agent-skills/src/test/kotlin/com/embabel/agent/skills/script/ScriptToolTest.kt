@@ -21,6 +21,11 @@ import org.junit.jupiter.api.Assertions.*
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.time.Duration.Companion.milliseconds
+import com.embabel.agent.skills.script.ScriptTool
+import com.embabel.agent.skills.script.ScriptLanguage
+import com.embabel.agent.skills.script.SkillScript
+import com.embabel.agent.skills.script.model.ScriptExecutionResult
+import com.embabel.agent.skills.script.SkillScriptExecutionEngine
 
 class ScriptToolTest {
 
