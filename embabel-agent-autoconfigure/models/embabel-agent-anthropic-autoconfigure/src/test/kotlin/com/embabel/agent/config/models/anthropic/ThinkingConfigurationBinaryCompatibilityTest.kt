@@ -17,6 +17,7 @@ package com.embabel.agent.config.models.anthropic
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import com.embabel.agent.config.models.anthropic.model.ThinkingConfiguration
 
 /**
  * Callers compiled before [ThinkingConfiguration.canBeDisabled] link to these JVM signatures: the

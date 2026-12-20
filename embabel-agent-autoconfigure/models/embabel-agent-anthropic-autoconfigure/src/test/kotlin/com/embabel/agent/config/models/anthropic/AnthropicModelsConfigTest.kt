@@ -56,6 +56,9 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory
 import org.springframework.web.client.RestClient
 import java.time.Duration
 import java.time.Instant
+import com.embabel.agent.config.models.anthropic.model.AnthropicModelDefinitions
+import com.embabel.agent.config.models.anthropic.model.AnthropicModelDefinition
+import com.embabel.agent.config.models.anthropic.model.AnthropicModelLoader
 
 class AnthropicModelsConfigTest {
 

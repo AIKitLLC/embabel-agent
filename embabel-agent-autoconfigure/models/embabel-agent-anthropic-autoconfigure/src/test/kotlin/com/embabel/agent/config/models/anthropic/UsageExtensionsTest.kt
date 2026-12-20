@@ -24,6 +24,11 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.Optional
+import com.embabel.agent.config.models.anthropic.usage.anthropicCacheCreationTokens
+import com.embabel.agent.config.models.anthropic.usage.anthropicCacheReadTokens
+import com.embabel.agent.config.models.anthropic.usage.hasAnthropicCacheCreation
+import com.embabel.agent.config.models.anthropic.usage.hasAnthropicCacheRead
+import com.embabel.agent.config.models.anthropic.usage.anthropicCacheSummary
 
 /**
  * Spring AI 2.0 replaced its hand-rolled `AnthropicApi.Usage` (with `int` constructor

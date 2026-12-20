@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.config.models.anthropic;
 
+import com.embabel.agent.config.models.anthropic.model.ThinkingConfiguration;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

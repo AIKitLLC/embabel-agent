@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.ResourceLoader
+import com.embabel.agent.config.models.anthropic.model.AnthropicModelLoader
 
 /**
  * Unit tests for [AnthropicModelLoader].
