@@ -37,6 +37,8 @@ class ModuleInfo:
     rel_path: str
     artifact_id: str
     group_id: str
+    version: str
+    packaging: str
     is_aggregator: bool
     dependencies: frozenset[str]
     has_dynamic_dep: bool
@@ -67,6 +69,10 @@ def _parse_pom(pom_path: Path, repo_root: Path) -> tuple[ModuleInfo, list[str]]:
     group_id = (root.findtext(f"./{ns}groupId") or "").strip()
     if not group_id:
         group_id = (root.findtext(f"./{ns}parent/{ns}groupId") or "").strip()
+    version = (root.findtext(f"./{ns}version") or "").strip()
+    if not version:
+        version = (root.findtext(f"./{ns}parent/{ns}version") or "").strip()
+    packaging = (root.findtext(f"./{ns}packaging") or "jar").strip()
 
     child_modules = [
         el.text.strip()
@@ -93,6 +99,8 @@ def _parse_pom(pom_path: Path, repo_root: Path) -> tuple[ModuleInfo, list[str]]:
         rel_path=rel_path,
         artifact_id=artifact_id,
         group_id=group_id,
+        version=version,
+        packaging=packaging,
         is_aggregator=bool(child_modules),
         dependencies=frozenset(deps),
         has_dynamic_dep=has_dynamic_dep,
@@ -309,12 +317,19 @@ def resolve_scope(
             modules=sorted(touched),
         )
 
+    upstream_sorted = sorted(upstream_set)
+    upstream_artifacts = [
+        f"{graph.modules_by_path[m].artifact_id}:{graph.modules_by_path[m].version}:{graph.modules_by_path[m].packaging}"
+        for m in upstream_sorted
+    ]
+
     return {
         "scope": "scoped",
         "reason": "leaf_or_mid_tier",
         "modules": sorted(touched),
         "verify_modules": sorted(verify_set),
-        "upstream_modules": sorted(upstream_set),
+        "upstream_modules": upstream_sorted,
+        "upstream_artifacts": upstream_artifacts,
         "changed_file_count": len(changed_files),
         "leaf_module_count": len(graph.leaf_paths),
     }
@@ -324,9 +339,11 @@ def format_github_outputs(result: dict[str, Any]) -> str:
     lines = [
         f"scope={result['scope']}",
         f"reason={result['reason']}",
+        f"base_sha={result.get('base_sha', '')}",
         f"modules={','.join(result['modules'])}",
         f"verify_modules={','.join(result['verify_modules'])}",
         f"upstream_modules={','.join(result['upstream_modules'])}",
+        f"upstream_artifacts={','.join(result.get('upstream_artifacts', []))}",
         f"verify_count={len(result['verify_modules'])}",
         f"upstream_count={len(result['upstream_modules'])}",
         f"leaf_module_count={result['leaf_module_count']}",
@@ -395,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         max_changed_modules=args.max_modules,
         diff_error=diff_error,
     )
+    result["base_sha"] = args.base_sha if args.event_name == "pull_request" else ""
 
     if args.github_output:
         with Path(args.github_output).open("a", encoding="utf-8") as fh:

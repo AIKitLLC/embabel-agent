@@ -45,10 +45,6 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with: { distribution: temurin, java-version: "21", cache: maven }
-      - name: Install embabel-build parent POMs from public source
-        run: bash scripts/install-embabel-build.sh
-      - name: Testcontainers reuse
-        run: echo "testcontainers.reuse.enable=true" > ~/.testcontainers.properties
       - name: Resolve Maven build scope
         id: scope
         env:
@@ -71,21 +67,74 @@ jobs:
             --base-sha "$base" \
             --head-sha "$head" \
             --github-output "$GITHUB_OUTPUT"
+      - name: Clear stale com.embabel.agent artifacts before exact base_sha cache restore
+        if: github.event_name == 'pull_request' && steps.scope.outputs.scope == 'scoped' && steps.scope.outputs.base_sha != ''
+        run: rm -rf "${HOME}/.m2/repository/com/embabel/agent"
+      - name: Restore exact base_sha upstream reactor cache (scoped PRs only)
+        id: reactor-cache
+        if: github.event_name == 'pull_request' && steps.scope.outputs.scope == 'scoped' && steps.scope.outputs.base_sha != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository/com/embabel/agent
+            ~/.m2/repository/com/embabel/build
+          key: embabel-reactor-m2-${{ runner.os }}-${{ steps.scope.outputs.base_sha }}
+      - name: Install embabel-build parent POMs from public source
+        run: bash scripts/install-embabel-build.sh
+      - name: Testcontainers reuse
+        run: echo "testcontainers.reuse.enable=true" > ~/.testcontainers.properties
       - name: Maven verify (parallel -T 1C, public Maven Central)
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           BUILD_SCOPE: ${{ steps.scope.outputs.scope }}
           BUILD_REASON: ${{ steps.scope.outputs.reason }}
+          BASE_SHA: ${{ steps.scope.outputs.base_sha }}
           MODULES: ${{ steps.scope.outputs.modules }}
           UPSTREAM_MODULES: ${{ steps.scope.outputs.upstream_modules }}
+          UPSTREAM_ARTIFACTS: ${{ steps.scope.outputs.upstream_artifacts }}
           VERIFY_COUNT: ${{ steps.scope.outputs.verify_count }}
           UPSTREAM_COUNT: ${{ steps.scope.outputs.upstream_count }}
           LEAF_COUNT: ${{ steps.scope.outputs.leaf_module_count }}
+          REACTOR_CACHE_HIT: ${{ steps.reactor-cache.outputs.cache-hit }}
         run: |
           t_start=$(date +%s)
           t_upstream=0
+          upstream_source="n/a"
           if [ "$BUILD_SCOPE" = "scoped" ] && [ -n "$MODULES" ]; then
             echo "::notice::Scoped Maven reactor build (${VERIFY_COUNT}/${LEAF_COUNT} verified modules; changed: ${MODULES}; upstream compile-only: ${UPSTREAM_COUNT})"
-            if [ -n "$UPSTREAM_MODULES" ]; then
+            cache_complete="false"
+            if [ "$REACTOR_CACHE_HIT" = "true" ]; then
+              cache_complete="true"
+              m2_agent="${HOME}/.m2/repository/com/embabel/agent"
+              compgen -G "${m2_agent}/embabel-agent-parent/*/*.pom" >/dev/null || cache_complete="false"
+              if [ -n "$UPSTREAM_ARTIFACTS" ]; then
+                IFS=',' read -ra arts <<< "$UPSTREAM_ARTIFACTS"
+                for entry in "${arts[@]}"; do
+                  IFS=':' read -r aid ver pkg <<< "$entry"
+                  base_path="${m2_agent}/${aid}/${ver}/${aid}-${ver}"
+                  if [ ! -f "${base_path}.pom" ]; then
+                    echo "::warning::Exact base_sha cache missing ${aid}:${ver}:pom; falling back to Step 1 install."
+                    cache_complete="false"
+                    break
+                  fi
+                  if [ "$pkg" != "pom" ] && [ ! -f "${base_path}.jar" ]; then
+                    echo "::warning::Exact base_sha cache missing ${aid}:${ver}:jar; falling back to Step 1 install."
+                    cache_complete="false"
+                    break
+                  fi
+                done
+              fi
+            fi
+            if [ "$cache_complete" = "true" ]; then
+              upstream_source="cache-hit (${BASE_SHA:0:7})"
+              echo "::notice::Skipping Step 1 upstream install — exact base_sha reactor cache hit verified (${UPSTREAM_COUNT} upstream artifacts)."
+            elif [ -n "$UPSTREAM_MODULES" ]; then
+              if [ "$REACTOR_CACHE_HIT" = "true" ]; then
+                upstream_source="install-fallback-incomplete-cache"
+              else
+                upstream_source="install-cache-miss"
+              fi
               t_u0=$(date +%s)
               mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
                 -pl "$UPSTREAM_MODULES" -am \
@@ -102,9 +151,13 @@ jobs:
               verify
             t_verify=$(( $(date +%s) - t_v0 ))
           else
-            echo "::notice::Full Maven reactor build (${BUILD_REASON})"
+            maven_goal="verify"
+            if [ "$EVENT_NAME" = "push" ] && [ "$REF" = "refs/heads/main" ]; then
+              maven_goal="install"
+            fi
+            echo "::notice::Full Maven reactor build (${BUILD_REASON}; goal=${maven_goal})"
             t_v0=$(date +%s)
-            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml verify
+            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml "$maven_goal"
             t_verify=$(( $(date +%s) - t_v0 ))
           fi
           t_total=$(( $(date +%s) - t_start ))
@@ -115,8 +168,10 @@ jobs:
             echo "| --- | --- |"
             echo "| Scope | \`${BUILD_SCOPE}\` (\`${BUILD_REASON}\`) |"
             if [ "$BUILD_SCOPE" = "scoped" ]; then
+              echo "| Base SHA | \`${BASE_SHA}\` |"
               echo "| Changed modules | \`${MODULES}\` |"
               echo "| Verified modules | ${VERIFY_COUNT} / ${LEAF_COUNT} leaf modules (\`-amd\`) |"
+              echo "| Upstream source | \`${upstream_source}\` |"
               echo "| Upstream install (\`-DskipTests\`) | ${UPSTREAM_COUNT} modules (${t_upstream}s) |"
             else
               echo "| Verified modules | Full reactor (${LEAF_COUNT} leaf modules) |"
@@ -124,6 +179,15 @@ jobs:
             echo "| Verify elapsed | ${t_verify}s |"
             echo "| Total elapsed | ${t_total}s |"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save main-SHA reactor cache for downstream scoped PRs
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository/com/embabel/agent
+            ~/.m2/repository/com/embabel/build
+          key: embabel-reactor-m2-${{ runner.os }}-${{ github.sha }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

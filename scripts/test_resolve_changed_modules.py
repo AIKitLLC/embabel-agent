@@ -181,6 +181,8 @@ def test_cli_changed_files_and_github_output() -> None:
                 str(REPO_ROOT),
                 "--event-name",
                 "pull_request",
+                "--base-sha",
+                "deadbeef1234",
                 "--changed-files",
                 str(changed),
                 "--github-output",
@@ -192,10 +194,35 @@ def test_cli_changed_files_and_github_output() -> None:
         assert rc == 0
         out_text = gh_out.read_text(encoding="utf-8")
         assert "scope=scoped\n" in out_text
+        assert "base_sha=deadbeef1234\n" in out_text
         assert "modules=embabel-agent-skills\n" in out_text
+        assert "embabel-agent-dependencies:" in out_text and ":pom" in out_text
+        assert "embabel-agent-api:" in out_text and ":jar" in out_text
         data = json.loads(json_out.read_text(encoding="utf-8"))
         assert data["scope"] == "scoped"
+        assert data["base_sha"] == "deadbeef1234"
         assert data["verify_modules"] == ["embabel-agent-skills"]
+        assert any(a.startswith("embabel-agent-dependencies:") and a.endswith(":pom") for a in data["upstream_artifacts"])
+        assert any(a.startswith("embabel-agent-api:") and a.endswith(":jar") for a in data["upstream_artifacts"])
+
+        # Non-PR events emit empty base_sha
+        push_out = tmp_path / "push_out.txt"
+        rc_push = rcm.main(
+            [
+                "--repo-root",
+                str(REPO_ROOT),
+                "--event-name",
+                "push",
+                "--base-sha",
+                "should-not-appear",
+                "--github-output",
+                str(push_out),
+            ]
+        )
+        assert rc_push == 0
+        push_text = push_out.read_text(encoding="utf-8")
+        assert "scope=full\n" in push_text
+        assert "base_sha=\n" in push_text
 
 
 def test_synthetic_dynamic_dep_and_cycle_guard() -> None:
