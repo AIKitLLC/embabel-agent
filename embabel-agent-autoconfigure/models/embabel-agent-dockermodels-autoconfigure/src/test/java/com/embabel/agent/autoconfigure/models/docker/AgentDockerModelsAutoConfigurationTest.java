@@ -15,9 +15,9 @@
  */
 package com.embabel.agent.autoconfigure.models.docker;
 
-import com.embabel.agent.config.models.docker.DockerConnectionProperties;
 import com.embabel.agent.config.models.docker.DockerLocalModelsConfig;
-import com.embabel.agent.config.models.docker.DockerRetryProperties;
+import com.embabel.agent.config.models.docker.config.DockerConnectionProperties;
+import com.embabel.agent.config.models.docker.config.DockerRetryProperties;
 import com.embabel.common.ai.autoconfig.ProviderInitialization;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;

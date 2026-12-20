@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.config.models.docker
 
+import com.embabel.agent.config.models.docker.config.DockerConnectionProperties
+import com.embabel.agent.config.models.docker.config.DockerRetryProperties
 import com.embabel.agent.openai.OpenAiClientTimeouts
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.chat.UserMessage

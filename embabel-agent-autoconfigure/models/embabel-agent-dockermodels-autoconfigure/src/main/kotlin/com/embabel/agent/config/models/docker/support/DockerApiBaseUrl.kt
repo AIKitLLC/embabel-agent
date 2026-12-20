@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.docker
+package com.embabel.agent.config.models.docker.support
 
 import com.embabel.agent.openai.openAiCompatibleApiBase
 
@@ -29,7 +29,7 @@ import com.embabel.agent.openai.openAiCompatibleApiBase
  * - `http://localhost:12434/engines/`, `v5`    -> `http://localhost:12434/engines/v5`
  * - `http://localhost:12434/engines/v3`, `v1`  -> `http://localhost:12434/engines/v3` (unchanged)
  *
- * Internal rather than private: [DockerLocalModelsConfig] calls it from another file.
+ * Internal rather than private: DockerLocalModelsConfig calls it from another file.
  */
 internal fun dockerApiBaseUrl(baseUrl: String, apiVersion: String): String =
     openAiCompatibleApiBase(baseUrl, apiVersion)

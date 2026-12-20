@@ -16,11 +16,12 @@
 package com.embabel.agent.config.models.docker
 
 import com.embabel.agent.api.models.DockerLocalModels.Companion.PROVIDER
-import com.embabel.agent.config.models.docker.DockerRetryProperties.Companion.PREFIX
+import com.embabel.agent.config.models.docker.config.DockerConnectionProperties
+import com.embabel.agent.config.models.docker.config.DockerRetryProperties
+import com.embabel.agent.config.models.docker.support.dockerApiBaseUrl
+import com.embabel.agent.config.models.docker.support.dockerModelsUrl
 import com.embabel.agent.openai.OpenAiReasoningEffortOptionsConverter
 import com.embabel.agent.openai.OpenAiChatOptionsConverter
-import com.embabel.agent.openai.OpenAiCompatibleClientProperties
-import com.embabel.agent.spi.common.RetryProperties
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.autoconfig.ProviderInitialization
 import com.embabel.common.ai.autoconfig.RegisteredModel
@@ -47,7 +48,6 @@ import org.springframework.ai.openai.OpenAiChatModel
 import org.springframework.ai.openai.OpenAiEmbeddingModel
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.config.ConfigurableBeanFactory
-import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -57,48 +57,6 @@ import org.springframework.web.client.RestClient
 import org.springframework.web.client.body
 import java.time.Duration
 
-
-@ConfigurationProperties(prefix = PREFIX)
-class DockerRetryProperties : OpenAiCompatibleClientProperties(), RetryProperties {
-
-    /**
-     *  Maximum number of attempts.
-     */
-    override var maxAttempts: Int = 10
-
-    /**
-     * Initial backoff interval (in milliseconds).
-     */
-    override var backoffMillis: Long = 5000L
-
-    /**
-     * Backoff interval multiplier.
-     */
-    override var backoffMultiplier: Double = 5.0
-
-    /**
-     * Maximum backoff interval (in milliseconds).
-     */
-    override var backoffMaxInterval: Long = 180000L
-
-    override val propertyPrefix: String = PREFIX
-    companion object {
-        const val PREFIX  = "embabel.agent.platform.models.docker"
-    }
-}
-
-@ConfigurationProperties(prefix = "embabel.agent.models.docker")
-class DockerConnectionProperties {
-    /**
-     * Base URL for Docker model endpoint
-     */
-    var baseUrl: String = "http://localhost:12434/engines"
-
-    /**
-     * API version segment appended to [baseUrl] when it doesn't already end in one
-     */
-    var apiVersion: String = "v1"
-}
 
 /**
  * Docker local models
