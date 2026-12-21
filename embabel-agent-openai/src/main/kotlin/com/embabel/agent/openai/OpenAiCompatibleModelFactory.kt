@@ -24,10 +24,10 @@ import com.embabel.agent.api.models.OpenAiModels
 import com.embabel.agent.config.models.openai.OpenAiApiFormat
 import com.embabel.agent.config.models.openai.OpenAiModelDefinition
 import com.embabel.agent.config.models.openai.OpenAiModelLoader
-import com.embabel.agent.config.models.openai.OpenAiNativeStructuredOutputConfigurer
+import com.embabel.agent.config.models.openai.structuredoutput.OpenAiNativeStructuredOutputConfigurer
 import com.embabel.agent.config.models.openai.SupportFeaturesConfiguration
-import com.embabel.agent.config.models.openai.OpenAiResponsesChatModel
-import com.embabel.agent.config.models.openai.OpenAiResponsesOptions
+import com.embabel.agent.config.models.openai.responses.OpenAiResponsesChatModel
+import com.embabel.agent.config.models.openai.responses.request.OpenAiResponsesOptions
 import com.embabel.agent.spi.LlmService
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.agent.spi.support.springai.SpringAiNativeStructuredOutputConfigurer

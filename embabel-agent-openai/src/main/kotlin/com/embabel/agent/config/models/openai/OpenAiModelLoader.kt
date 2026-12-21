@@ -38,6 +38,9 @@ typealias OpenAiApiFormat = com.embabel.agent.config.models.openai.model.OpenAiA
 typealias SupportFeaturesConfiguration = com.embabel.agent.config.models.openai.model.SupportFeaturesConfiguration
 typealias OpenAiEmbeddingModelDefinition = com.embabel.agent.config.models.openai.model.OpenAiEmbeddingModelDefinition
 typealias EmbeddingPricingModel = com.embabel.agent.config.models.openai.model.EmbeddingPricingModel
+typealias OpenAiResponsesChatModel = com.embabel.agent.config.models.openai.responses.OpenAiResponsesChatModel
+typealias OpenAiResponsesOptions = com.embabel.agent.config.models.openai.responses.request.OpenAiResponsesOptions
+typealias OpenAiNativeStructuredOutputConfigurer = com.embabel.agent.config.models.openai.structuredoutput.OpenAiNativeStructuredOutputConfigurer
 
 /**
  * Loader for OpenAI model definitions from YAML configuration.

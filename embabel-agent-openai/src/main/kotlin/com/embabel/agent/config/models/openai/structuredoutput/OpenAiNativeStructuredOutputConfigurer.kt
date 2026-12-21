@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.openai
-
+package com.embabel.agent.config.models.openai.structuredoutput
 import com.embabel.agent.spi.loop.StructuredOutputRequest
 import com.embabel.agent.spi.support.springai.SpringAiNativeStructuredOutputConfigurer
 import com.embabel.common.ai.autoconfig.NativeSupport
@@ -37,7 +36,7 @@ import org.springframework.ai.openai.OpenAiChatOptions
  */
 object OpenAiNativeStructuredOutputConfigurer : SpringAiNativeStructuredOutputConfigurer {
 
-    private val logger = LoggerFactory.getLogger(OpenAiNativeStructuredOutputConfigurer::class.java)
+    private val logger = LoggerFactory.getLogger("com.embabel.agent.config.models.openai.OpenAiNativeStructuredOutputConfigurer")
 
     @Suppress("UNUSED_PARAMETER")
     override fun configure(
