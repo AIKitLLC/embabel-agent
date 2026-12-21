@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.config.models.ollama
 
+import com.embabel.agent.config.models.ollama.support.OllamaOptionsConverter
 import com.embabel.agent.test.models.OptionsConverterTestSupport
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.Thinking
