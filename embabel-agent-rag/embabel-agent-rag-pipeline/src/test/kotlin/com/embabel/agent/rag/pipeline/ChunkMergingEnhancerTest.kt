@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.slf4j.Logger
 import kotlin.test.assertEquals
+import com.embabel.agent.rag.pipeline.enhancer.ChunkMergingEnhancer
 
 class ChunkMergingEnhancerTest {
 

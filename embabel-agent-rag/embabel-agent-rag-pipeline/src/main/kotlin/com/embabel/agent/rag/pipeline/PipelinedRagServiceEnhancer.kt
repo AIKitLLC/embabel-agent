@@ -29,6 +29,11 @@ import com.embabel.agent.rag.pipeline.event.InitialResponseRagPipelineEvent
 import com.embabel.agent.rag.service.*
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
+import com.embabel.agent.rag.pipeline.enhancer.ChunkMergingEnhancer
+import com.embabel.agent.rag.pipeline.enhancer.DeduplicatingEnhancer
+import com.embabel.agent.rag.pipeline.enhancer.FilterEnhancer
+import com.embabel.agent.rag.pipeline.llm.RerankingEnhancer
+import com.embabel.agent.rag.pipeline.llm.PromptedContextualCompressionEnhancer
 
 /**
  * Decorates a Rag Service with an enhancement pipeline.

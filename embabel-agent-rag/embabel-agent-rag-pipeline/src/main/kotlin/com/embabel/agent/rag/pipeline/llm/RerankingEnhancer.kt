@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.pipeline
-
+package com.embabel.agent.rag.pipeline.llm
 import com.embabel.agent.api.common.OperationContext
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.agent.rag.service.*
