@@ -22,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder
 import org.jetbrains.annotations.ApiStatus
 import java.util.Objects
 import java.util.function.Consumer
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * An immutable, ordered set of questions to put to a model in one decision. Question names are

@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 package com.embabel.common.ai.classification
-
 import com.embabel.common.ai.decision.ChoiceQuestionSpec
 import com.embabel.common.ai.decision.DecisionRequest
 import com.embabel.common.ai.decision.DecisionSpec
 import com.embabel.common.ai.decision.Question
-import com.embabel.common.ai.decision.rejectUnknownMember
+import com.embabel.common.ai.classification.rejectUnknownMember
 import com.fasterxml.jackson.annotation.JsonAnySetter
 import com.fasterxml.jackson.annotation.JsonAutoDetect
 import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility

@@ -15,7 +15,7 @@
  */
 package com.embabel.common.ai.classification
 
-import com.embabel.common.ai.decision.rejectUnknownMember
+import com.embabel.common.ai.classification.rejectUnknownMember
 import com.fasterxml.jackson.annotation.JsonAnySetter
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonInclude
@@ -26,6 +26,7 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.jetbrains.annotations.ApiStatus
 import java.util.Objects
 import kotlin.math.abs
+import com.embabel.common.ai.classification.Category
 
 /** How far a reported distribution's probabilities may sum from 1. */
 internal const val DISTRIBUTION_TOLERANCE = 1e-6

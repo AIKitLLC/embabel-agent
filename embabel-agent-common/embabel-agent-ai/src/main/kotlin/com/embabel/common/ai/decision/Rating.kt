@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.jetbrains.annotations.ApiStatus
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * One level on an ordinal rating scale, such as one point on a five-point mood scale.

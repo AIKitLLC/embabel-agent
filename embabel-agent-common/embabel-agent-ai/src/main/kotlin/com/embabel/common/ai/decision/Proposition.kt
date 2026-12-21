@@ -25,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder
 import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.jetbrains.annotations.ApiStatus
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * Text and a nonblank proposition to assess against it. Input may be empty.

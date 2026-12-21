@@ -20,6 +20,7 @@ import com.embabel.common.ai.model.*
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import com.embabel.common.ai.classification.ClassificationRequest
 
 class DecisionServiceMetadataTest {
     private class HazardousDecision : DecisionService {

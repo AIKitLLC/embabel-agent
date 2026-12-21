@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 package com.embabel.common.ai.classification
-
 import org.jetbrains.annotations.ApiStatus
 import java.util.function.Function
+import com.embabel.common.ai.classification.ClassificationSpec
+import com.embabel.common.ai.classification.Category
+import com.embabel.common.ai.classification.ClassificationRequest
 
 /**
  * A closed category domain paired with caller-owned values. Structural collections are copied;

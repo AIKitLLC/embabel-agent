@@ -21,6 +21,7 @@ import com.fasterxml.jackson.annotation.JsonProperty
 import org.jetbrains.annotations.ApiStatus
 import java.util.Collections
 import java.util.EnumSet
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * What a decision service can accept, as the service reports it: the question kinds it answers.

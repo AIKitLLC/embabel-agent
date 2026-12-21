@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.decision
-
+package com.embabel.common.ai.classification
 /**
  * Throws for a JSON member that a decision type doesn't define. Every decision type has a private
  * any-setter that calls this. Jackson passes an unknown member to the any-setter whatever the

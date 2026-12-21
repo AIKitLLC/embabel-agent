@@ -35,6 +35,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.util.EnumSet
+import com.embabel.common.ai.decision.spi.DecisionExecution
 
 class DecisionExecutionPlanTest {
 
