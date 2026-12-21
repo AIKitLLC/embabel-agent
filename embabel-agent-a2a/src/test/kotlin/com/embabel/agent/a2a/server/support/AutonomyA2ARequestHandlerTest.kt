@@ -45,8 +45,6 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
-import com.embabel.agent.a2a.server.support.A2AStreamingHandler
-import com.embabel.agent.a2a.server.support.TaskStateManager
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
