@@ -15,9 +15,8 @@
  */
 package com.embabel.agent.config.models.byok
 
-import com.embabel.agent.spi.PlaceholderEmbeddingService
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredEmbeddingService
 import com.embabel.common.ai.model.EmbeddingService
-import com.embabel.common.ai.model.PricingModel
 
 /**
  * Thrown when work reaches the [SetupRequiredEmbedding] placeholder, meaning no real embedding
@@ -113,59 +112,12 @@ object SetupRequiredEmbedding {
      */
     @JvmOverloads
     fun embeddingService(availableRealServices: () -> List<String> = { emptyList() }): EmbeddingService =
-        SetupRequiredEmbeddingService(availableRealServices)
-}
-
-/**
- * The placeholder as an [EmbeddingService], carrying the [PlaceholderEmbeddingService] marker the
- * platform looks for.
- *
- * Every member fails, [dimensions] included — see [PlaceholderEmbeddingService] for why a
- * placeholder that answered with a number would be worse than one that fails.
- */
-internal class SetupRequiredEmbeddingService(
-    private val availableRealServices: () -> List<String> = { emptyList() },
-) : EmbeddingService, PlaceholderEmbeddingService {
-
-    override val name: String = SetupRequiredEmbedding.NAME
-
-    override val provider: String = SetupRequiredEmbedding.PROVIDER
-
-    override val pricingModel: PricingModel? = null
-
-    /**
-     * Why this deployment has no embedding service, decided when the call fails rather than when
-     * this was built - at construction the answer is always "no models registered", because
-     * provider autoconfigurations register theirs later.
-     */
-    private fun failure(): NoEmbeddingServiceConfiguredException {
-        val available = availableRealServices()
-        return NoEmbeddingServiceConfiguredException(
-            if (available.isEmpty()) SetupRequiredEmbedding.MESSAGE
-            else SetupRequiredEmbedding.messageForUnchosenDefault(available),
+        SetupRequiredEmbeddingService(
+            serviceName = NAME,
+            serviceProvider = PROVIDER,
+            defaultMessage = MESSAGE,
+            unchosenMessageFor = { messageForUnchosenDefault(it) },
+            exceptionFactory = { NoEmbeddingServiceConfiguredException(it) },
+            availableRealServices = availableRealServices,
         )
-    }
-
-    override fun embed(text: String): FloatArray = throw failure()
-
-    override fun embed(texts: List<String>): List<FloatArray> = throw failure()
-
-    /**
-     * Fails rather than answering.
-     *
-     * A dimension is a schema commitment: whatever this returned would become the shape of a
-     * vector index, and a real model configured later would disagree with everything written into
-     * it. A consumer that provisions an index should test for [PlaceholderEmbeddingService] and
-     * skip; this exists so that one which forgets fails loudly instead of building the wrong index.
-     */
-    override val dimensions: Int
-        get() = throw failure()
-
-    /**
-     * The question consumers actually ask. It rides through `by` delegation, so a wrapper around
-     * this one still answers true — which a `is PlaceholderEmbeddingService` test would not.
-     */
-    override val awaitingProviderKey: Boolean = true
-
-    override fun toString(): String = "SetupRequiredEmbeddingService(name=$name)"
 }

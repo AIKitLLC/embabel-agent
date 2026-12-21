@@ -15,21 +15,8 @@
  */
 package com.embabel.agent.config.models.byok
 
-import com.embabel.agent.spi.loop.LlmMessageSender
-import com.embabel.agent.spi.loop.streaming.LlmMessageStreamer
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredLlmService
 import com.embabel.agent.spi.LlmService
-import com.embabel.agent.spi.PlaceholderLlmService
-import com.embabel.agent.spi.support.springai.SpringAiLlmService
-import com.embabel.common.ai.model.AiModel
-import com.embabel.common.ai.model.LlmMetadata
-import com.embabel.common.ai.model.LlmOptions
-import com.embabel.common.ai.prompt.PromptContributor
-import org.springframework.ai.chat.model.ChatModel
-import org.springframework.ai.chat.model.ChatResponse
-import org.springframework.ai.chat.prompt.ChatOptions
-import org.springframework.ai.chat.prompt.Prompt
-import reactor.core.publisher.Flux
-import java.time.LocalDate
 
 /**
  * Thrown when a prompt reaches the [SetupRequiredLlm] placeholder, meaning no real LLM was
@@ -41,42 +28,6 @@ import java.time.LocalDate
  * actionable error rather than a silently empty answer.
  */
 class NoLlmConfiguredException(message: String) : RuntimeException(message)
-
-/**
- * A [ChatModel] that never completes anything. It exists only so the platform has a model to
- * resolve before any key is supplied; every call fails with [NoLlmConfiguredException].
- */
-internal class SetupRequiredChatModel(
-    private val message: String = SetupRequiredLlm.MESSAGE,
-) : ChatModel {
-
-    override fun call(prompt: Prompt): ChatResponse =
-        throw NoLlmConfiguredException(message)
-
-    /**
-     * Streaming fails the same way as a blocking call.
-     *
-     * `ChatModel` defaults `stream` to `UnsupportedOperationException("streaming is not
-     * supported")`, which for this model is both untrue and unactionable: streaming is not the
-     * problem, the missing key is. Chat applications are the ones that stream and the ones most
-     * likely to need the "add an API key" path, so the default would hide the message exactly
-     * where it is needed - and an application catching [NoLlmConfiguredException] would not
-     * catch it at all.
-     *
-     * Note the platform still reports this model as not supporting streaming:
-     * `StreamingCapabilityDetector` probes via `StreamingCapabilityVerifier` and answers "no" to
-     * any exception. Only `UnsupportedOperationException` is cached as definitive, so this model
-     * is re-probed on each call - free here, because it throws locally without reaching a
-     * provider. The first non-capability failure is logged once per instance. That is the right
-     * answer either way; this only fixes what the caller is told when something streams anyway.
-     */
-    override fun stream(prompt: Prompt): Flux<ChatResponse> =
-        throw NoLlmConfiguredException(message)
-
-    override fun getOptions(): ChatOptions = ChatOptions.builder().build()
-
-    override fun toString(): String = javaClass.simpleName
-}
 
 /**
  * The placeholder LLM for a pure BYOK deployment — one that starts with no provider key at all
@@ -167,65 +118,11 @@ object SetupRequiredLlm {
      * Builds the placeholder service. Registered as a bean by `SetupRequiredLlmConfig`; call this
      * directly only when constructing a model provider outside a Spring context.
      */
-    fun llmService(): LlmService<*> = SetupRequiredLlmService()
-}
-
-/**
- * The placeholder as an [LlmService], carrying the [PlaceholderLlmService] marker the platform
- * looks for.
- *
- * A thin wrapper around a [SpringAiLlmService] rather than that class itself, because it is a
- * `data class` and so cannot be extended to carry a marker interface. Everything is delegated to
- * it, so the placeholder behaves exactly like any other Spring AI service - including
- * `supportsStreaming()`, which probes the chat model and correctly answers false.
- *
- * The self-typed methods return a wrapper rather than the delegate. Delegating them would hand
- * back a bare [SpringAiLlmService], silently dropping the marker - and the platform reads that
- * marker to decide whether an unresolvable model name in configuration is a typo or a deployment
- * awaiting a key.
- */
-internal class SetupRequiredLlmService private constructor(
-    private val delegate: SpringAiLlmService,
-) : LlmService<SetupRequiredLlmService>, AiModel<ChatModel>, PlaceholderLlmService,
-    LlmMetadata by delegate {
-
-    constructor(message: String = SetupRequiredLlm.MESSAGE) : this(
-        SpringAiLlmService(
-            name = SetupRequiredLlm.NAME,
-            provider = SetupRequiredLlm.PROVIDER,
-            chatModel = SetupRequiredChatModel(message),
-        ),
+    fun llmService(): LlmService<*> = SetupRequiredLlmService(
+        name = NAME,
+        provider = PROVIDER,
+        message = MESSAGE,
+        exceptionFactory = { NoLlmConfiguredException(it) },
+        messageForRole = { role, model -> messageFor(role, model) },
     )
-
-    /**
-     * Another placeholder, identical but for the message, so the failure names what the role wanted.
-     *
-     * Same name and provider deliberately: this is still the `setup-required` placeholder, and
-     * anything matching on the name - the model provider's own default-llm lookup included - must
-     * not see a different model just because a role happened to route through it.
-     */
-    override fun forUnsatisfiedRole(role: String, model: String?): LlmService<*> =
-        SetupRequiredLlmService(SetupRequiredLlm.messageFor(role, model))
-
-    override val model: ChatModel get() = delegate.model
-
-    override val promptContributors: List<PromptContributor> get() = delegate.promptContributors
-
-    override fun createMessageSender(options: LlmOptions): LlmMessageSender =
-        delegate.createMessageSender(options)
-
-    override fun createMessageStreamer(options: LlmOptions): LlmMessageStreamer =
-        delegate.createMessageStreamer(options)
-
-    override fun supportsStreaming(): Boolean = delegate.supportsStreaming()
-
-    override fun supportsThinking(): Boolean = delegate.supportsThinking()
-
-    override fun withKnowledgeCutoffDate(date: LocalDate): SetupRequiredLlmService =
-        SetupRequiredLlmService(delegate.withKnowledgeCutoffDate(date))
-
-    override fun withPromptContributor(promptContributor: PromptContributor): SetupRequiredLlmService =
-        SetupRequiredLlmService(delegate.withPromptContributor(promptContributor))
-
-    override fun toString(): String = "SetupRequiredLlmService(name=${delegate.name})"
 }
