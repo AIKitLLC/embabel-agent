@@ -15,9 +15,9 @@
  */
 package com.embabel.agent.skills
 
-import com.embabel.agent.skills.support.DefaultDirectorySkillDefinitionLoader
-import com.embabel.agent.skills.support.github.GitHubSkillDefinitionLoader
-import com.embabel.agent.skills.support.SkillLoadException
+import com.embabel.agent.skills.support.loader.DefaultDirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.GitHubSkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.SkillLoadException
 import com.embabel.coding.tools.git.ClonedRepositoryReference
 import com.embabel.coding.tools.git.RepositoryReferenceProvider
 import io.mockk.every

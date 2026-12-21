@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.skills
 
-import com.embabel.agent.skills.spec.SkillDefinition
+import com.embabel.agent.skills.support.SkillDefinition
 import com.embabel.agent.skills.support.LoadedSkill
 import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.common.ai.model.PricingModel
@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
-import com.embabel.agent.skills.support.EmbeddingSkillSelector
+import com.embabel.agent.skills.script.EmbeddingSkillSelector
 
 class EmbeddingSkillSelectorTest {
 

@@ -27,9 +27,9 @@ import com.embabel.agent.skills.support.LoadedSkill
 import com.embabel.agent.skills.support.SkillFilter
 import com.embabel.agent.skills.support.ResourceType
 import com.embabel.agent.skills.support.metadata.ClaudeFrontMatterFormatter
-import com.embabel.agent.skills.support.DefaultDirectorySkillDefinitionLoader
-import com.embabel.agent.skills.support.DirectorySkillDefinitionLoader
-import com.embabel.agent.skills.support.github.GitHubSkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.DefaultDirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.DirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.GitHubSkillDefinitionLoader
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
 

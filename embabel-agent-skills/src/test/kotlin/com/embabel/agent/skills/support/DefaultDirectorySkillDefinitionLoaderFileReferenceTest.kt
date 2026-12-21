@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
-import com.embabel.agent.skills.support.SkillLoadException
-import com.embabel.agent.skills.support.DefaultDirectorySkillDefinitionLoader
+import com.embabel.agent.skills.support.loader.SkillLoadException
+import com.embabel.agent.skills.support.loader.DefaultDirectorySkillDefinitionLoader
 
 class DefaultDirectorySkillDefinitionLoaderFileReferenceTest {
 

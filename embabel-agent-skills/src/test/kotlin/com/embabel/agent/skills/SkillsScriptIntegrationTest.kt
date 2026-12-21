@@ -20,7 +20,7 @@ import com.embabel.agent.skills.script.ScriptLanguage
 import com.embabel.agent.skills.script.SkillScript
 import com.embabel.agent.skills.script.SkillScriptExecutionEngine
 import com.embabel.agent.skills.script.getScriptTools
-import com.embabel.agent.skills.spec.SkillDefinition
+import com.embabel.agent.skills.support.SkillDefinition
 import com.embabel.agent.skills.support.LoadedSkill
 import com.embabel.agent.skills.support.ResourceType
 import org.junit.jupiter.api.Assertions.*
