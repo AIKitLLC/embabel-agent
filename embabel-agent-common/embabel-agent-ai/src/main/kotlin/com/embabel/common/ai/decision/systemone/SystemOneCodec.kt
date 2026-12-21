@@ -24,7 +24,7 @@ import com.embabel.common.ai.decision.PropositionQuestionSpec
 import com.embabel.common.ai.decision.Question
 import com.embabel.common.ai.decision.QuestionKind
 import com.embabel.common.ai.decision.RatingQuestionSpec
-import com.embabel.common.ai.decision.spi.DecisionResponseAssembler
+import com.embabel.common.ai.decision.spi.assembler.DecisionResponseAssembler
 import org.jetbrains.annotations.ApiStatus
 import tools.jackson.core.JacksonException
 import tools.jackson.core.StreamReadFeature

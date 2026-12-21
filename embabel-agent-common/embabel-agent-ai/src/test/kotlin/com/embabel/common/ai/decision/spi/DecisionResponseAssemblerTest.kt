@@ -32,7 +32,7 @@ import com.embabel.common.ai.decision.Questions
 import com.embabel.common.ai.decision.RatingResult
 import com.embabel.common.ai.decision.RatingScore
 import com.embabel.common.ai.decision.RatingStatistic
-import com.embabel.common.ai.decision.spi.DecisionResponseAssembler.Anomaly
+import com.embabel.common.ai.decision.spi.assembler.DecisionResponseAssembler.Anomaly
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf

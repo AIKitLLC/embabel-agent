@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.decision.spi
-
+package com.embabel.common.ai.decision.spi.assembler
 import com.embabel.common.ai.classification.ClassificationResult
 import com.embabel.common.ai.classification.FailureReason
 import com.embabel.common.ai.decision.ChoiceQuestionSpec
@@ -92,12 +91,8 @@ class DecisionResponseAssembler private constructor(
         UNSAFE_ENVELOPE,
     }
 
-    private sealed interface Received {
-        data class Outcome(val kind: QuestionKind, val value: Any) : Received
-        data class Unreadable(val anomaly: Anomaly) : Received
-    }
-
-    private val received = HashMap<String, Received>()
+    private val outcomes = HashMap<String, Pair<QuestionKind, Any>>()
+    private val unreadables = HashMap<String, Anomaly>()
     private val duplicates = LinkedHashSet<String>()
     private var unexpected = 0
     private var unsafe = false
@@ -115,7 +110,7 @@ class DecisionResponseAssembler private constructor(
      * @return this assembler
      */
     fun proposition(name: String, outcome: PropositionResult): DecisionResponseAssembler =
-        record(name, Received.Outcome(QuestionKind.PROPOSITION, outcome))
+        recordOutcome(name, QuestionKind.PROPOSITION, outcome)
 
     /**
      * Records a choice answer.
@@ -125,7 +120,7 @@ class DecisionResponseAssembler private constructor(
      * @return this assembler
      */
     fun choice(name: String, outcome: ClassificationResult): DecisionResponseAssembler =
-        record(name, Received.Outcome(QuestionKind.CHOICE, outcome))
+        recordOutcome(name, QuestionKind.CHOICE, outcome)
 
     /**
      * Records a rating answer.
@@ -135,7 +130,7 @@ class DecisionResponseAssembler private constructor(
      * @return this assembler
      */
     fun rating(name: String, outcome: RatingResult): DecisionResponseAssembler =
-        record(name, Received.Outcome(QuestionKind.RATING, outcome))
+        recordOutcome(name, QuestionKind.RATING, outcome)
 
     /**
      * Records an answer the provider could not read, as [Anomaly.UNREADABLE].
@@ -158,7 +153,7 @@ class DecisionResponseAssembler private constructor(
         require(anomaly in REPORTABLE) {
             "unreadable accepts ${REPORTABLE.joinToString()}, but got $anomaly. The assembler detects the other anomalies itself."
         }
-        return record(name, Received.Unreadable(anomaly))
+        return recordUnreadable(name, anomaly)
     }
 
     /**
@@ -212,7 +207,7 @@ class DecisionResponseAssembler private constructor(
         val anomalies = ArrayList<Pair<String, Anomaly>>()
         val builder = DecisionResponse.builder(spec)
         for (question in spec.questions) {
-            val anomaly = place(builder, question, received[question.name])
+            val anomaly = place(builder, question)
             if (anomaly != null) {
                 anomalies += question.name to anomaly
                 fail(builder, question)
@@ -231,12 +226,22 @@ class DecisionResponseAssembler private constructor(
      * @param answer the answer to store
      * @return this assembler
      */
-    private fun record(name: String, answer: Received): DecisionResponseAssembler = apply {
+    private fun recordOutcome(name: String, kind: QuestionKind, value: Any): DecisionResponseAssembler = apply {
         requireOpen()
         if (spec.question(name) == null) {
             unexpected++
         }
-        if (received.putIfAbsent(name, answer) != null) {
+        if (outcomes.putIfAbsent(name, kind to value) != null || name in unreadables) {
+            duplicates += name
+        }
+    }
+
+    private fun recordUnreadable(name: String, anomaly: Anomaly): DecisionResponseAssembler = apply {
+        requireOpen()
+        if (spec.question(name) == null) {
+            unexpected++
+        }
+        if (unreadables.putIfAbsent(name, anomaly) != null || name in outcomes) {
             duplicates += name
         }
     }
@@ -254,21 +259,20 @@ class DecisionResponseAssembler private constructor(
      * @param answer the answer received for it, or null when none arrived
      * @return the anomaly that fails the question, or null when it was added
      */
-    private fun place(builder: DecisionResponse.Builder, question: Question<*>, answer: Received?): Anomaly? {
-        if (answer == null) return Anomaly.MISSING
-        if (answer is Received.Unreadable) return answer.anomaly
-        val outcome = answer as Received.Outcome
-        if (outcome.kind != question.kind) return Anomaly.WRONG_KIND
+    private fun place(builder: DecisionResponse.Builder, question: Question<*>): Anomaly? {
+        unreadables[question.name]?.let { return it }
+        val outcome = outcomes[question.name] ?: return Anomaly.MISSING
+        if (outcome.first != question.kind) return Anomaly.WRONG_KIND
         when (question) {
-            is PropositionQuestionSpec -> builder.answer(question, outcome.value as PropositionResult)
+            is PropositionQuestionSpec -> builder.answer(question, outcome.second as PropositionResult)
             is ChoiceQuestionSpec -> {
-                val result = outcome.value as ClassificationResult
+                val result = outcome.second as ClassificationResult
                 // The same rules the question's validate applies, reported as the rule that broke.
                 OutcomeRules.choiceViolation(question.options, result)?.let { return anomaly(it) }
                 builder.answer(question, result)
             }
             is RatingQuestionSpec -> {
-                val result = outcome.value as RatingResult
+                val result = outcome.second as RatingResult
                 OutcomeRules.ratingViolation(question.levels, result)?.let { return anomaly(it) }
                 builder.answer(question, result)
             }

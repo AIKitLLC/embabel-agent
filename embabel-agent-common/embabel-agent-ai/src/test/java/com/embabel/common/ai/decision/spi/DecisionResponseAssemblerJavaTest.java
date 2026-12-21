@@ -28,6 +28,7 @@ import com.embabel.common.ai.decision.PropositionResult;
 import com.embabel.common.ai.decision.Questions;
 import com.embabel.common.ai.decision.RatingQuestionSpec;
 import com.embabel.common.ai.decision.RatingResult;
+import com.embabel.common.ai.decision.spi.assembler.DecisionResponseAssembler;
 
 import org.junit.jupiter.api.Test;
 

@@ -13,8 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.decision.spi
+package com.embabel.common.ai.decision.spi.execution
 import com.embabel.common.ai.classification.ClassificationRequest
+import com.embabel.common.ai.decision.spi.DecisionContentCapture
+import com.embabel.common.ai.decision.spi.DelegatingDecisionService
+import com.embabel.common.ai.decision.spi.PropositionAssessment
+import com.embabel.common.ai.decision.spi.QuestionSetExecution
+import com.embabel.common.ai.decision.spi.RatingAssessment
 import com.embabel.common.ai.classification.ClassificationResult
 import com.embabel.common.ai.classification.ClassificationSpec
 import com.embabel.common.ai.classification.FailureReason
@@ -49,7 +54,7 @@ import java.util.concurrent.CancellationException
  */
 internal object DecisionExecution {
 
-    private val logger = LoggerFactory.getLogger(DecisionExecution::class.java)
+    private val logger = LoggerFactory.getLogger("com.embabel.common.ai.decision.spi.DecisionExecution")
 
     /**
      * The capabilities of a decision service that implements none of the hooks: proposition and
