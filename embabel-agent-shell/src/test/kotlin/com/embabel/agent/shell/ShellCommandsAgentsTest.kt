@@ -38,6 +38,8 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.core.env.ConfigurableEnvironment
+import com.embabel.agent.shell.commands.info.InfoCommands
+import com.embabel.agent.shell.commands.state.ShellState
 
 /**
  * Regression tests for the agents shell command (issue #1741):
@@ -61,24 +63,20 @@ class ShellCommandsAgentsTest {
     private val autonomyProperties: AutonomyProperties = mockk(relaxed = true)
     private val shellProperties = ShellProperties()
 
-    private lateinit var shellCommands: ShellCommands
+    private lateinit var shellCommands: InfoCommands
 
     @BeforeEach
     fun setUp() {
         every { autonomy.agentPlatform } returns agentPlatform
         every { autonomy.properties } returns autonomyProperties
-        shellCommands = ShellCommands(
+        shellCommands = InfoCommands(
             autonomy = autonomy,
-            modelProvider = modelProvider,
-            terminalServices = terminalServices,
             environment = environment,
+            toolsStats = toolsStats,
+            modelProvider = modelProvider,
             embabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
             colorPalette = colorPalette,
-            loggingPersonality = loggingPersonality,
-            toolsStats = toolsStats,
-            context = context,
-            shellProperties = shellProperties,
-            asyncer =  mockk(relaxed = true)
+            state = ShellState(shellProperties),
         )
     }
 

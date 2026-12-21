@@ -147,7 +147,7 @@ class TerminalServices(
         val values = mutableMapOf<String, Any>()
 
         return doWithLineReader { lineReader ->
-            loggerFor<ShellCommands>().info("Form: ${form.infoString()}")
+            loggerFor<TerminalServices>().info("Form: ${form.infoString()}")
             lineReader.printAbove(form.title)
 
             for (control in form.controls) {

@@ -35,6 +35,10 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.core.env.ConfigurableEnvironment
+import com.embabel.agent.shell.commands.execution.ExecutionCommands
+import com.embabel.agent.shell.commands.info.InfoCommands
+import com.embabel.agent.shell.commands.session.SessionCommands
+import com.embabel.agent.shell.commands.state.ShellState
 
 /**
  * Tests for the ToolCallContext-related shell commands introduced in PR #1462 (issue #1323):
@@ -63,25 +67,53 @@ class ShellCommandsContextTest {
         every { goalConfidenceCutOff } returns 0.6
     }
 
-    private lateinit var shellCommands: ShellCommands
+    private lateinit var sessionCommands: SessionCommands
+    private lateinit var executionCommands: ExecutionCommands
+    private lateinit var shellCommands: ShellCommandsFacade
 
     @BeforeEach
     fun setUp() {
         every { autonomy.agentPlatform } returns agentPlatform
         every { autonomy.properties } returns autonomyProperties
-        shellCommands = ShellCommands(
+        val state = ShellState(ShellProperties())
+        val infoCommands = InfoCommands(
             autonomy = autonomy,
-            modelProvider = modelProvider,
-            terminalServices = terminalServices,
             environment = environment,
+            toolsStats = toolsStats,
+            modelProvider = modelProvider,
             embabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
             colorPalette = colorPalette,
-            loggingPersonality = loggingPersonality,
-            toolsStats = toolsStats,
-            context = context,
-            shellProperties = ShellProperties(),
-            asyncer =  mockk(relaxed = true)
+            state = state,
         )
+        sessionCommands = SessionCommands(
+            autonomy = autonomy,
+            asyncer = mockk(relaxed = true),
+            terminalServices = terminalServices,
+            colorPalette = colorPalette,
+            loggingPersonality = loggingPersonality,
+            context = context,
+            shellState = state,
+        )
+        executionCommands = ExecutionCommands(
+            autonomy = autonomy,
+            terminalServices = terminalServices,
+            embabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
+            colorPalette = colorPalette,
+            shellState = state,
+            infoCommands = infoCommands,
+            loggingPersonality = loggingPersonality,
+        )
+        shellCommands = ShellCommandsFacade(sessionCommands, executionCommands)
+    }
+
+    private class ShellCommandsFacade(
+        private val session: SessionCommands,
+        private val execution: ExecutionCommands,
+    ) {
+        fun setContext(context: String): String = session.setContext(context)
+        fun showContext(): String = session.showContext()
+        fun execute(intent: String, showPrompts: Boolean, context: String? = null): String =
+            execution.execute(intent = intent, showPrompts = showPrompts, context = context)
     }
 
     @Nested
