@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Tracks MCP server initialization for health / readiness checks.
  *
- * Updated by [com.embabel.agent.mcpserver.AbstractMcpServerConfiguration] as the
+ * Updated by [com.embabel.agent.mcpserver.config.AbstractMcpServerConfiguration] as the
  * async exposure pipeline starts, succeeds, or fails.
  */
 class McpServerInitializationTracker {

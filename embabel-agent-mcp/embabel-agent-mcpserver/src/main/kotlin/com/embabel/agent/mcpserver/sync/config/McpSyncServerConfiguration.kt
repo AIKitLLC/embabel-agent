@@ -17,11 +17,11 @@ package com.embabel.agent.mcpserver.sync.config
 
 import com.embabel.agent.api.tool.ToolObject
 import com.embabel.agent.core.support.safelyGetToolsFrom
-import com.embabel.agent.mcpserver.AbstractMcpServerConfiguration
+import com.embabel.agent.mcpserver.config.AbstractMcpServerConfiguration
 import com.embabel.agent.mcpserver.McpExportToolCallbackPublisher
 import com.embabel.agent.mcpserver.McpServerStrategy
-import com.embabel.agent.mcpserver.ServerInfoFactory
-import com.embabel.agent.mcpserver.UnifiedBannerTool
+import com.embabel.agent.mcpserver.banner.ServerInfoFactory
+import com.embabel.agent.mcpserver.banner.UnifiedBannerTool
 import com.embabel.agent.mcpserver.domain.McpExecutionMode
 import com.embabel.agent.mcpserver.sync.McpPromptPublisher
 import com.embabel.agent.mcpserver.sync.McpResourcePublisher

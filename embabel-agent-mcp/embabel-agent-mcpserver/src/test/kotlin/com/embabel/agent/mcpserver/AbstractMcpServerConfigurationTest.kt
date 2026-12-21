@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.ai.tool.ToolCallbackProvider
 import org.springframework.context.ConfigurableApplicationContext
 import reactor.core.publisher.Mono
+import com.embabel.agent.mcpserver.config.AbstractMcpServerConfiguration
 
 class AbstractMcpServerConfigurationTest {
 
