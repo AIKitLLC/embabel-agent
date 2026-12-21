@@ -15,12 +15,13 @@
  */
 package com.embabel.agent.skills.support
 
-import com.embabel.agent.skills.spec.SkillDefinition
+import com.embabel.agent.skills.support.SkillDefinition
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import com.embabel.agent.skills.support.LoadedSkill
 
 class LoadedSkillFileReferenceValidationTest {
 

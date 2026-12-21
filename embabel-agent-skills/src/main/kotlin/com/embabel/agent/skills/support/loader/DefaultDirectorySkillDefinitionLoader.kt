@@ -13,16 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.support
-import com.embabel.agent.skills.spec.SkillDefinition
+package com.embabel.agent.skills.support.loader
+import com.embabel.agent.skills.support.SkillDefinition
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.dataformat.yaml.YAMLMapper
 import tools.jackson.module.kotlin.kotlinModule
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
-import com.embabel.agent.skills.support.LoadedSkill
 import java.nio.file.Path
+import com.embabel.agent.skills.support.LoadedSkill
 
 /**
  * Default implementation of [DirectorySkillDefinitionLoader].

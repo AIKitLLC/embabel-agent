@@ -14,11 +14,12 @@
  * limitations under the License.
  */
 package com.embabel.agent.skills.support
-
 import com.embabel.agent.skills.spec.SkillMetadata
+import com.fasterxml.jackson.annotation.JsonProperty
 
 import java.nio.file.Files
 import java.nio.file.Path
+import com.embabel.agent.skills.spec.InstructionFileReferenceExtractor
 
 /**
  * Types of bundled resources available in a skill directory.
@@ -200,3 +201,22 @@ data class FileReferenceValidationResult(
         val VALID = FileReferenceValidationResult(isValid = true, missingFiles = emptyList())
     }
 }
+
+/**
+ * Data class for parsing the YAML frontmatter of a SKILL.md file.
+ * Implements [SkillMetadata] for use in system prompts.
+ *
+ * This is primarily used internally by the loader for YAML deserialization.
+ *
+ * @see <a href="https://agentskills.io/specification">Agent Skills Specification</a>
+ */
+data class SkillDefinition(
+    override val name: String,
+    override val description: String,
+    override val license: String? = null,
+    override val compatibility: String? = null,
+    override val metadata: Map<String, String>? = null,
+    @field:JsonProperty("allowed-tools")
+    override val allowedTools: String? = null,
+    override val instructions: String? = null,
+) : SkillMetadata

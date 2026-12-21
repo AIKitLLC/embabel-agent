@@ -17,6 +17,7 @@ package com.embabel.agent.skills.support
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.skills.spec.InstructionFileReferenceExtractor
 
 class InstructionFileReferenceExtractorTest {
 

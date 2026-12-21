@@ -13,9 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills.support
-import com.embabel.agent.skills.support.LoadedSkill
+package com.embabel.agent.skills.support.loader
+
 import java.nio.file.Path
+import com.embabel.agent.skills.support.LoadedSkill
 
 /**
  * Loader for Agent Skills from local directories according to the specification.
