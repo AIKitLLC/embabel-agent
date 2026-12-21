@@ -16,6 +16,7 @@
 package com.embabel.agent.config.models.byok
 
 import com.embabel.agent.api.models.OpenAiModels
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredChatModel
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.model.AiModel
 import com.embabel.common.ai.model.ByRoleModelSelectionCriteria

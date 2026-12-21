@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.config.models.byok
 
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredChatModel
 import com.embabel.agent.spi.PlaceholderEmbeddingService
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.model.ByRoleModelSelectionCriteria
@@ -30,7 +31,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import com.embabel.agent.config.models.byok.config.SetupRequiredEmbeddingConfig
+import com.embabel.agent.config.models.byok.SetupRequiredEmbeddingConfig
 
 /**
  * The embedding placeholder exists so a BYOK application that uses RAG or memory starts with no

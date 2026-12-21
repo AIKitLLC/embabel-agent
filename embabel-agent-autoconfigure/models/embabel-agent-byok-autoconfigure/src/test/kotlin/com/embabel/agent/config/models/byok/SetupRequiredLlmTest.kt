@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.config.models.byok
 
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredChatModel
 import com.embabel.common.ai.model.ByNameModelSelectionCriteria
 import com.embabel.common.ai.model.ConfigurableModelProvider
 import com.embabel.common.ai.model.ConfigurableModelProviderProperties

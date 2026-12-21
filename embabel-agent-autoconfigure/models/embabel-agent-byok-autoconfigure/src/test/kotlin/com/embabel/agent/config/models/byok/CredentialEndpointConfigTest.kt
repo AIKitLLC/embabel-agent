@@ -23,6 +23,7 @@ import com.embabel.agent.api.models.GoogleGenAiModels
 import com.embabel.agent.api.models.MistralAiModels
 import com.embabel.agent.api.models.OpenAiModels
 import com.embabel.agent.autoconfigure.models.byok.AgentByokAutoConfiguration
+import com.embabel.agent.config.models.byok.placeholder.SetupRequiredChatModel
 import com.embabel.agent.openai.OpenAiCompatibleModelFactory
 import com.embabel.agent.spi.LlmService
 import com.embabel.agent.spi.support.springai.SpringAiLlmService

@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.config.models.byok.config
-
+package com.embabel.agent.config.models.byok
 import com.embabel.agent.config.models.byok.SetupRequiredLlm
 import com.embabel.agent.spi.LlmService
 import com.embabel.common.util.loggerFor
