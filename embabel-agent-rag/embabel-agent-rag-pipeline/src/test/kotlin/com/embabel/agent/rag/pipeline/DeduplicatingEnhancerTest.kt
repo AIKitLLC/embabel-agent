@@ -16,8 +16,8 @@
 package com.embabel.agent.rag.pipeline
 
 import com.embabel.agent.rag.model.Chunk
-import com.embabel.agent.rag.service.EnhancementRecommendation
-import com.embabel.agent.rag.service.EnhancementType
+import com.embabel.agent.rag.service.enhancer.EnhancementRecommendation
+import com.embabel.agent.rag.service.enhancer.EnhancementType
 import com.embabel.agent.rag.service.RagRequest
 import com.embabel.agent.rag.service.RagResponse
 import com.embabel.common.core.types.SimpleSimilaritySearchResult

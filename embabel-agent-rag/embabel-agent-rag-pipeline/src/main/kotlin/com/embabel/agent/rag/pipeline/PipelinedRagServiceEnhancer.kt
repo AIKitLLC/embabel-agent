@@ -27,6 +27,7 @@ import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.pipeline.event.InitialRequestRagPipelineEvent
 import com.embabel.agent.rag.pipeline.event.InitialResponseRagPipelineEvent
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.api.RagService
 import com.embabel.agent.rag.service.config.RagServiceEnhancerProperties
 import com.embabel.agent.rag.service.hint.HyDE
 import com.embabel.agent.rag.service.filter.hintOfType

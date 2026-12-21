@@ -15,6 +15,9 @@
  */
 package com.embabel.agent.rag.pipeline.enhancer
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.enhancer.EnhancementEstimate
+import com.embabel.agent.rag.service.enhancer.EnhancementRecommendation
+import com.embabel.agent.rag.service.enhancer.EnhancementType
 
 object DeduplicatingEnhancer : RagResponseEnhancer {
 

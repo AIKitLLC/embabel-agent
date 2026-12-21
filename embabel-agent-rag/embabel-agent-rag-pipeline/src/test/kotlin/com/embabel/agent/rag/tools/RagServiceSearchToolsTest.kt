@@ -17,6 +17,7 @@ package com.embabel.agent.rag.tools
 
 import com.embabel.agent.rag.model.Chunk
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.api.RagService
 import com.embabel.agent.rag.service.filter.ContentElementSearch
 import com.embabel.agent.rag.service.filter.EntitySearch
 import com.embabel.agent.rag.service.filter.RagRequestRefinement

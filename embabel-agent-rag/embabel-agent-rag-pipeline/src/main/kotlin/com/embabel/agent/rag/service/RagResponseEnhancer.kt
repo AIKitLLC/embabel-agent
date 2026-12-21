@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.rag.service
 
+import com.embabel.agent.rag.service.enhancer.EnhancementEstimate
+import com.embabel.agent.rag.service.enhancer.EnhancementType
 import com.embabel.common.core.types.Named
 import com.embabel.common.core.types.ZeroToOne
 
@@ -27,23 +29,6 @@ data class RagResponseEnhancement(
     val enhancementType: EnhancementType,
     // Before/after quality score delta
     val qualityImpact: ZeroToOne? = null,
-)
-
-enum class EnhancementType {
-    COMPRESSION, RERANKING, DEDUPLICATION, FILTERING,
-    ENTITY_EXTRACTION, FACT_CHECKING, QUALITY_ASSESSMENT,
-    CONTENT_SYNTHESIS, MULTIMODAL_PROCESSING, CUSTOM
-}
-
-enum class EnhancementRecommendation {
-    APPLY, SKIP, CONDITIONAL
-}
-
-data class EnhancementEstimate(
-    val expectedQualityGain: Double,
-    val estimatedLatencyMs: Long,
-    val estimatedTokenCost: Int,
-    val recommendation: EnhancementRecommendation,
 )
 
 interface RagResponseEnhancer : Named {
