@@ -29,6 +29,9 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.DatabindException
 import tools.jackson.databind.json.JsonMapper
+import com.embabel.common.ai.classification.ClassificationSpec
+import com.embabel.common.ai.classification.ClassificationRequest
+import com.embabel.common.ai.classification.classificationSpec
 
 class ClassificationSpecTest {
 

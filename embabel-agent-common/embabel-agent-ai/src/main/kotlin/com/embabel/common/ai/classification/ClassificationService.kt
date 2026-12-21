@@ -15,13 +15,14 @@
  */
 package com.embabel.common.ai.classification
 
-import com.embabel.common.ai.decision.UnsupportedDecisionException
 import com.embabel.common.ai.model.ModelMetadata
 import com.embabel.common.ai.model.ModelType
 import com.embabel.common.core.types.HasInfoString
 import com.embabel.common.util.indent
 import org.jetbrains.annotations.ApiStatus
 import tools.jackson.databind.annotation.JsonDeserialize
+import com.embabel.common.ai.classification.ClassificationSpec
+import com.embabel.common.ai.classification.ClassificationRequest
 
 /** Pure metadata for a classification model, independent of its provider client. */
 @ApiStatus.Experimental

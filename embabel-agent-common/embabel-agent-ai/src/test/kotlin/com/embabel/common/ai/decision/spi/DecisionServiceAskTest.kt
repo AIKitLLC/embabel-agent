@@ -44,6 +44,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.util.EnumSet
 import java.util.concurrent.CancellationException
+import com.embabel.common.ai.decision.spi.DecisionExecution
 
 class DecisionServiceAskTest {
 

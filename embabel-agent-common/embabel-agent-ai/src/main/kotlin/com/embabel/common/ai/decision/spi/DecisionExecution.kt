@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.common.ai.decision.spi
-
 import com.embabel.common.ai.classification.ClassificationRequest
 import com.embabel.common.ai.classification.ClassificationResult
 import com.embabel.common.ai.classification.ClassificationSpec

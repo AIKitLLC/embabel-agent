@@ -18,6 +18,10 @@ package com.embabel.common.ai.classification
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import com.embabel.common.ai.classification.ClassificationSpec
+import com.embabel.common.ai.classification.Category
+import com.embabel.common.ai.classification.ClassificationRequest
+import com.embabel.common.ai.classification.CategoryMapping
 
 class ClassificationTest {
     private val provenance = ModelProvenance("model", "provider")

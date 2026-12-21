@@ -28,6 +28,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.jetbrains.annotations.ApiStatus
 import java.util.Objects
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * The answer to one question in a decision response. There is one implementation per question

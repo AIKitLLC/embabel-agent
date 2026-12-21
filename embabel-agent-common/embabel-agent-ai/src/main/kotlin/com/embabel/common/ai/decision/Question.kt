@@ -25,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes
 import com.fasterxml.jackson.annotation.JsonTypeInfo
 import org.jetbrains.annotations.ApiStatus
 import java.util.Objects
+import com.embabel.common.ai.classification.rejectUnknownMember
 
 /**
  * Marks the receiver types of the Kotlin decision spec DSL. Inside a block with a marked
