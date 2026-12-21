@@ -21,9 +21,9 @@ import com.embabel.agent.rag.model.Chunk
 import com.embabel.agent.rag.pipeline.event.EnhancementCompletedRagPipelineEvent
 import com.embabel.agent.rag.pipeline.event.EnhancementStartingRagPipelineEvent
 import com.embabel.agent.rag.service.hint.DesiredMaxLatency
-import com.embabel.agent.rag.service.EnhancementEstimate
-import com.embabel.agent.rag.service.EnhancementRecommendation
-import com.embabel.agent.rag.service.EnhancementType
+import com.embabel.agent.rag.service.enhancer.EnhancementEstimate
+import com.embabel.agent.rag.service.enhancer.EnhancementRecommendation
+import com.embabel.agent.rag.service.enhancer.EnhancementType
 import com.embabel.agent.rag.service.QualityMetrics
 import com.embabel.agent.rag.service.RagRequest
 import com.embabel.agent.rag.service.RagResponse

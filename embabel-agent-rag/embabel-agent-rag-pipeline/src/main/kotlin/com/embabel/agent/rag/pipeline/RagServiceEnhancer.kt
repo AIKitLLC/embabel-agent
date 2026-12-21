@@ -17,7 +17,7 @@ package com.embabel.agent.rag.pipeline
 
 import com.embabel.agent.api.common.OperationContext
 import com.embabel.agent.event.RagEventListener
-import com.embabel.agent.rag.service.RagService
+import com.embabel.agent.rag.service.api.RagService
 
 /**
  * Given a RAG service, create an enhanced RAG service for use in a particular operation.

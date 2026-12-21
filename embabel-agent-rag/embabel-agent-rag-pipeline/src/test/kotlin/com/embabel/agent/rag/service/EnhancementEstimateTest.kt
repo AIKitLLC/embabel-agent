@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.rag.service
 
+import com.embabel.agent.rag.service.enhancer.EnhancementEstimate
+import com.embabel.agent.rag.service.enhancer.EnhancementRecommendation
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 

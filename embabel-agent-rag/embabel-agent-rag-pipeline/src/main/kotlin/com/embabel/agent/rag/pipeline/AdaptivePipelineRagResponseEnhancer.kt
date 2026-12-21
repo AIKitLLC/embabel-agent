@@ -19,6 +19,8 @@ import com.embabel.agent.event.RagEventListener
 import com.embabel.agent.rag.pipeline.event.EnhancementCompletedRagPipelineEvent
 import com.embabel.agent.rag.pipeline.event.EnhancementStartingRagPipelineEvent
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.enhancer.EnhancementRecommendation
+import com.embabel.agent.rag.service.enhancer.EnhancementType
 import com.embabel.agent.rag.service.filter.hintOfType
 import com.embabel.agent.rag.service.hint.DesiredMaxLatency
 import org.slf4j.LoggerFactory

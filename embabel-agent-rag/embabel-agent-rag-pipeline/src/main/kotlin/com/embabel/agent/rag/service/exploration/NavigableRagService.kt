@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.rag.service.exploration
 import com.embabel.agent.rag.model.Retrievable
-import com.embabel.agent.rag.service.RagService
+import com.embabel.agent.rag.service.api.RagService
 
 /**
  * Rag service that supports navigation in a graph of retrievable objects.
