@@ -16,6 +16,6 @@
 package com.embabel.agent.domain.library.code
 
 /**
- * Source-compatible alias for [com.embabel.coding.tools.git.SymbolSearch].
+ * Source-compatible alias for [com.embabel.coding.tools.git.model.SymbolSearch].
  */
-typealias SymbolSearch = com.embabel.coding.tools.git.SymbolSearch
+typealias SymbolSearch = com.embabel.coding.tools.git.model.SymbolSearch

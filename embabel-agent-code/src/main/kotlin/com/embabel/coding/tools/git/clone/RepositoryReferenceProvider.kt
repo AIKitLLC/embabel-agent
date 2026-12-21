@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.coding.tools.git
-
+package com.embabel.coding.tools.git.clone
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.core.AgentProcess
 import org.eclipse.jgit.api.Git
@@ -22,17 +21,9 @@ import org.eclipse.jgit.api.errors.GitAPIException
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
+import com.embabel.coding.tools.git.model.FileFormatLimits
 import kotlin.io.path.absolutePathString
-
-/**
- * Limits for file formats when reading files from a cloned repository.
- * @param fileCountLimit Limit of the number of files that will allow a PromptContributor to be returned.
- * @param fileSizeLimit Limit of the size of file that will be included in the prompt contribution.
- */
-data class FileFormatLimits(
-    val fileCountLimit: Int = 100,
-    val fileSizeLimit: Long = 200_000,
-)
+import com.embabel.coding.tools.git.clone.ClonedRepositoryReference
 
 data class RepositoryReferenceProvider(
     private val fileFormatLimits: FileFormatLimits = FileFormatLimits(),

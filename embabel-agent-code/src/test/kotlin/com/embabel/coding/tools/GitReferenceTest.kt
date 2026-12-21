@@ -15,8 +15,8 @@
  */
 package com.embabel.coding.tools
 
-import com.embabel.coding.tools.git.ClonedRepositoryReference
-import com.embabel.coding.tools.git.RepositoryReferenceProvider
+import com.embabel.coding.tools.git.clone.ClonedRepositoryReference
+import com.embabel.coding.tools.git.clone.RepositoryReferenceProvider
 import com.embabel.common.util.loggerFor
 import org.eclipse.jgit.api.Git
 import org.eclipse.jgit.storage.file.WindowCacheConfig
