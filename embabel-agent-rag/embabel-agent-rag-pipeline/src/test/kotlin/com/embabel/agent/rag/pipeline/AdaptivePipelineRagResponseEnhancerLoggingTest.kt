@@ -30,6 +30,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.toJavaDuration
+import com.embabel.agent.rag.pipeline.enhancer.DeduplicatingEnhancer
 
 /** Verifies [AdaptivePipelineRagResponseEnhancer] latency-budget skip logs expose the enhancer and numeric timings. */
 class AdaptivePipelineRagResponseEnhancerLoggingTest {

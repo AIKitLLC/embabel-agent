@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
+import com.embabel.agent.rag.pipeline.enhancer.DeduplicatingEnhancer
 
 /** Verifies [DeduplicatingEnhancer] metadata and first-occurrence ordering by chunk ID. */
 class DeduplicatingEnhancerTest {

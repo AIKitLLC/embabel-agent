@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import com.embabel.agent.rag.pipeline.enhancer.FilterEnhancer
 
 /** Verifies [FilterEnhancer] metadata plus threshold, ranking, top-K, and no-op result handling. */
 class FilterEnhancerTest {

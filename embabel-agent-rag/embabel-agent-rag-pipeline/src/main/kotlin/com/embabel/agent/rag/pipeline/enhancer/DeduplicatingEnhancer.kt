@@ -13,30 +13,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.pipeline
-
+package com.embabel.agent.rag.pipeline.enhancer
 import com.embabel.agent.rag.service.*
 
-/**
- * Filter out sub-par results. Runs at the end
- * after reranking.
- */
-object FilterEnhancer : RagResponseEnhancer {
+object DeduplicatingEnhancer : RagResponseEnhancer {
 
-    override val name: String = "filter"
+    override val name: String = "dedupe"
 
     override val enhancementType: EnhancementType
-        get() = EnhancementType.FILTERING
+        get() = EnhancementType.DEDUPLICATION
 
     override fun enhance(response: RagResponse): RagResponse {
-        val filteredResults = response.results.filter {
-            it.score >= response.request.similarityThreshold
-        }.sortedByDescending { it.score }
-            .take(response.request.topK)
-        return if (filteredResults == response.results) {
+        val dedupedResults = response.results.distinctBy { it.match.id }
+        // TODO add count metadata so we know which were duplicated
+        return if (dedupedResults.size == response.results.size) {
             response
         } else {
-            response.copy(results = filteredResults)
+            response.copy(results = dedupedResults)
         }
     }
 
