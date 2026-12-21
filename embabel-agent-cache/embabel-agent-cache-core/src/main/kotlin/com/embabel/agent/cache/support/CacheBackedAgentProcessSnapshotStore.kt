@@ -19,14 +19,12 @@ import com.embabel.agent.cache.AgentCacheRegion
 import com.embabel.agent.cache.CacheCapability
 import com.embabel.agent.cache.CacheCapabilityException
 import com.embabel.agent.cache.CachedValue
-import com.embabel.agent.core.AgentProcessStatusCode
+import com.embabel.agent.cache.support.persistence.SnapshotCacheCodec
 import com.embabel.agent.core.persistence.AgentProcessPersistenceException
 import com.embabel.agent.spi.persistence.AgentProcessSnapshotStore
 import com.embabel.agent.spi.persistence.SerializedAgentProcessSnapshot
 import com.embabel.agent.spi.persistence.StoredSnapshotMetadata
 import org.slf4j.LoggerFactory
-import org.springframework.http.MediaType
-import java.time.Instant
 
 /**
  * [AgentProcessSnapshotStore] backed by any [AgentCacheRegion].
@@ -80,10 +78,10 @@ class CacheBackedAgentProcessSnapshotStore(
         // in place and report the child under both parents. Costs one extra read;
         // avoidable if AgentCacheRegion.replace ever returns the previous value.
         val stored = region.get(snapshot.processId)
-        if (stored != null && stored.metadata[PARENT_ID] != snapshot.parentId) {
+        if (stored != null && stored.metadata[SnapshotCacheCodec.PARENT_ID] != snapshot.parentId) {
             throw AgentProcessPersistenceException(
                 "Parent of process [${snapshot.processId}] changed from " +
-                        "[${stored.metadata[PARENT_ID]}] to [${snapshot.parentId}]. " +
+                        "[${stored.metadata[SnapshotCacheCodec.PARENT_ID]}] to [${snapshot.parentId}]. " +
                         "Process parentage is immutable; this is a caller error or a reused process id."
             )
         }
@@ -91,7 +89,7 @@ class CacheBackedAgentProcessSnapshotStore(
         val applied = region.replace(
             key = snapshot.processId,
             expectedVersion = expectedVersion,
-            value = snapshot.toCachedValue(),
+            value = SnapshotCacheCodec.toCachedValue(snapshot),
         )
         if (!applied) {
             throw AgentProcessPersistenceException(
@@ -109,7 +107,7 @@ class CacheBackedAgentProcessSnapshotStore(
     }
 
     override fun findLatestByProcessId(processId: String): SerializedAgentProcessSnapshot? =
-        region.get(processId)?.toSnapshot()
+        region.get(processId)?.let { SnapshotCacheCodec.toSnapshot(it, region.name) }
 
     override fun findByParentId(parentId: String): List<SerializedAgentProcessSnapshot> =
         parentIndex.members(parentId)
@@ -120,50 +118,10 @@ class CacheBackedAgentProcessSnapshotStore(
         // an error: delete is idempotent.
         region.get(processId)
             ?.metadata
-            ?.get(PARENT_ID)
+            ?.get(SnapshotCacheCodec.PARENT_ID)
             ?.let { parentIndex.remove(it, processId) }
         region.remove(processId)
     }
-
-    private fun SerializedAgentProcessSnapshot.toCachedValue(): CachedValue =
-        CachedValue(
-            payload = payload,
-            version = version,
-            contentType = contentType.toString(),
-            metadata = buildMap {
-                put(PROCESS_ID, processId)
-                parentId?.let { put(PARENT_ID, it) }
-                put(AGENT_NAME, agentName)
-                put(STATUS, status.name)
-                put(CREATED_AT, createdAt.toString())
-                put(UPDATED_AT, updatedAt.toString())
-                // Namespace caller metadata so it cannot collide with header keys.
-                metadata.forEach { (key, value) -> put("$USER_PREFIX$key", value) }
-            },
-        )
-
-    private fun CachedValue.toSnapshot(): SerializedAgentProcessSnapshot =
-        SerializedAgentProcessSnapshot(
-            processId = require(PROCESS_ID),
-            parentId = metadata[PARENT_ID],
-            agentName = require(AGENT_NAME),
-            status = AgentProcessStatusCode.valueOf(require(STATUS)),
-            version = version,
-            contentType = MediaType.parseMediaType(contentType),
-            payload = payload,
-            createdAt = Instant.parse(require(CREATED_AT)),
-            updatedAt = Instant.parse(require(UPDATED_AT)),
-            metadata = metadata
-                .filterKeys { it.startsWith(USER_PREFIX) }
-                .mapKeys { (key, _) -> key.removePrefix(USER_PREFIX) },
-        )
-
-    private fun CachedValue.require(key: String): String =
-        metadata[key]
-            ?: throw AgentProcessPersistenceException(
-                "Snapshot in region [${region.name}] is missing required metadata [$key]. " +
-                        "The stored entry was not written by this store, or the payload format changed."
-            )
 
     companion object {
 
@@ -171,13 +129,5 @@ class CacheBackedAgentProcessSnapshotStore(
          * Index name for parent-to-child process resolution.
          */
         const val PARENT_INDEX = "by-parent-id"
-
-        private const val PROCESS_ID = "embabel.snapshot.processId"
-        private const val PARENT_ID = "embabel.snapshot.parentId"
-        private const val AGENT_NAME = "embabel.snapshot.agentName"
-        private const val STATUS = "embabel.snapshot.status"
-        private const val CREATED_AT = "embabel.snapshot.createdAt"
-        private const val UPDATED_AT = "embabel.snapshot.updatedAt"
-        private const val USER_PREFIX = "embabel.user."
     }
 }
