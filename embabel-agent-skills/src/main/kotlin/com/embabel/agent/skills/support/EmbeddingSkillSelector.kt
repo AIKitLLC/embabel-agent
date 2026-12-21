@@ -13,9 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills
-
-import com.embabel.agent.skills.support.LoadedSkill
+package com.embabel.agent.skills.support
 import com.embabel.common.ai.model.EmbeddingService
 import com.embabel.common.ai.prompt.PromptContributor
 import org.slf4j.LoggerFactory
@@ -33,7 +31,7 @@ data class RetrievedSkill(
  * Chooses skills by SEMANTIC SIMILARITY, for callers that want to inject a skill's
  * instructions into a prompt rather than offer the skill to the model as a tool.
  *
- * The existing activation path ([Skills.asIndividualReferences]) is a decision the LLM
+ * The existing activation path (`Skills.asIndividualReferences`) is a decision the LLM
  * makes: it reads skill descriptions, picks one, calls it, then reads the body. That
  * costs a turn and a judgement — and the judgement is exactly what a small model gets
  * wrong, because a model confident in a wrong answer never reaches for help. Selecting
@@ -125,14 +123,6 @@ class EmbeddingSkillSelector @JvmOverloads constructor(
         skills: List<LoadedSkill>,
         role: String = GUIDANCE_ROLE,
     ): PromptContributor = PromptContributor.dynamic({ guidanceFor(query, skills) }, role)
-
-    /** As [contributorFor], over a whole [Skills] library. */
-    @JvmOverloads
-    fun contributorFor(
-        query: String,
-        skills: Skills,
-        role: String = GUIDANCE_ROLE,
-    ): PromptContributor = contributorFor(query, skills.skills, role)
 
     private fun vectorFor(skill: LoadedSkill): FloatArray =
         cache.computeIfAbsent(skill.description) { embeddingService.embed(it) }
