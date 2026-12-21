@@ -13,11 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.skills
+package com.embabel.agent.skills.support
 
 /**
- * Source-compatible alias for [com.embabel.agent.skills.spec.SkillFrontMatterFormatter].
- * Keeping the contract in `com.embabel.agent.skills.spec` preserves one-way package dependencies
- * (`skills -> support -> spec`) without circular imports.
+ * Convenient filter that allows loading many skills and filtering
+ * out those we don't want.
  */
-typealias SkillFrontMatterFormatter = com.embabel.agent.skills.spec.SkillFrontMatterFormatter
+fun interface SkillFilter {
+
+    fun accept(skill: LoadedSkill): Boolean
+
+    companion object {
+
+        /**
+         * Return skills that don't have scripts
+         */
+        val WITHOUT_SCRIPTS = SkillFilter { skill ->
+            skill.listResources(ResourceType.SCRIPTS).isEmpty()
+        }
+
+    }
+}

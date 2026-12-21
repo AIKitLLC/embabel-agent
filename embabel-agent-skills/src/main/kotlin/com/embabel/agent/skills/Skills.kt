@@ -17,13 +17,14 @@ package com.embabel.agent.skills
 
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.api.reference.LlmReference
-import com.embabel.agent.api.tool.LoopMemo
 import com.embabel.agent.api.tool.Tool
-import com.embabel.agent.api.tool.ToolCallContext
 import com.embabel.agent.skills.script.NoOpExecutionEngine
 import com.embabel.agent.skills.script.SkillScriptExecutionEngine
+import com.embabel.agent.skills.script.SkillActivationTool
 import com.embabel.agent.skills.script.getScriptTools
+import com.embabel.agent.skills.spec.SkillFrontMatterFormatter
 import com.embabel.agent.skills.support.LoadedSkill
+import com.embabel.agent.skills.support.SkillFilter
 import com.embabel.agent.skills.support.ResourceType
 import com.embabel.agent.skills.support.metadata.ClaudeFrontMatterFormatter
 import com.embabel.agent.skills.support.DefaultDirectorySkillDefinitionLoader
@@ -31,26 +32,6 @@ import com.embabel.agent.skills.support.DirectorySkillDefinitionLoader
 import com.embabel.agent.skills.support.github.GitHubSkillDefinitionLoader
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ConcurrentHashMap
-
-/**
- * Convenient filter that allows loading many skills and filtering
- * out those we don't want.
- */
-fun interface SkillFilter {
-
-    fun accept(skill: LoadedSkill): Boolean
-
-    companion object {
-
-        /**
-         * Return skills that don't have scripts
-         */
-        val WITHOUT_SCRIPTS = SkillFilter { skill ->
-            skill.listResources(ResourceType.SCRIPTS).isEmpty()
-        }
-
-    }
-}
 
 /**
  * Programming model for bringing Agent Skills into a PromptRunner.
@@ -325,7 +306,14 @@ data class Skills @JvmOverloads constructor(
             LlmReference.of(
                 name = skill.name,
                 description = skill.description,
-                tools = listOf<Tool>(SkillActivationTool(skill)) +
+                tools = listOf<Tool>(
+                    SkillActivationTool(
+                        skill = skill,
+                        activatorDescriptionTail = activatorDescriptionTail,
+                        scriptExecutionEngine = scriptExecutionEngine,
+                        activatedSkillNames = activatedSkillNames,
+                    ),
+                ) +
                         skill.getScriptTools(scriptExecutionEngine),
                 notes = "",
             )
@@ -347,97 +335,6 @@ data class Skills @JvmOverloads constructor(
 
         return perSkill + sharedRef
     }
-
-    /**
-     * Plain [Tool] returned for each loaded skill. The tool's `name` and
-     * `description` come from the skill's frontmatter — this is what the
-     * LLM sees in its catalog. Calling the tool returns the skill body
-     * (instructions + resource manifest + script-tool names) as the tool
-     * result. No unfold, no preamble, no swap.
-     *
-     * **Loop-scoped repeat suppression.** A naive persistent activation tool
-     * (no swap, no removal) creates a loop trap: the LLM treats it as a
-     * gateway, calls it repeatedly with API-shaped args
-     * (`{"owner":"x","repo":"y"}`) and gets the same body each time, hoping
-     * a different shape will produce data. The fix is two-pronged:
-     *
-     * 1. The `description` carries an explicit "no args, one call" cue
-     *    so the LLM doesn't see this as a parameterised gateway.
-     * 2. On the second+ call within a single agentic loop (per
-     *    [ToolCallContext.LOOP_ID_KEY]) the tool returns a stern
-     *    short-circuit message instead of re-emitting the body — explicitly
-     *    redirecting the LLM to call `execute_javascript` / etc per the
-     *    body it already received in the prior tool result.
-     *
-     * The body remains in the LLM's conversation history from the first
-     * call, so re-emitting on every repeat would just waste tokens AND
-     * reinforce the wrong mental model.
-     */
-    private inner class SkillActivationTool(private val skill: LoadedSkill) : Tool {
-
-        /**
-         * Per-loop dedup: if the LLM calls this activation tool a second
-         * time within the same agentic loop, return a stern short-circuit
-         * instead of re-emitting the body. See [LoopMemo].
-         */
-        private val activations = LoopMemo()
-
-        override val definition = Tool.Definition(
-            name = sanitizeToolName(skill.name),
-            description = """
-                ${skill.description}
-
-                $activatorDescriptionTail
-            """.trimIndent(),
-            inputSchema = Tool.InputSchema.empty(),
-        )
-
-        override fun call(input: String): Tool.Result =
-            call(input, ToolCallContext.EMPTY)
-
-        override fun call(input: String, context: ToolCallContext): Tool.Result {
-            activatedSkillNames.add(skill.name)
-            if (!activations.firstTimeIn(context)) {
-                return Tool.Result.text(
-                    """
-                        Skill '${skill.name}' was already activated this turn — its
-                        instructions are in your previous tool result. To actually
-                        perform the operation the user asked for, call execute_javascript
-                        (or execute_python / a script tool) per those instructions.
-                        Do NOT call this tool again.
-                    """.trimIndent()
-                )
-            }
-            return Tool.Result.text(skillBody(skill))
-        }
-    }
-
-    /**
-     * Build the body returned when the LLM activates a skill. Mirrors what
-     * [activate] returns, but as a pure function (no `activatedSkillNames`
-     * side effect — that's tracked at the call site).
-     */
-    private fun skillBody(skill: LoadedSkill): String {
-        val activationText = skill.getActivationText()
-        val scriptTools = skill.getScriptTools(scriptExecutionEngine)
-        if (scriptTools.isEmpty()) return activationText
-        return """
-            |$activationText
-            |
-            |## Available Script Tools
-            |The following script tools can be used for this skill:
-            |${scriptTools.joinToString("\n") { "- ${it.definition.name}" }}
-        """.trimMargin()
-    }
-
-    /**
-     * Lower-case + replace `-` with `_`. Mirrors the sanitization the
-     * framework applies when wrapping a skill in an [com.embabel.agent.api.tool.progressive.UnfoldingTool]
-     * via [LlmReference.toolPrefix], so existing prompts and acceptance
-     * tests that reference e.g. `github_workflows` keep matching.
-     */
-    private fun sanitizeToolName(name: String): String =
-        name.replace('-', '_').lowercase()
 
     /**
      * Match by canonical form: case-insensitive, hyphens and underscores
