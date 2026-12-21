@@ -41,7 +41,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.parallel.ResourceLock
 import org.slf4j.LoggerFactory
 import java.util.EnumSet
-import com.embabel.common.ai.decision.spi.execution.DecisionExecution
+import com.embabel.common.ai.decision.DecisionExecution
 
 @ResourceLock("DecisionContentCapture")
 class DecisionExecutionLoggingTest {
