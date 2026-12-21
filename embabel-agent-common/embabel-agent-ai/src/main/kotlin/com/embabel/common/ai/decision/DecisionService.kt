@@ -17,7 +17,7 @@ package com.embabel.common.ai.decision
 
 import com.embabel.common.ai.classification.ClassificationService
 import com.embabel.common.ai.classification.ClassificationServiceMetadata
-import com.embabel.common.ai.decision.spi.DecisionExecution
+import com.embabel.common.ai.decision.spi.execution.DecisionExecution
 import com.embabel.common.ai.model.ModelType
 import org.jetbrains.annotations.ApiStatus
 import tools.jackson.databind.annotation.JsonDeserialize

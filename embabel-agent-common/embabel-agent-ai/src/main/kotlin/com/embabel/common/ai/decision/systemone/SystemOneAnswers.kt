@@ -31,8 +31,8 @@ import com.embabel.common.ai.decision.RatingQuestionSpec
 import com.embabel.common.ai.decision.RatingResult
 import com.embabel.common.ai.decision.RatingScore
 import com.embabel.common.ai.decision.RatingStatistic
-import com.embabel.common.ai.decision.spi.DecisionResponseAssembler
-import com.embabel.common.ai.decision.spi.DecisionResponseAssembler.Anomaly
+import com.embabel.common.ai.decision.spi.assembler.DecisionResponseAssembler
+import com.embabel.common.ai.decision.spi.assembler.DecisionResponseAssembler.Anomaly
 import tools.jackson.databind.JsonNode
 
 private const val HALF = 0.5
