@@ -23,6 +23,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.util.Optional
+import com.embabel.common.ai.converters.schema.node.parseJsonSchema
+import com.embabel.common.ai.converters.schema.node.schemaType
+import com.embabel.common.ai.converters.schema.node.requiredFieldNames
+import com.embabel.common.ai.converters.schema.hasUnsupportedJsonSchemaKeywords
 
 /** The text values of an array node, such as a `type` union. */
 internal fun JsonNode.stringItems(): List<String> = values().map { it.asString() }
