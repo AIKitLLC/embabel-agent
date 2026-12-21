@@ -31,6 +31,9 @@ import org.springframework.ai.converter.StructuredOutputConverter
 import org.slf4j.MarkerFactory
 import org.springframework.core.ParameterizedTypeReference
 import java.lang.reflect.Type
+import com.embabel.common.ai.converters.text.fixMalformedEscapedQuotes
+import com.embabel.common.ai.converters.schema.normalizeRequiredFields
+import com.embabel.common.ai.converters.schema.JsonSchemaNormalizer.isKotlinNullableWithoutDefault
 
 /**
  * Exposes a raw JSON Schema for converters that can describe their target type.

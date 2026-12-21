@@ -15,6 +15,8 @@
  */
 package com.embabel.common.ai.converters;
 
+import com.embabel.common.ai.converters.EnumAsOneOf;
+import com.embabel.common.ai.converters.EnumConstantDescriptionProvider;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;

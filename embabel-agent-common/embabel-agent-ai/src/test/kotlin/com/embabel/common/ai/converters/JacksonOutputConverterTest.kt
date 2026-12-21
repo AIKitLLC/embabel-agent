@@ -41,6 +41,12 @@ import com.networknt.schema.SpecificationVersion
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import com.embabel.common.ai.converters.text.fixMalformedEscapedQuotes
+import com.embabel.common.ai.converters.SchemaGeneratorCustomizer
+import com.embabel.common.ai.converters.EnumAsOneOf
+import com.embabel.common.ai.converters.EnumConstantDescriptionProvider
+import com.embabel.common.ai.converters.schema.node.requiredFieldNames
+import com.embabel.common.ai.converters.schema.node.itemsNode
 
 class JacksonOutputConverterTest {
 

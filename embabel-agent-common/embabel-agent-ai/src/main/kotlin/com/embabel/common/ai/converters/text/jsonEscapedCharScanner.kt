@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.converters
-
+package com.embabel.common.ai.converters.text
 /**
  * Fix malformed JSON where the LLM has incorrectly escaped quote characters
  * that should be JSON string delimiters.

@@ -17,6 +17,7 @@ package com.embabel.common.ai.converters
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import com.embabel.common.ai.converters.text.JsonResponseText
 
 class JsonResponseTextTest {
     @Test

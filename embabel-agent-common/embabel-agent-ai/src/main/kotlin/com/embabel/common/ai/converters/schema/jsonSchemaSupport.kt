@@ -13,15 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.converters
-
+package com.embabel.common.ai.converters.schema
+import com.embabel.common.ai.converters.schema.node.additionalPropertiesNode
+import com.embabel.common.ai.converters.schema.node.itemsNode
+import com.embabel.common.ai.converters.schema.node.propertiesNode
+import com.embabel.common.ai.converters.schema.node.schemaType
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.JavaType
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.introspect.BeanPropertyDefinition
-import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode
 import jakarta.validation.constraints.NotNull
 import java.lang.reflect.Field
@@ -36,8 +38,6 @@ import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 
 private val logger = LoggerFactory.getLogger("com.embabel.common.ai.converters.jsonSchemaSupport")
-
-private val jsonSchemaObjectMapper = JsonMapper.builder().build()
 
 private val unsupportedJsonSchemaKeywords = setOf(
     "\$ref",
@@ -55,51 +55,7 @@ private val unsupportedJsonSchemaKeywords = setOf(
     "contains",
 )
 
-private val schemaPropertyMetadataCache = ConcurrentHashMap<Class<*>, Map<String, SchemaPropertyMetadata>>()
-
-private val kotlinNullableWithoutDefaultCache = ConcurrentHashMap<Class<*>, Set<String>>()
-
-/**
- * Parse JSON Schema text into a [JsonNode].
- *
- * Returns `null` when the input is not valid JSON.
- */
-fun parseJsonSchema(schema: String): JsonNode? =
-    runCatching { jsonSchemaObjectMapper.readTree(schema) }.getOrNull()
-
-/**
- * Return the schema `type` value if present.
- */
-fun JsonNode.schemaType(): String? = get("type")?.let { if (it.isArray) null else it.asString() }
-
-/**
- * Return the `properties` node if present.
- *
- * This is a raw JSON Schema access helper. It does not interpret provider rules.
- */
-fun JsonNode.propertiesNode(): JsonNode? = get("properties")
-
-/**
- * Return the `required` property names declared by the schema.
- *
- * Non-text entries are ignored.
- */
-fun JsonNode.requiredFieldNames(): Set<String> =
-    get("required")
-        ?.takeIf { it.isArray }
-        ?.mapNotNull { if (it.isString) it.asString() else null }
-        ?.toSet()
-        .orEmpty()
-
-/**
- * Return the `additionalProperties` node if present.
- */
-fun JsonNode.additionalPropertiesNode(): JsonNode? = get("additionalProperties")
-
-/**
- * Return the `items` node if present.
- */
-fun JsonNode.itemsNode(): JsonNode? = get("items")
+// Caches live in JsonSchemaNormalizer below.
 
 /**
  * Normalize the schema's `required` arrays from trusted type metadata.
@@ -117,9 +73,15 @@ fun JsonNode.itemsNode(): JsonNode? = get("items")
 fun JsonNode.normalizeRequiredFields(type: java.lang.reflect.Type, objectMapper: ObjectMapper): JsonNode =
     apply {
         val javaType = objectMapper.typeFactory.constructType(type)
-        normalizeRequiredFields(this, javaType, objectMapper, this, Collections.newSetFromMap(IdentityHashMap()))
+        JsonSchemaNormalizer.normalizeRequiredFields(this, javaType, objectMapper, this, Collections.newSetFromMap(IdentityHashMap()))
         logger.debug("Normalized schema for {}: {}", type.typeName, this)
     }
+
+internal object JsonSchemaNormalizer {
+
+    private val schemaPropertyMetadataCache = ConcurrentHashMap<Class<*>, Map<String, SchemaPropertyMetadata>>()
+
+    private val kotlinNullableWithoutDefaultCache = ConcurrentHashMap<Class<*>, Set<String>>()
 
 /**
  * Walk the generated schema tree and normalize object `required` arrays from trusted type metadata.
@@ -134,7 +96,7 @@ fun JsonNode.normalizeRequiredFields(type: java.lang.reflect.Type, objectMapper:
  *
  * This keeps the schema-compatible subset small and predictable while avoiding repeated reflection work.
  */
-private fun normalizeRequiredFields(
+internal fun normalizeRequiredFields(
     schemaNode: JsonNode,
     javaType: JavaType,
     objectMapper: ObjectMapper,
@@ -402,6 +364,8 @@ private data class SchemaPropertyMetadata(
     val childType: JavaType?,
     val kotlinNullableWithoutDefault: Boolean = false,
 )
+
+}
 
 /**
  * True when the schema node contains keywords that are not part of the conservative
