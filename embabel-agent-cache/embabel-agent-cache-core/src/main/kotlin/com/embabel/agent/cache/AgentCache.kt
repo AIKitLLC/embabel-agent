@@ -171,39 +171,10 @@ interface AgentCacheIndex {
 /**
  * An opaque, versioned payload stored in a region.
  *
- * The cache layer never interprets [payload]. Callers that need to filter or
- * index without deserializing should promote the relevant fields into
- * [metadata], which backends with native query support may index.
- *
- * @param payload serialized bytes
- * @param version monotonic version used for optimistic concurrency by
- * [AgentCacheRegion.replace]
- * @param contentType media type of [payload], for example `application/json`
- * @param metadata small string-valued attributes describing the payload
+ * Moved to the model sub-package; this typealias preserves source
+ * compatibility for Kotlin callers.
  */
-data class CachedValue(
-    val payload: ByteArray,
-    val version: Long,
-    val contentType: String,
-    val metadata: Map<String, String> = emptyMap(),
-) {
-
-    override fun equals(other: Any?): Boolean =
-        this === other ||
-                other is CachedValue &&
-                version == other.version &&
-                contentType == other.contentType &&
-                payload.contentEquals(other.payload) &&
-                metadata == other.metadata
-
-    override fun hashCode(): Int {
-        var result = payload.contentHashCode()
-        result = 31 * result + version.hashCode()
-        result = 31 * result + contentType.hashCode()
-        result = 31 * result + metadata.hashCode()
-        return result
-    }
-}
+typealias CachedValue = com.embabel.agent.cache.model.CachedValue
 
 /**
  * Region names used by the framework.
