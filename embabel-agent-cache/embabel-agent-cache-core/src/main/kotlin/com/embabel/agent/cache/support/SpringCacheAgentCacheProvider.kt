@@ -15,14 +15,12 @@
  */
 package com.embabel.agent.cache.support
 
-import com.embabel.agent.cache.AgentCacheIndex
 import com.embabel.agent.cache.AgentCacheProvider
 import com.embabel.agent.cache.AgentCacheRegion
 import com.embabel.agent.cache.CacheCapability
 import com.embabel.agent.cache.CacheCapabilityException
 import com.embabel.agent.cache.CacheRegionConfig
-import com.embabel.agent.cache.CachedValue
-import org.springframework.cache.Cache
+import com.embabel.agent.cache.support.spring.SpringCacheAgentCacheRegion
 import org.springframework.cache.CacheManager
 import java.util.concurrent.ConcurrentHashMap
 
@@ -86,107 +84,5 @@ class SpringCacheAgentCacheProvider(
         const val NAME = "spring-cache"
 
         private val SUPPORTED = setOf(CacheCapability.SECONDARY_INDEX)
-    }
-}
-
-/**
- * [AgentCacheRegion] over a single Spring [Cache].
- *
- * Index entries share the underlying cache with data entries and are namespaced
- * by [INDEX_KEY_PREFIX], which is therefore reserved.
- */
-internal class SpringCacheAgentCacheRegion(
-    private val cache: Cache,
-) : AgentCacheRegion {
-
-    override val name: String get() = cache.name
-
-    override val capabilities: Set<CacheCapability> = setOf(CacheCapability.SECONDARY_INDEX)
-
-    /**
-     * Per-key locks making read-modify-write correct within this JVM. Cross-node
-     * races remain possible; see the provider documentation.
-     */
-    private val locks = ConcurrentHashMap<String, Any>()
-
-    override fun get(key: String): CachedValue? =
-        cache.get(key, CachedValue::class.java)
-
-    override fun put(key: String, value: CachedValue) {
-        cache.put(key, value)
-    }
-
-    override fun replace(
-        key: String,
-        expectedVersion: Long?,
-        value: CachedValue,
-    ): Boolean =
-        synchronized(locks.computeIfAbsent(key) { Any() }) {
-            if (get(key)?.version != expectedVersion) {
-                false
-            } else {
-                put(key, value)
-                true
-            }
-        }
-
-    override fun remove(key: String) {
-        cache.evict(key)
-        locks.remove(key)
-    }
-
-    override fun clear() {
-        cache.clear()
-        locks.clear()
-    }
-
-    override fun index(name: String): AgentCacheIndex = SpringCacheAgentCacheIndex(name)
-
-    /**
-     * Set-valued index emulated as one companion entry per index key.
-     */
-    private inner class SpringCacheAgentCacheIndex(
-        override val name: String,
-    ) : AgentCacheIndex {
-
-        override fun add(indexKey: String, memberKey: String) {
-            mutate(indexKey) { it + memberKey }
-        }
-
-        override fun remove(indexKey: String, memberKey: String) {
-            mutate(indexKey) { it - memberKey }
-        }
-
-        override fun members(indexKey: String): Set<String> =
-            cache.get(entryKey(indexKey), IndexEntry::class.java)?.members ?: emptySet()
-
-        private fun mutate(
-            indexKey: String,
-            change: (Set<String>) -> Set<String>,
-        ) {
-            val key = entryKey(indexKey)
-            synchronized(locks.computeIfAbsent(key) { Any() }) {
-                val updated = change(members(indexKey))
-                if (updated.isEmpty()) {
-                    cache.evict(key)
-                } else {
-                    cache.put(key, IndexEntry(updated))
-                }
-            }
-        }
-
-        private fun entryKey(indexKey: String): String = "$INDEX_KEY_PREFIX$name:$indexKey"
-    }
-
-    internal data class IndexEntry(
-        val members: Set<String>,
-    )
-
-    companion object {
-
-        /**
-         * Reserved key prefix for emulated index entries. Data keys must not use it.
-         */
-        const val INDEX_KEY_PREFIX = "embabel.idx:"
     }
 }
