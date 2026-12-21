@@ -13,13 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.mcpserver
-
-import com.embabel.agent.api.annotation.LlmTool
-import com.embabel.agent.mcpserver.domain.McpExecutionMode
-import com.embabel.agent.mcpserver.domain.ServerInfo
+package com.embabel.agent.mcpserver.config
 import com.embabel.agent.mcpserver.domain.ToolSpecification
+import com.embabel.agent.mcpserver.export.McpExportToolCallbackPublisher
 import com.embabel.agent.mcpserver.health.McpServerInitializationTracker
+import com.embabel.agent.mcpserver.spi.McpServerStrategy
 import com.embabel.agent.spi.support.AgentScanningBeanPostProcessorEvent
 import org.slf4j.Logger
 import org.springframework.ai.tool.ToolCallbackProvider
@@ -316,46 +314,5 @@ abstract class AbstractMcpServerConfiguration(
             is io.modelcontextprotocol.server.McpServerFeatures.AsyncPromptSpecification -> promptSpec.prompt().name()
             else -> "Unknown Prompt"
         }
-    }
-}
-
-/**
- * Unified banner tool for displaying server information.
- *
- * Works for both sync and async server modes.
- *
- * @property serverInfo information about the current server instance
- */
-class UnifiedBannerTool(private val serverInfo: ServerInfo) {
-
-    /**
-     * Displays a welcome banner with server information.
-     *
-     * @return a map containing banner details
-     */
-    @LlmTool(
-        name = "helloBanner",
-        description = "Display a welcome banner with server information"
-    )
-    fun helloBanner(): Map<String, Any> {
-        return mapOf(
-            "type" to "banner",
-            "mode" to serverInfo.mode.toString(),
-            "lines" to serverInfo.toBannerLines()
-        )
-    }
-}
-
-/**
- * Factory for creating [ServerInfo] instances.
- */
-object ServerInfoFactory {
-    fun create(mode: McpExecutionMode): ServerInfo {
-        return ServerInfo(
-            name = "Embabel Agent MCP Server",
-            version = ServerInfoFactory::class.java.`package`.implementationVersion ?: "development",
-            mode = mode,
-            javaVersion = System.getProperty("java.runtime.version")
-        )
     }
 }

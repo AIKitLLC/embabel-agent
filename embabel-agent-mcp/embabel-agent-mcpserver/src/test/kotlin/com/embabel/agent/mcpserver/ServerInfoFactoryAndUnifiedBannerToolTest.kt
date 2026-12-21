@@ -20,6 +20,8 @@ import com.embabel.agent.mcpserver.domain.ServerInfo
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.*
 import java.time.Instant
+import com.embabel.agent.mcpserver.banner.UnifiedBannerTool
+import com.embabel.agent.mcpserver.banner.ServerInfoFactory
 
 class ServerInfoFactoryTest {
 
