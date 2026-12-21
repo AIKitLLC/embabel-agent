@@ -25,6 +25,7 @@ import org.springframework.ai.chat.prompt.ChatOptions
 import org.springframework.ai.openai.OpenAiChatOptions
 import org.springframework.ai.openai.OpenAiChatModel.ResponseFormat
 import io.mockk.mockk
+import com.embabel.agent.config.models.openai.structuredoutput.OpenAiNativeStructuredOutputConfigurer
 
 class OpenAiNativeStructuredOutputConfigurerTest {
 

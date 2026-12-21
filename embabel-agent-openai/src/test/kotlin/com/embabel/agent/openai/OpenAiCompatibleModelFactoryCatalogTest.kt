@@ -19,7 +19,7 @@ import com.embabel.agent.api.models.DeepSeekModels
 import com.embabel.agent.api.models.OpenAiModels
 import com.embabel.agent.config.models.openai.OpenAiApiFormat
 import com.embabel.agent.config.models.openai.OpenAiModelLoader
-import com.embabel.agent.config.models.openai.OpenAiResponsesChatModel
+import com.embabel.agent.config.models.openai.responses.OpenAiResponsesChatModel
 import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.PricingModel
