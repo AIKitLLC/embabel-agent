@@ -27,6 +27,10 @@ import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.pipeline.event.InitialRequestRagPipelineEvent
 import com.embabel.agent.rag.pipeline.event.InitialResponseRagPipelineEvent
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.config.RagServiceEnhancerProperties
+import com.embabel.agent.rag.service.hint.HyDE
+import com.embabel.agent.rag.service.filter.hintOfType
+import com.embabel.agent.rag.service.hint.ResultCompression
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import com.embabel.agent.rag.pipeline.enhancer.ChunkMergingEnhancer

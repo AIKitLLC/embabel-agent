@@ -17,7 +17,7 @@ package com.embabel.agent.rag.pipeline.support
 
 import com.embabel.agent.api.common.Ai
 import com.embabel.agent.rag.pipeline.HyDEQueryGenerator
-import com.embabel.agent.rag.service.HyDE
+import com.embabel.agent.rag.service.hint.HyDE
 import com.embabel.agent.rag.service.RagRequest
 import com.embabel.common.ai.model.LlmOptions
 import org.slf4j.LoggerFactory

@@ -17,7 +17,7 @@ package com.embabel.agent.rag.tools
 
 import com.embabel.agent.api.common.PromptRunner
 import com.embabel.agent.rag.service.RagResponse
-import com.embabel.agent.rag.service.RagResponseSummarizer
+import com.embabel.agent.rag.service.support.RagResponseSummarizer
 
 class PromptRunnerRagResponseSummarizer(
     val promptRunner: PromptRunner,
