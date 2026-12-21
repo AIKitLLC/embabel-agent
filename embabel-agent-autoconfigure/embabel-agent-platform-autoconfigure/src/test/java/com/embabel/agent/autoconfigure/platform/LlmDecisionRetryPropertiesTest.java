@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.autoconfigure.platform;
 
+import com.embabel.agent.autoconfigure.platform.LlmDecisionServicesAutoConfiguration.LlmDecisionRetryProperties;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.autoconfigure.platform;
 
+import com.embabel.agent.autoconfigure.platform.mcp.AgentPlatformAutoConfigurationFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;

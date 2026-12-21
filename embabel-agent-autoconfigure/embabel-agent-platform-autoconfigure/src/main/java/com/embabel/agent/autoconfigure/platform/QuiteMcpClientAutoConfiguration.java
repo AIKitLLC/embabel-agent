@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.autoconfigure.platform;
-
 import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;

@@ -25,6 +25,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
 
 
@@ -32,10 +34,34 @@ import org.springframework.context.annotation.Import;
  * Bootstraps Agent Platform Configuration, Tools Configuration, and Rag Service Configuration
  */
 @AutoConfiguration
+@ConfigurationPropertiesScan(
+        basePackages = {
+                "com.embabel.agent.api",
+                "com.embabel.agent.core",
+                "com.embabel.agent.experimental",
+                "com.embabel.agent.prompt",
+                "com.embabel.agent.spi",
+                "com.embabel.agent.test",
+                "com.embabel.agent.tools",
+                "com.embabel.agent.web"
+        }
+)
+@ComponentScan(
+        basePackages = {
+                "com.embabel.agent.api",
+                "com.embabel.agent.core",
+                "com.embabel.agent.experimental",
+                "com.embabel.agent.prompt",
+                "com.embabel.agent.spi",
+                "com.embabel.agent.test",
+                "com.embabel.agent.tools",
+                "com.embabel.agent.web"
+        }
+)
 @ImportAutoConfiguration({
         QuiteMcpClientAutoConfiguration.class
 })
-@Import({CommonPlatformPropertiesLoader.class, ScanConfiguration.class, AgentPlatformConfiguration.class, ToolGroupsConfiguration.class, EmbeddingTrackingConfiguration.class,})
+@Import({CommonPlatformPropertiesLoader.class, AgentPlatformConfiguration.class, ToolGroupsConfiguration.class, EmbeddingTrackingConfiguration.class,})
 public class AgentPlatformAutoConfiguration {
     final private static Logger logger = LoggerFactory.getLogger(AgentPlatformAutoConfiguration.class);
 
@@ -47,4 +73,15 @@ public class AgentPlatformAutoConfiguration {
     public void logEvent() {
         logger.info("AgentPlatformAutoConfiguration about to be processed...");
     }
+
+    /**
+     * Kept nested here because {@code META-INF/spring.factories} registers the filter by
+     * fully-qualified class name ({@code ...platform.AgentPlatformAutoConfigurationFilter});
+     * Spring's {@code ClassUtils.forName} resolves that name to this nested class. The
+     * implementation lives in the {@code mcp} sub-package.
+     */
+    public static class AgentPlatformAutoConfigurationFilter
+            extends com.embabel.agent.autoconfigure.platform.mcp.AgentPlatformAutoConfigurationFilter {
+    }
 }
+

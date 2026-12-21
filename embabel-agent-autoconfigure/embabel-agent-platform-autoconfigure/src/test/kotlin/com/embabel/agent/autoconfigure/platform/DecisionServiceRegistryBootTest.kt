@@ -41,6 +41,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.context.annotation.Bean
 import java.util.function.Supplier
+import com.embabel.agent.autoconfigure.platform.DecisionServiceRegistryAutoConfiguration
 
 /**
  * Boots the platform configuration with the decision autoconfigurations, and reaches a prompted

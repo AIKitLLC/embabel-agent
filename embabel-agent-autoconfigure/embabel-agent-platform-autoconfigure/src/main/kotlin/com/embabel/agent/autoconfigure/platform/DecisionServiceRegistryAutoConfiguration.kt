@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 package com.embabel.agent.autoconfigure.platform
-
 import com.embabel.common.ai.autoconfig.ProviderInitialization
 import com.embabel.common.ai.classification.ClassificationService
 import com.embabel.common.ai.decision.spi.DecisionContentCapture

@@ -19,6 +19,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import com.embabel.agent.autoconfigure.platform.LlmDecisionServicesAutoConfiguration.LlmDecisionRetryProperties
 import com.embabel.agent.core.internal.LlmOperations
 import com.embabel.agent.spi.LlmService
 import com.embabel.agent.spi.decision.LlmDecisionServiceFactory
@@ -67,6 +68,7 @@ import org.springframework.context.annotation.Primary
 import org.springframework.context.annotation.Scope
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Supplier
+import com.embabel.agent.autoconfigure.platform.DecisionServiceRegistryAutoConfiguration
 
 class DecisionServiceRegistryAutoConfigurationTest {
 
