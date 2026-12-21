@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.decision.spi.execution
+package com.embabel.common.ai.decision
 import com.embabel.common.ai.classification.ClassificationRequest
 import com.embabel.common.ai.decision.spi.DecisionContentCapture
 import com.embabel.common.ai.decision.spi.DelegatingDecisionService
