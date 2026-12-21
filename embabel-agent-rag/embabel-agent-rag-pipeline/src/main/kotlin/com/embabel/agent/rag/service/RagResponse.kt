@@ -18,6 +18,7 @@ package com.embabel.agent.rag.service
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.core.types.SimilarityResult
 import java.time.Instant
+import com.embabel.agent.rag.service.QualityMetrics
 
 
 

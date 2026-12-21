@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.tools
-
+package com.embabel.agent.rag.tools.support
 import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.rag.model.Retrievable
 

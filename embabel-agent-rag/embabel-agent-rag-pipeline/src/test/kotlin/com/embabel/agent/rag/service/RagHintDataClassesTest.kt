@@ -15,6 +15,10 @@
  */
 package com.embabel.agent.rag.service
 
+import com.embabel.agent.rag.service.hint.DesiredMaxLatency
+import com.embabel.agent.rag.service.hint.HyDE
+import com.embabel.agent.rag.service.hint.RagHint
+import com.embabel.agent.rag.service.hint.ResultCompression
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.time.Duration

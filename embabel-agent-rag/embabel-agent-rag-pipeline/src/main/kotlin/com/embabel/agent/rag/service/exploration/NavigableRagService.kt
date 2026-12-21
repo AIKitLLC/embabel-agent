@@ -13,14 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.service
-
+package com.embabel.agent.rag.service.exploration
 import com.embabel.agent.rag.model.Retrievable
-import com.embabel.agent.rag.service.exploration.ExplorationRequest
-
-typealias ExplorationRequest = com.embabel.agent.rag.service.exploration.ExplorationRequest
-typealias DepthExplorationRequest = com.embabel.agent.rag.service.exploration.DepthExplorationRequest
-typealias PathsExplorationRequest = com.embabel.agent.rag.service.exploration.PathsExplorationRequest
+import com.embabel.agent.rag.service.RagService
 
 /**
  * Rag service that supports navigation in a graph of retrievable objects.

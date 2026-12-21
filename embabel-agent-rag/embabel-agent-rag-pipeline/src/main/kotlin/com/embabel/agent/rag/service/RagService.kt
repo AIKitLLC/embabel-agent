@@ -52,27 +52,26 @@ interface RagService : Described, HasInfoString {
                 description = description,
             )
         }
-    }
-}
 
+        private data class EmptyRagService(
+            override val name: String,
+            override val description: String,
+        ) : RagService {
 
-private data class EmptyRagService(
-    override val name: String,
-    override val description: String,
-) : RagService {
+            override fun search(ragRequest: RagRequest): RagResponse {
+                return RagResponse(
+                    request = ragRequest,
+                    service = name,
+                    results = emptyList(),
+                )
+            }
 
-    override fun search(ragRequest: RagRequest): RagResponse {
-        return RagResponse(
-            request = ragRequest,
-            service = name,
-            results = emptyList(),
-        )
-    }
-
-    override fun infoString(
-        verbose: Boolean?,
-        indent: Int,
-    ): String {
-        return "Empty RAG service: $name".indent(indent)
+            override fun infoString(
+                verbose: Boolean?,
+                indent: Int,
+            ): String {
+                return "Empty RAG service: $name".indent(indent)
+            }
+        }
     }
 }

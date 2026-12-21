@@ -20,7 +20,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.embabel.agent.event.RagEventListener
-import com.embabel.agent.rag.service.DesiredMaxLatency
+import com.embabel.agent.rag.service.hint.DesiredMaxLatency
 import com.embabel.agent.rag.service.RagRequest
 import com.embabel.agent.rag.service.RagResponse
 import org.junit.jupiter.api.Test

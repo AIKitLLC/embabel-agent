@@ -16,7 +16,6 @@
 package com.embabel.agent.rag.tools
 
 import com.embabel.agent.api.annotation.LlmTool
-import com.embabel.agent.rag.service.toRequest
 import com.embabel.common.util.loggerFor
 
 /**

@@ -16,13 +16,12 @@
 package com.embabel.agent.rag.tools
 
 import com.embabel.agent.rag.service.*
+import com.embabel.agent.rag.service.filter.ContentElementSearch
+import com.embabel.agent.rag.service.filter.EntitySearch
+import com.embabel.agent.rag.service.filter.RagRequestRefinement
+import com.embabel.agent.rag.service.hint.RagHint
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.core.types.ZeroToOne
-@Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
-data class DualShotConfig(
-    val summaryWords: Int = 100,
-)
-
 /**
  * Operations for RAG use as an LLM tool. Options are immutable and stable.
  * @param ragService the RagService to use for retrieval
@@ -44,6 +43,11 @@ data class RagOptions @JvmOverloads constructor(
     val retrievableResultsFormatter: RetrievableResultsFormatter = SimpleRetrievableResultsFormatter,
     val dualShot: DualShotConfig? = null,
 ) : RagRequestRefinement<RagOptions> {
+
+    @Deprecated("RAG pipeline is legacy. Use agentic RAG via ToolishRag.")
+    data class DualShotConfig(
+        val summaryWords: Int = 100,
+    )
 
     override fun withHint(hint: RagHint): RagOptions {
         return this.copy(hints = hints + hint)
@@ -67,6 +71,17 @@ data class RagOptions @JvmOverloads constructor(
 
     fun withDualShot(dualShot: DualShotConfig): RagOptions {
         return copy(dualShot = dualShot)
+    }
+
+    fun toRequest(query: String): RagRequest {
+        return RagRequest(
+            query = query,
+            similarityThreshold = similarityThreshold,
+            topK = topK,
+            hints = hints,
+            contentElementSearch = contentElementSearch,
+            entitySearch = entitySearch,
+        )
     }
 
 }

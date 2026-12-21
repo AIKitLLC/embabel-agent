@@ -15,6 +15,7 @@
  */
 package com.embabel.agent.rag.tools
 
+import com.embabel.agent.rag.tools.RagOptions.DualShotConfig
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 

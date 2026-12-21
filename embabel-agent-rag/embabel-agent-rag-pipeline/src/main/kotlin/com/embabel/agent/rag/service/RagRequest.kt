@@ -26,27 +26,6 @@ import com.embabel.common.core.types.Timestamped
 import com.embabel.common.core.types.ZeroToOne
 import java.time.Instant
 
-typealias RetrievalFilters<T> = com.embabel.agent.rag.service.filter.RetrievalFilters<T>
-typealias RagRequestRefinement<T> = com.embabel.agent.rag.service.filter.RagRequestRefinement<T>
-typealias ContentElementSearch = com.embabel.agent.rag.service.filter.ContentElementSearch
-typealias EntitySearch = com.embabel.agent.rag.service.filter.EntitySearch
-typealias TypedEntitySearch = com.embabel.agent.rag.service.filter.TypedEntitySearch
-
-inline fun <reified T : RagHint> RagRequestRefinement<*>.hintOfType(): T? {
-    return hintOfType(T::class.java)
-}
-
-fun RagRequestRefinement<*>.toRequest(query: String): RagRequest {
-    return RagRequest(
-        query = query,
-        similarityThreshold = similarityThreshold,
-        topK = topK,
-        hints = hints,
-        contentElementSearch = contentElementSearch,
-        entitySearch = entitySearch,
-    )
-}
-
 /**
  * RAG request.
  * Contains a query and parameters for similarity search.

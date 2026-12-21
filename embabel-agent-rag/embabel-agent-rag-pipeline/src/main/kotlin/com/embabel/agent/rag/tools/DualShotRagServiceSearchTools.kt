@@ -18,8 +18,7 @@ package com.embabel.agent.rag.tools
 import com.embabel.agent.api.annotation.LlmTool
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.rag.service.RagResponse
-import com.embabel.agent.rag.service.RagResponseSummarizer
-import com.embabel.agent.rag.service.toRequest
+import com.embabel.agent.rag.service.support.RagResponseSummarizer
 import com.embabel.common.util.loggerFor
 
 /**

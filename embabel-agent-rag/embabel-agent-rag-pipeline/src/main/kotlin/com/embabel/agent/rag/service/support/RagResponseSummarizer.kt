@@ -13,9 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.service
+package com.embabel.agent.rag.service.support
 
-typealias RagHint = com.embabel.agent.rag.service.hint.RagHint
-typealias ResultCompression = com.embabel.agent.rag.service.hint.ResultCompression
-typealias DesiredMaxLatency = com.embabel.agent.rag.service.hint.DesiredMaxLatency
-typealias HyDE = com.embabel.agent.rag.service.hint.HyDE
+import com.embabel.agent.rag.service.RagResponse
+
+interface RagResponseSummarizer {
+    fun summarize(ragResponse: RagResponse): String
+}
