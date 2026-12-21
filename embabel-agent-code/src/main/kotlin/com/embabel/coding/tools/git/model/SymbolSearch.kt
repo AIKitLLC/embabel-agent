@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.coding.tools.git
-
+package com.embabel.coding.tools.git.model
 import com.embabel.agent.api.common.Asyncer
 import com.embabel.agent.tools.file.PatternSearch
 

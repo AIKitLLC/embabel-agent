@@ -17,6 +17,7 @@ package com.embabel.coding.tools.git
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.coding.tools.git.model.FileFormatLimits
 
 class FileFormatLimitsTest {
 

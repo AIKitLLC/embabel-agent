@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.coding.tools.git
-
+package com.embabel.coding.tools.git.clone
 import com.embabel.agent.api.reference.LlmReference
 import com.embabel.agent.tools.file.DefaultFileReadLog
 import com.embabel.agent.tools.file.FileReadLog
@@ -27,6 +26,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
+import com.embabel.coding.tools.git.model.FileFormatLimits
+import com.embabel.coding.tools.git.model.SymbolSearch
 
 /**
  * Reference to a cloned Git repository with automatic cleanup capabilities.
