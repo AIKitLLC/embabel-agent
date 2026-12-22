@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.net.URI
 import org.springframework.util.MimeType
-import com.embabel.agent.rag.ingestion.fetch.FetchResult
+import com.embabel.agent.rag.ingestion.fetch.api.FetchResult
 import com.embabel.agent.rag.ingestion.fetch.RoutingContentFetcher
 
 class RoutingContentFetcherTest {

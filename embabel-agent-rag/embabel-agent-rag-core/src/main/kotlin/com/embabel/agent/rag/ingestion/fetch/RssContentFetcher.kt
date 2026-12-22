@@ -18,6 +18,8 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import org.slf4j.LoggerFactory
 import org.springframework.util.MimeType
+import com.embabel.agent.rag.ingestion.fetch.api.FetchResult
+import com.embabel.agent.rag.ingestion.fetch.api.ContentFetcher
 
 /**
  * Strategy for resolving an article URL to its RSS feed URL.
