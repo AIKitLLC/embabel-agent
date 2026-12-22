@@ -15,11 +15,11 @@
  */
 package com.embabel.agent.rag.ingestion
 
-import com.embabel.agent.rag.ingestion.policy.AlwaysRefreshContentRefreshPolicy
+import com.embabel.agent.rag.ingestion.policy.impl.AlwaysRefreshContentRefreshPolicy
 import com.embabel.agent.rag.ingestion.policy.ContentRefreshPolicy
 import com.embabel.agent.rag.ingestion.policy.NeverRefreshExistingDocumentContentPolicy
-import com.embabel.agent.rag.ingestion.policy.TtlContentRefreshPolicy
-import com.embabel.agent.rag.ingestion.policy.UrlSpecificContentRefreshPolicy
+import com.embabel.agent.rag.ingestion.policy.impl.TtlContentRefreshPolicy
+import com.embabel.agent.rag.ingestion.policy.impl.UrlSpecificContentRefreshPolicy
 import com.embabel.agent.rag.model.MaterializedDocument
 import com.embabel.agent.rag.model.NavigableDocument
 import com.embabel.agent.rag.store.ChunkingContentElementRepository

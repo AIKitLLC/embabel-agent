@@ -13,8 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.ingestion.policy
+package com.embabel.agent.rag.ingestion.policy.impl
 
+import com.embabel.agent.rag.ingestion.policy.ContentRefreshPolicy
 import com.embabel.agent.rag.model.NavigableDocument
 import com.embabel.agent.rag.store.ChunkingContentElementRepository
 import org.slf4j.LoggerFactory
