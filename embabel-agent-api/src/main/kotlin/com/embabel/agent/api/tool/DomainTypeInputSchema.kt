@@ -126,11 +126,13 @@ internal class DomainTypeInputSchema(
 
     private fun buildSchemaMap(params: List<Tool.Parameter>): Map<String, Any> {
         val properties = mutableMapOf<String, Any>()
+        val required = ArrayList<String>()
         params.forEach { param ->
             properties[param.name] = buildParameterSchema(param)
+            if (param.required) {
+                required.add(param.name)
+            }
         }
-
-        val required = params.filter { it.required }.map { it.name }
 
         val schema = mutableMapOf<String, Any>(
             "type" to "object",
@@ -183,12 +185,14 @@ internal class DomainTypeInputSchema(
         // For OBJECT types with nested properties
         if (param.type == Tool.ParameterType.OBJECT && !param.properties.isNullOrEmpty()) {
             val nestedProperties = mutableMapOf<String, Any>()
+            val nestedRequired = ArrayList<String>()
             param.properties.forEach { nested ->
                 nestedProperties[nested.name] = buildParameterSchema(nested)
+                if (nested.required) {
+                    nestedRequired.add(nested.name)
+                }
             }
             propMap["properties"] = nestedProperties
-
-            val nestedRequired = param.properties.filter { it.required }.map { it.name }
             if (nestedRequired.isNotEmpty()) {
                 propMap["required"] = nestedRequired
             }

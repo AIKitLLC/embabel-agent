@@ -496,9 +496,18 @@ interface Tool : ToolInfo {
             function: java.util.function.Function<I, O>,
         ): Tool = super.fromFunction(name, description, inputType, outputType, metadata, objectMapper, function)
 
+        /**
+         * Shared, thread-safe mapper used by the convenience overloads below.
+         * Hoisted out of the call path so repeated tool discovery does not
+         * allocate a fresh [ObjectMapper] on every invocation.
+         */
+        private val defaultObjectMapper: ObjectMapper by lazy {
+            tools.jackson.module.kotlin.jacksonObjectMapper()
+        }
+
         @JvmStatic
         fun fromInstance(instance: Any): List<Tool> =
-            super.fromInstance(instance, tools.jackson.module.kotlin.jacksonObjectMapper())
+            super.fromInstance(instance, defaultObjectMapper)
 
         @JvmStatic
         override fun fromInstance(
@@ -508,7 +517,7 @@ interface Tool : ToolInfo {
 
         @JvmStatic
         fun safelyFromInstance(instance: Any): List<Tool> =
-            super.safelyFromInstance(instance, tools.jackson.module.kotlin.jacksonObjectMapper())
+            super.safelyFromInstance(instance, defaultObjectMapper)
 
         @JvmStatic
         override fun safelyFromInstance(
@@ -728,11 +737,13 @@ private data class SimpleInputSchema(
 
     private fun buildSchemaMap(params: List<Tool.Parameter>): Map<String, Any> {
         val properties = mutableMapOf<String, Any>()
+        val required = ArrayList<String>()
         params.forEach { param ->
             properties[param.name] = buildParameterSchema(param)
+            if (param.required) {
+                required.add(param.name)
+            }
         }
-
-        val required = params.filter { it.required }.map { it.name }
 
         val schema = mutableMapOf<String, Any>(
             "type" to "object",
@@ -789,12 +800,14 @@ private data class SimpleInputSchema(
         // For OBJECT types with nested properties, add them recursively
         if (param.type == Tool.ParameterType.OBJECT && !param.properties.isNullOrEmpty()) {
             val nestedProperties = mutableMapOf<String, Any>()
+            val nestedRequired = ArrayList<String>()
             param.properties.forEach { nested ->
                 nestedProperties[nested.name] = buildParameterSchema(nested)
+                if (nested.required) {
+                    nestedRequired.add(nested.name)
+                }
             }
             propMap["properties"] = nestedProperties
-
-            val nestedRequired = param.properties.filter { it.required }.map { it.name }
             if (nestedRequired.isNotEmpty()) {
                 propMap["required"] = nestedRequired
             }

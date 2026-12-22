@@ -30,6 +30,12 @@ object ProgressTool {
 
     private val logger = LoggerFactory.getLogger(ProgressTool::class.java)
 
+    /**
+     * Reused thread-safe mapper. Hoisted out of the hot invocation path
+     * to avoid constructing a new ObjectMapper per tool call.
+     */
+    private val objectMapper = tools.jackson.databind.ObjectMapper()
+
     const val NAME = "progress"
 
     fun create(): Tool = Tool.of(
@@ -39,7 +45,7 @@ object ProgressTool {
             Tool.Parameter.string("status", "Short progress message describing what you're currently doing"),
         ),
     ) { input ->
-        val parsed = tools.jackson.databind.ObjectMapper().readTree(input)
+        val parsed = objectMapper.readTree(input)
         val status = parsed.get("status")?.asString()
             ?: return@of Tool.Result.error("Missing 'status' parameter")
 

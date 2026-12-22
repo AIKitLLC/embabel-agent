@@ -90,7 +90,7 @@ interface TypedToolFactory {
         outputType: Class<O>,
         metadata: Tool.Metadata,
         function: Function<I, O>,
-    ): Tool = fromFunction(name, description, inputType, outputType, metadata, jacksonObjectMapper(), function)
+    ): Tool = fromFunction(name, description, inputType, outputType, metadata, toolObjectMapper, function)
 
     /**
      * Create a tool with strongly typed input and output with custom ObjectMapper (Java-friendly).
@@ -132,7 +132,7 @@ inline fun <reified I : Any, reified O : Any> TypedToolFactory.fromFunction(
     name: String,
     description: String,
     metadata: Tool.Metadata = Tool.Metadata.DEFAULT,
-    objectMapper: ObjectMapper = jacksonObjectMapper(),
+    objectMapper: ObjectMapper = toolObjectMapper,
     noinline function: (I) -> O,
 ): Tool = fromFunction(
     name = name,

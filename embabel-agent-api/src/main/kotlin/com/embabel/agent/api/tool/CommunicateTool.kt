@@ -19,6 +19,7 @@ import com.embabel.agent.api.channel.MessageOutputChannelEvent
 import com.embabel.agent.core.AgentProcess
 import com.embabel.chat.AssistantMessage
 import org.slf4j.LoggerFactory
+import tools.jackson.databind.ObjectMapper
 
 /**
  * Tool that allows an LLM to send a persistent message to the user.
@@ -34,6 +35,12 @@ object CommunicateTool {
 
     private val logger = LoggerFactory.getLogger(CommunicateTool::class.java)
 
+    /**
+     * Reused thread-safe mapper. Hoisted out of the hot invocation path
+     * to avoid constructing a new ObjectMapper per tool call.
+     */
+    private val objectMapper = ObjectMapper()
+
     const val NAME = "communicate"
 
     fun create(): Tool = Tool.of(
@@ -46,7 +53,7 @@ object CommunicateTool {
             Tool.Parameter.string("message", "The message to send to the user"),
         ),
     ) { input ->
-        val parsed = tools.jackson.databind.ObjectMapper().readTree(input)
+        val parsed = objectMapper.readTree(input)
         val message = parsed.get("message")?.asString()
             ?: return@of Tool.Result.error("Missing 'message' parameter")
 

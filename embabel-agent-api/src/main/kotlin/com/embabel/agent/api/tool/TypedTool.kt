@@ -16,7 +16,6 @@
 package com.embabel.agent.api.tool
 
 import tools.jackson.databind.ObjectMapper
-import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.util.function.Function
 
 /**
@@ -52,7 +51,7 @@ open class TypedTool<I : Any, O : Any>(
     protected val inputType: Class<I>,
     protected val outputType: Class<O>,
     override val metadata: Tool.Metadata = Tool.Metadata.DEFAULT,
-    protected val objectMapper: ObjectMapper = jacksonObjectMapper(),
+    protected val objectMapper: ObjectMapper = toolObjectMapper,
     private val function: Function<I, O>,
 ) : Tool {
 
