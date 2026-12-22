@@ -25,6 +25,8 @@ import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.javaField
 import kotlin.reflect.jvm.javaGetter
 import kotlin.reflect.jvm.javaType
+import java.lang.reflect.Field
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * InputSchema implementation that generates JSON schema from a Class type.
@@ -38,6 +40,18 @@ class TypeBasedInputSchema(
 
     companion object {
         private val objectMapper = ObjectMapper()
+
+        // Reflection metadata is expensive and type-derived data is immutable for a given
+        // KClass/Class, so cache it once per type instead of re-resolving on every schema build.
+        private val memberPropertiesCache =
+            ConcurrentHashMap<KClass<*>, List<KProperty1<out Any, *>>>()
+        private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
+
+        private fun cachedMemberProperties(kClass: KClass<*>): List<KProperty1<out Any, *>> =
+            memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
+
+        private fun cachedDeclaredFields(type: Class<*>): List<Field> =
+            declaredFieldsCache.computeIfAbsent(type) { it.declaredFields.toList() }
 
         @JvmStatic
         fun of(type: Class<*>): TypeBasedInputSchema = TypeBasedInputSchema(type)
@@ -162,7 +176,7 @@ class TypeBasedInputSchema(
             }
 
             val kClass = type.kotlin
-            for (prop in kClass.memberProperties) {
+            for (prop in cachedMemberProperties(kClass)) {
                 // Use javaType to get the full generic type (e.g., List<String> not just List)
                 val javaType = prop.returnType.javaType
                 parameterInfos.add(
@@ -177,7 +191,7 @@ class TypeBasedInputSchema(
         } catch (e: Exception) {
             // Fallback for non-Kotlin classes or reflection failures
             // For Java classes, try to get generic type info from fields
-            for (field in type.declaredFields) {
+            for (field in cachedDeclaredFields(type)) {
                 if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
                 parameterInfos.add(
                     VictoolsSchemaGenerator.ParameterInfo(
@@ -205,7 +219,7 @@ class TypeBasedInputSchema(
             }
 
             val kClass = type.kotlin
-            for (prop in kClass.memberProperties) {
+            for (prop in cachedMemberProperties(kClass)) {
                 val propType = (prop.returnType.javaType as? Class<*>) ?: Any::class.java
                 params.add(
                     Tool.Parameter(

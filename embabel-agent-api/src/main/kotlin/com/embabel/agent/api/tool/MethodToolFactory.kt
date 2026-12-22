@@ -33,6 +33,13 @@ import kotlin.reflect.full.functions
 import kotlin.reflect.full.hasAnnotation
 
 /**
+ * Shared, thread-safe mapper used by tool factory convenience overloads.
+ * Hoisted out of the default-argument hot path so repeated tool construction
+ * does not allocate a fresh [ObjectMapper] per invocation.
+ */
+val toolObjectMapper: ObjectMapper by lazy { jacksonObjectMapper() }
+
+/**
  * Factory interface for creating tools from annotated methods.
  * Extended by [Tool.Companion] to provide [Tool.fromMethod], [Tool.fromInstance], etc.
  */
@@ -50,7 +57,7 @@ interface MethodToolFactory {
     fun fromMethod(
         instance: Any,
         method: KFunction<*>,
-        objectMapper: ObjectMapper = jacksonObjectMapper(),
+        objectMapper: ObjectMapper = toolObjectMapper,
     ): Tool {
         val annotation = method.findAnnotation<LlmTool>()
             ?: throw IllegalArgumentException(
@@ -77,7 +84,7 @@ interface MethodToolFactory {
     fun fromMethod(
         instance: Any,
         method: Method,
-        objectMapper: ObjectMapper = jacksonObjectMapper(),
+        objectMapper: ObjectMapper = toolObjectMapper,
     ): Tool {
         val annotation = method.getAnnotation(LlmTool::class.java)
             ?: throw IllegalArgumentException(
@@ -106,7 +113,7 @@ interface MethodToolFactory {
      */
     fun fromInstance(
         instance: Any,
-        objectMapper: ObjectMapper = jacksonObjectMapper(),
+        objectMapper: ObjectMapper = toolObjectMapper,
     ): List<Tool> {
         // A CGLIB proxy's own class never carries the @LlmTool annotations -- they're on the
         // class it subclasses. Reflect over that target class, but still invoke on the proxy
@@ -150,7 +157,7 @@ interface MethodToolFactory {
      */
     fun safelyFromInstance(
         instance: Any,
-        objectMapper: ObjectMapper = jacksonObjectMapper(),
+        objectMapper: ObjectMapper = toolObjectMapper,
     ): List<Tool> {
         return try {
             fromInstance(instance, objectMapper)
