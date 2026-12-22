@@ -26,6 +26,7 @@ import org.springframework.beans.factory.support.BeanDefinitionBuilder
 import org.springframework.beans.factory.support.DefaultListableBeanFactory
 import java.time.LocalDate
 import java.util.function.Function
+import com.embabel.common.ai.autoconfig.catalog.DecisionModelsRegistrar
 
 class DecisionModelsRegistrarTest {
 

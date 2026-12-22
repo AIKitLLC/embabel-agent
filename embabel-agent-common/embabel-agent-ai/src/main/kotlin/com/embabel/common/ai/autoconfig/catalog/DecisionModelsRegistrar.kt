@@ -13,8 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.autoconfig
-
+package com.embabel.common.ai.autoconfig.catalog
+import com.embabel.common.ai.autoconfig.LlmAutoConfigMetadata
+import com.embabel.common.ai.autoconfig.ProviderInitialization
+import com.embabel.common.ai.autoconfig.RegisteredModel
 import com.embabel.common.ai.decision.DecisionService
 import com.embabel.common.ai.model.DecisionServiceRegistry
 import org.jetbrains.annotations.ApiStatus
