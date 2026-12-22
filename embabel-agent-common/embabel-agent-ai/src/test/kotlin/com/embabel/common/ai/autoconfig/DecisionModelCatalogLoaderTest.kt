@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.DefaultResourceLoader
 import java.time.LocalDate
+import com.embabel.common.ai.autoconfig.catalog.DecisionModelCatalogLoader
 
 class DecisionModelCatalogLoaderTest {
 
