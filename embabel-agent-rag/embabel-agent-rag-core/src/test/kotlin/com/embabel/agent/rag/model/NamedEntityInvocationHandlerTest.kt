@@ -25,6 +25,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import com.embabel.agent.rag.model.relationship.RelationshipDirection
+import com.embabel.agent.rag.model.relationship.deriveRelationshipName
 
 class NamedEntityInvocationHandlerTest {
 

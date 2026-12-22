@@ -23,6 +23,8 @@ import tools.jackson.databind.ObjectMapper
 import io.swagger.v3.oas.annotations.media.Schema
 import org.slf4j.LoggerFactory
 import java.lang.reflect.Proxy
+import com.embabel.agent.rag.model.RelationshipNavigator
+import com.embabel.agent.rag.model.NamedEntityInvocationHandler
 
 /**
  * Storage format for named entities.
