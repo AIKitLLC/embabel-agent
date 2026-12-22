@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.store
-
+package com.embabel.agent.rag.store.chunking
 import com.embabel.agent.rag.ingestion.ChunkTransformer
 import com.embabel.agent.rag.ingestion.ContentChunker
 import com.embabel.agent.rag.model.Chunk
@@ -27,6 +26,7 @@ import org.slf4j.LoggerFactory
 import com.embabel.agent.rag.store.embedding.EmbeddingBatchGenerator
 import com.embabel.agent.rag.store.embedding.EmbeddingBatchResult
 import com.embabel.agent.rag.store.embedding.EmbeddingIncompleteException
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
 
 /**
  * Convenience base class for [ChunkingContentElementRepository] implementations.

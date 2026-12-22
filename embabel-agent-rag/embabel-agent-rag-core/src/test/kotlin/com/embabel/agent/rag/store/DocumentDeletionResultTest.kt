@@ -17,6 +17,7 @@ package com.embabel.agent.rag.store
 
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.store.repository.DocumentDeletionResult
 
 class DocumentDeletionResultTest {
 

@@ -16,7 +16,17 @@
 package com.embabel.agent.rag.store
 
 /**
- * Compatibility alias for [com.embabel.agent.rag.store.embedding.EmbeddingIncompleteException].
- * The canonical type now lives in the `embedding` subpackage.
+ * Compatibility aliases for the repository contracts that now live in the cohesive
+ * subpackages [com.embabel.agent.rag.store.repository],
+ * [com.embabel.agent.rag.store.chunking] and [com.embabel.agent.rag.store.embedding].
+ *
+ * They keep the historical `com.embabel.agent.rag.store` FQNs resolvable for downstream
+ * modules while the canonical declarations live in the subpackages.
  */
+typealias ContentElementRepositoryInfo = com.embabel.agent.rag.store.repository.ContentElementRepositoryInfo
+
+typealias DocumentDeletionResult = com.embabel.agent.rag.store.repository.DocumentDeletionResult
+
+typealias AbstractChunkingContentElementRepository = com.embabel.agent.rag.store.chunking.AbstractChunkingContentElementRepository
+
 typealias EmbeddingIncompleteException = com.embabel.agent.rag.store.embedding.EmbeddingIncompleteException

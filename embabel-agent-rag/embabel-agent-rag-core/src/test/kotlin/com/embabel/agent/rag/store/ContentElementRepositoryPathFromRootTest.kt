@@ -21,6 +21,8 @@ import com.embabel.agent.rag.model.LeafSection
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.util.*
+import com.embabel.agent.rag.store.repository.ContentElementRepositoryInfo
+import com.embabel.agent.rag.store.repository.ContentElementRepository
 
 /**
  * Tests for the default pathFromRoot method in ContentElementRepository.

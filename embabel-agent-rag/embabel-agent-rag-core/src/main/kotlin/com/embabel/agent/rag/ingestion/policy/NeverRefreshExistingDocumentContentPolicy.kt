@@ -16,7 +16,7 @@
 package com.embabel.agent.rag.ingestion.policy
 
 import com.embabel.agent.rag.model.NavigableDocument
-import com.embabel.agent.rag.store.ChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
 
 /**
  * Never refresh an existing document. Existing documents

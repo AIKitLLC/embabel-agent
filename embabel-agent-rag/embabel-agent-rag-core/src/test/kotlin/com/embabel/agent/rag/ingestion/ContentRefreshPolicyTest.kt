@@ -22,8 +22,8 @@ import com.embabel.agent.rag.ingestion.policy.impl.TtlContentRefreshPolicy
 import com.embabel.agent.rag.ingestion.policy.impl.UrlSpecificContentRefreshPolicy
 import com.embabel.agent.rag.model.MaterializedDocument
 import com.embabel.agent.rag.model.NavigableDocument
-import com.embabel.agent.rag.store.ChunkingContentElementRepository
-import com.embabel.agent.rag.store.DocumentDeletionResult
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.DocumentDeletionResult
 import io.mockk.*
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.*
