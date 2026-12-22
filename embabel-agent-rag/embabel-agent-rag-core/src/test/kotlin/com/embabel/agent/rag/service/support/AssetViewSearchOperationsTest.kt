@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import com.embabel.agent.rag.service.support.search.AssetViewSearchOperations
+import com.embabel.agent.rag.service.support.search.AssetRetrievable
 
 class AssetViewSearchOperationsTest {
 

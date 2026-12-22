@@ -16,7 +16,6 @@
 package com.embabel.agent.rag.service.support
 
 import com.embabel.agent.rag.service.support.math.Bm25Normalization as MathBm25Normalization
-import com.embabel.agent.rag.service.support.math.TextMath as MathTextMath
 import com.embabel.agent.rag.service.support.math.VectorMath as MathVectorMath
 
 /** Compatibility aliases for math helpers moved to [com.embabel.agent.rag.service.support.math]. */
@@ -24,6 +23,3 @@ typealias Bm25Normalization = MathBm25Normalization
 
 /** Compatibility alias for math helpers moved to [com.embabel.agent.rag.service.support.math]. */
 typealias VectorMath = MathVectorMath
-
-/** Compatibility alias for math helpers moved to [com.embabel.agent.rag.service.support.math]. */
-typealias TextMath = MathTextMath
