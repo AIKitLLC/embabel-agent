@@ -101,6 +101,16 @@ jobs:
           t_start=$(date +%s)
           t_upstream=0
           upstream_source="n/a"
+          # Scrub poisoned negative-cache markers (*.lastUpdated) so transient Maven Central 429/503s never break downstream PR runs (cf. #50985879411)
+          find "${HOME}/.m2/repository" -name '*.lastUpdated' -delete 2>/dev/null || true
+          MAVEN_HTTP_RETRY_FLAGS=(
+            -Daether.transport.http.retryHandler.count=6
+            -Daether.transport.http.retryHandler.interval=2000
+            -Daether.transport.http.retryHandler.intervalMax=15000
+            -Daether.transport.http.retryHandler.serviceUnavailable=429,503
+            -Daether.transport.http.maxConnectionsPerRoute=4
+            -Daether.connector.basic.threads=2
+          )
           if [ "$BUILD_SCOPE" = "scoped" ] && [ -n "$MODULES" ]; then
             echo "::notice::Scoped Maven reactor build (${VERIFY_COUNT}/${LEAF_COUNT} verified modules; changed: ${MODULES}; upstream compile-only: ${UPSTREAM_COUNT})"
             cache_complete="false"
@@ -136,7 +146,7 @@ jobs:
                 upstream_source="install-cache-miss"
               fi
               t_u0=$(date +%s)
-              mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
+              mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml "${MAVEN_HTTP_RETRY_FLAGS[@]}" \
                 -pl "$UPSTREAM_MODULES" -am \
                 -DskipTests -Dmaven.test.skip=true -Djacoco.skip=true \
                 -Dmaven.gitcommitid.skip=true \
@@ -146,7 +156,7 @@ jobs:
               t_upstream=$(( $(date +%s) - t_u0 ))
             fi
             t_v0=$(date +%s)
-            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
+            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml "${MAVEN_HTTP_RETRY_FLAGS[@]}" \
               -pl "$MODULES" -amd \
               verify
             t_verify=$(( $(date +%s) - t_v0 ))
@@ -157,7 +167,7 @@ jobs:
             fi
             echo "::notice::Full Maven reactor build (${BUILD_REASON}; goal=${maven_goal})"
             t_v0=$(date +%s)
-            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml "$maven_goal"
+            mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml "${MAVEN_HTTP_RETRY_FLAGS[@]}" "$maven_goal"
             t_verify=$(( $(date +%s) - t_v0 ))
           fi
           t_total=$(( $(date +%s) - t_start ))
