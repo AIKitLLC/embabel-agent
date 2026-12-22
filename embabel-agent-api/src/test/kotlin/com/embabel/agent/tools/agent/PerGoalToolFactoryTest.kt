@@ -208,4 +208,155 @@ class PerGoalToolFactoryTest {
         }
     }
 
+    private data class OrderInput(val id: String)
+
+    private data class SearchResult(val summary: String)
+
+    @Test
+    fun `FULLY_QUALIFIED publishes distinct tools for two agents sharing a goal name and multi-input discriminators`() {
+        val agentPlatform = IntegrationTestUtils.dummyAgentPlatform()
+        val agentA = com.embabel.agent.api.dsl.agent("AgentA", description = "A") {
+            goal(
+                name = "com.acme.AgentA.search",
+                description = "Search A",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    remote = true,
+                    startingInputTypes = setOf(
+                        com.embabel.agent.domain.io.UserInput::class.java,
+                        OrderInput::class.java,
+                    ),
+                ),
+            )
+        }
+        val agentB = com.embabel.agent.api.dsl.agent("AgentB", description = "B") {
+            goal(
+                name = "com.acme.AgentB.search",
+                description = "Search B",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        agentPlatform.deploy(agentA)
+        agentPlatform.deploy(agentB)
+        val autonomy = Autonomy(agentPlatform, RandomRanker(), forAutonomyTesting())
+
+        val factory = PerGoalToolFactory(
+            autonomy = autonomy,
+            applicationName = "myapp",
+            toolNamingStrategy = com.embabel.agent.api.tool.ToolNamingStrategy.FULLY_QUALIFIED,
+        )
+
+        val names = factory.goalTools(remoteOnly = true, listeners = emptyList()).map { it.definition.name }.toSet()
+        assertEquals(
+            setOf("AgentA-search-UserInput", "AgentA-search-OrderInput", "AgentB-search"),
+            names,
+        )
+    }
+
+    @Test
+    fun `FULLY_QUALIFIED supports backward nameMappings and safe unambiguous publishLegacyAliases`() {
+        val agentPlatform = IntegrationTestUtils.dummyAgentPlatform()
+        val agentA = com.embabel.agent.api.dsl.agent("AgentA", description = "A") {
+            goal(
+                name = "done",
+                description = "Done A",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        val agentB = com.embabel.agent.api.dsl.agent("AgentB", description = "B") {
+            goal(
+                name = "done",
+                description = "Done B",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        val solo = com.embabel.agent.api.dsl.agent("SoloAgent", description = "Solo") {
+            goal(
+                name = "uniqueGoal",
+                description = "Unique goal",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        agentPlatform.deploy(agentA)
+        agentPlatform.deploy(agentB)
+        agentPlatform.deploy(solo)
+        val autonomy = Autonomy(agentPlatform, RandomRanker(), forAutonomyTesting())
+
+        val options = com.embabel.agent.api.tool.ToolNamingOptions(
+            strategy = com.embabel.agent.api.tool.ToolNamingStrategy.FULLY_QUALIFIED,
+            publishLegacyAliases = true,
+            nameMappings = mapOf("AgentA-done" to "legacy_agent_a_done"),
+        )
+        val factory = PerGoalToolFactory(
+            autonomy = autonomy,
+            applicationName = "myapp",
+            toolNamingOptions = options,
+        )
+
+        val names = factory.goalTools(remoteOnly = true, listeners = emptyList()).map { it.definition.name }.toSet()
+        assertEquals(
+            setOf("legacy_agent_a_done", "AgentB-done", "SoloAgent-uniqueGoal", "myapp_uniqueGoal"),
+            names,
+            "Ambiguous myapp_done alias must be skipped while unambiguous myapp_uniqueGoal alias and mapped legacy_agent_a_done are published",
+        )
+    }
+
+    @Test
+    fun `FULLY_QUALIFIED fails fast on colliding explicit export names`() {
+        val agentPlatform = IntegrationTestUtils.dummyAgentPlatform()
+        val agentA = com.embabel.agent.api.dsl.agent("AgentA", description = "A") {
+            goal(
+                name = "goalA",
+                description = "A",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    name = "shared_export",
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        val agentB = com.embabel.agent.api.dsl.agent("AgentB", description = "B") {
+            goal(
+                name = "goalB",
+                description = "B",
+                satisfiedBy = SearchResult::class,
+                export = com.embabel.agent.core.Export(
+                    name = "shared_export",
+                    remote = true,
+                    startingInputTypes = setOf(com.embabel.agent.domain.io.UserInput::class.java),
+                ),
+            )
+        }
+        agentPlatform.deploy(agentA)
+        agentPlatform.deploy(agentB)
+        val autonomy = Autonomy(agentPlatform, RandomRanker(), forAutonomyTesting())
+
+        val factory = PerGoalToolFactory(
+            autonomy = autonomy,
+            applicationName = "myapp",
+            toolNamingStrategy = com.embabel.agent.api.tool.ToolNamingStrategy.FULLY_QUALIFIED,
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            factory.goalTools(remoteOnly = true, listeners = emptyList())
+        }
+    }
+
 }

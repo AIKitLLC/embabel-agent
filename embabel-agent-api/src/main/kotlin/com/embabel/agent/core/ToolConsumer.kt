@@ -137,6 +137,25 @@ interface ToolConsumer : ToolSpecConsumer,
             )
             return resolvedTools.distinctBy { it.definition.name }.sortedBy { it.definition.name }
         }
+
+        /**
+         * Resolve all tools and apply [toolNamingOptions] (FQN qualification, explicit backward-compatibility
+         * [com.embabel.agent.api.tool.ToolNamingOptions.nameMappings], and optional legacy aliases) using
+         * [ownerName] as the owning agent context.
+         */
+        fun resolveTools(
+            toolConsumer: ToolConsumer,
+            toolGroupResolver: ToolGroupResolver,
+            toolNamingOptions: com.embabel.agent.api.tool.ToolNamingOptions,
+            ownerName: String? = null,
+        ): List<Tool> {
+            val resolved = resolveTools(toolConsumer, toolGroupResolver)
+            return com.embabel.agent.api.tool.ToolNamingStrategy.applyNaming(
+                tools = resolved,
+                ownerName = ownerName,
+                options = toolNamingOptions,
+            )
+        }
     }
 }
 
