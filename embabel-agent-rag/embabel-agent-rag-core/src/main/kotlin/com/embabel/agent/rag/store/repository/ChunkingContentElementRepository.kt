@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.store
-
+package com.embabel.agent.rag.store.repository
+import com.embabel.agent.rag.store.repository.ContentElementRepository
 import com.embabel.agent.rag.ingestion.RetrievableEnhancer
 import com.embabel.agent.rag.model.ContentRoot
 import com.embabel.agent.rag.model.NavigableDocument

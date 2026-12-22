@@ -17,7 +17,7 @@ package com.embabel.agent.rag.ingestion.policy.impl
 
 import com.embabel.agent.rag.ingestion.policy.ContentRefreshPolicy
 import com.embabel.agent.rag.model.NavigableDocument
-import com.embabel.agent.rag.store.ChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
 
 /**
  * Always refresh content, regardless of whether it already exists.

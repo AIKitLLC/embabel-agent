@@ -17,7 +17,7 @@ package com.embabel.agent.rag.ingestion.policy
 
 import com.embabel.agent.rag.ingestion.HierarchicalContentReader
 import com.embabel.agent.rag.model.NavigableDocument
-import com.embabel.agent.rag.store.ChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
 import com.embabel.agent.rag.store.embedding.EmbeddingIncompleteException
 import com.embabel.common.util.loggerFor
 
@@ -53,7 +53,7 @@ interface ContentRefreshPolicy {
      * already stored when this is thrown, so a policy that skips existing documents, such as
      * [NeverRefreshExistingDocumentContentPolicy], will not
      * retry it on the next ingest. Re-embed the missing chunks, for example with
-     * [com.embabel.agent.rag.store.AbstractChunkingContentElementRepository.reembedChunks], or delete
+     * [com.embabel.agent.rag.store.chunking.AbstractChunkingContentElementRepository.reembedChunks], or delete
      * the root and ingest again.
      */
     fun ingestUriIfNeeded(

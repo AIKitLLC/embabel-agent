@@ -15,7 +15,7 @@
  */
 package com.embabel.agent.rag.ingestion.pipeline
 
-import com.embabel.agent.rag.store.ChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.ChunkingContentElementRepository
 import com.embabel.common.core.types.HasInfoString
 
 data class IngestionResult(

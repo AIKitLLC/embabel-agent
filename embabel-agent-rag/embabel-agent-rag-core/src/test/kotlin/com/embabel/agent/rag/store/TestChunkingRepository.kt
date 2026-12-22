@@ -24,6 +24,10 @@ import com.embabel.agent.rag.model.ContentRoot
 import com.embabel.agent.rag.model.NavigableDocument
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.ai.model.EmbeddingService
+import com.embabel.agent.rag.store.chunking.AbstractChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.DocumentDeletionResult
+import com.embabel.agent.rag.store.chunking.EmbeddingAwareChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.ContentElementRepositoryInfo
 
 /**
  * Test implementation of [EmbeddingAwareChunkingContentElementRepository]

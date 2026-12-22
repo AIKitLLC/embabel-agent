@@ -30,6 +30,9 @@ import com.embabel.agent.rag.model.SectionPlace
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.embabel.agent.rag.store.chunking.AbstractChunkingContentElementRepository
+import com.embabel.agent.rag.store.repository.DocumentDeletionResult
+import com.embabel.agent.rag.store.repository.ContentElementRepositoryInfo
 
 /**
  * How [AbstractChunkingContentElementRepository.writeAndChunkDocument] hands a store a document's structure
