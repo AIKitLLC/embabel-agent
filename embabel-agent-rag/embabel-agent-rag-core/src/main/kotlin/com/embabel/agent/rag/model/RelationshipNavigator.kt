@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.model
-
 import com.embabel.agent.rag.model.RetrievableIdentifier
+import com.embabel.agent.rag.model.relationship.RelationshipDirection
 
 /**
  * Provides relationship navigation capability for [NamedEntityInvocationHandler].

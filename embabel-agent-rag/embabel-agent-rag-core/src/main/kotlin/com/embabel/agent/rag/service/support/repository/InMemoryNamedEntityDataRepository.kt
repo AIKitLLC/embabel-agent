@@ -19,7 +19,7 @@ import com.embabel.agent.filter.PropertyFilter
 import com.embabel.agent.rag.filter.EntityFilter
 import com.embabel.agent.rag.filter.InMemoryPropertyFilter
 import com.embabel.agent.rag.model.NamedEntityData
-import com.embabel.agent.rag.model.RelationshipDirection
+import com.embabel.agent.rag.model.relationship.RelationshipDirection
 import com.embabel.agent.rag.service.NamedEntityDataRepository
 import com.embabel.agent.rag.service.NativeFinder
 import com.embabel.agent.rag.service.model.RelationshipData

@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.model
-
-import com.embabel.agent.rag.model.RetrievableIdentifier
+import com.embabel.agent.rag.model.relationship.deriveRelationshipName
 import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.lang.reflect.InvocationHandler

@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.rag.model
 
+import com.embabel.agent.rag.model.relationship.RelationshipDirection
+
 /**
  * Marks a getter method as navigating a relationship to another entity.
  *
@@ -48,42 +50,3 @@ annotation class Relationship(
     val name: String = "",
     val direction: RelationshipDirection = RelationshipDirection.OUTGOING,
 )
-
-/**
- * Direction of relationship traversal.
- */
-enum class RelationshipDirection {
-    /** Traverse outgoing relationships (this entity → target entity) */
-    OUTGOING,
-    /** Traverse incoming relationships (target entity → this entity) */
-    INCOMING,
-    /** Traverse both directions */
-    BOTH
-}
-
-/**
- * Derives the default relationship name from a method name.
- *
- * Converts getter method names to HAS_UPPER_SNAKE_CASE format:
- * - `getEmployer` -> "HAS_EMPLOYER"
- * - `getPets` -> "HAS_PETS"
- * - `getDirectReports` -> "HAS_DIRECT_REPORTS"
- */
-fun deriveRelationshipName(methodName: String): String {
-    val propertyName = when {
-        methodName.startsWith("get") && methodName.length > 3 ->
-            methodName.substring(3)
-        methodName.startsWith("is") && methodName.length > 2 ->
-            methodName.substring(2)
-        else -> methodName
-    }
-    return "HAS_" + propertyName.toUpperSnakeCase()
-}
-
-/**
- * Converts a camelCase or PascalCase string to UPPER_SNAKE_CASE.
- */
-private fun String.toUpperSnakeCase(): String {
-    return this.replace(Regex("([a-z])([A-Z])")) { "${it.groupValues[1]}_${it.groupValues[2]}" }
-        .uppercase()
-}

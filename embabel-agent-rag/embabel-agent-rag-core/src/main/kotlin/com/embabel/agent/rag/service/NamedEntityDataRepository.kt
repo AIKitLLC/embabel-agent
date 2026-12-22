@@ -24,7 +24,7 @@ import com.embabel.agent.rag.filter.matchesEntityFilter
 import com.embabel.agent.rag.model.NamedEntity
 import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.model.Relationship
-import com.embabel.agent.rag.model.RelationshipDirection
+import com.embabel.agent.rag.model.relationship.RelationshipDirection
 import com.embabel.agent.rag.model.RelationshipNavigator
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.agent.rag.model.RetrievableIdentifier
