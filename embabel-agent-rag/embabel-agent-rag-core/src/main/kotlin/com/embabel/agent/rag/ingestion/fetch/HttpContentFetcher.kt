@@ -24,6 +24,8 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
 import org.slf4j.LoggerFactory
 import org.springframework.util.MimeTypeUtils
+import com.embabel.agent.rag.ingestion.fetch.api.ContentFetcher
+import com.embabel.agent.rag.ingestion.fetch.api.FetchResult
 
 /**
  * Default [ContentFetcher] using [java.net.http.HttpClient] with browser-like headers.

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 package com.embabel.agent.rag.ingestion.fetch
+import com.embabel.agent.rag.ingestion.fetch.api.ContentMapper
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.URI

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.agent.rag.ingestion.fetch
+package com.embabel.agent.rag.ingestion.fetch.api
 import java.net.URI
 import org.springframework.util.MimeType
 

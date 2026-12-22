@@ -22,9 +22,9 @@ package com.embabel.agent.rag.ingestion
  * sharing the `ingestion` package) continue to resolve the
  * original simple names.
  */
-typealias FetchResult = com.embabel.agent.rag.ingestion.fetch.FetchResult
-typealias ContentFetcher = com.embabel.agent.rag.ingestion.fetch.ContentFetcher
-typealias ContentMapper = com.embabel.agent.rag.ingestion.fetch.ContentMapper
+typealias FetchResult = com.embabel.agent.rag.ingestion.fetch.api.FetchResult
+typealias ContentFetcher = com.embabel.agent.rag.ingestion.fetch.api.ContentFetcher
+typealias ContentMapper = com.embabel.agent.rag.ingestion.fetch.api.ContentMapper
 typealias FeedResolver = com.embabel.agent.rag.ingestion.fetch.FeedResolver
 typealias HttpContentFetcher = com.embabel.agent.rag.ingestion.fetch.HttpContentFetcher
 typealias RoutingContentFetcher = com.embabel.agent.rag.ingestion.fetch.RoutingContentFetcher

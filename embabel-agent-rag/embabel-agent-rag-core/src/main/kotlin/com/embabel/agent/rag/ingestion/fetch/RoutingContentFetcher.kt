@@ -17,6 +17,8 @@ package com.embabel.agent.rag.ingestion.fetch
 import java.net.URI
 import org.slf4j.LoggerFactory
 import org.springframework.util.AntPathMatcher
+import com.embabel.agent.rag.ingestion.fetch.api.ContentFetcher
+import com.embabel.agent.rag.ingestion.fetch.api.FetchResult
 
 /**
  * A [ContentFetcher] that routes URIs to specific fetchers based on Ant-style pattern matching,
