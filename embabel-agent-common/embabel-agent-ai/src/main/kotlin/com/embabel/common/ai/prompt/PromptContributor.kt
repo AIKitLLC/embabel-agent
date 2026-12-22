@@ -107,11 +107,15 @@ interface PromptContributor : PromptElement {
             role: String? = null,
             location: PromptContributionLocation = PromptContributionLocation.BEGINNING,
         ): PromptContributor {
-            return FixedPromptContributor(
-                content = content,
-                role = role,
-                promptContributionLocation = location,
-            )
+            val fixedContent = content
+            val fixedRole = role
+            val fixedLocation = location
+            return object : PromptContributor {
+                override fun contribution() = fixedContent
+                override val role: String? = fixedRole
+                override val promptContributionLocation: PromptContributionLocation = fixedLocation
+                override fun toString(): String = "FixedPromptContributor: [$fixedContent]"
+            }
         }
 
         @JvmStatic
@@ -121,35 +125,15 @@ interface PromptContributor : PromptElement {
             role: String? = null,
             location: PromptContributionLocation = PromptContributionLocation.BEGINNING,
         ): PromptContributor {
-            return DynamicPromptContributor(
-                contributionMaker = contributionMaker,
-                role = role,
-                promptContributionLocation = location,
-            )
+            val maker = contributionMaker
+            val contributorRole = role
+            val contributorLocation = location
+            return object : PromptContributor {
+                override fun contribution() = maker()
+                override val role: String? = contributorRole
+                override val promptContributionLocation: PromptContributionLocation = contributorLocation
+                override fun toString(): String = "FixedPromptContributor: [${contribution()}]"
+            }
         }
     }
-}
-
-private data class FixedPromptContributor(
-    val content: String,
-    override val role: String?,
-    override val promptContributionLocation: PromptContributionLocation,
-) : PromptContributor {
-
-    override fun contribution() = content
-
-    override fun toString(): String = "FixedPromptContributor: [${contribution()}]"
-
-}
-
-private data class DynamicPromptContributor(
-    val contributionMaker: () -> String,
-    override val role: String?,
-    override val promptContributionLocation: PromptContributionLocation,
-) : PromptContributor {
-
-    override fun contribution() = contributionMaker()
-
-    override fun toString(): String = "FixedPromptContributor: [${contribution()}]"
-
 }
