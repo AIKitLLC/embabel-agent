@@ -383,6 +383,23 @@ class AgentPlatformPropertiesIntegrationTest {
         println("  includeAgentName (val): ${legacyProcessIdProperties.includeAgentName}")
     }
 
+    @Test
+    fun `tools naming strategy and backward-compatibility mapping properties bind cleanly`() {
+        val mockEnv = MockEnvironment()
+            .withProperty("embabel.agent.platform.tools.naming-strategy", "fully-qualified")
+            .withProperty("embabel.agent.platform.tools.publish-legacy-aliases", "true")
+            .withProperty("embabel.agent.platform.tools.name-mappings[AgentA-search]", "legacy_search")
+
+        val bound = Binder.get(mockEnv)
+            .bind("embabel.agent.platform", AgentPlatformProperties::class.java)
+            .get()
+
+        val options = bound.tools.toOptions()
+        assertThat(options.strategy).isEqualTo(com.embabel.agent.api.tool.ToolNamingStrategy.FULLY_QUALIFIED)
+        assertThat(options.publishLegacyAliases).isTrue()
+        assertThat(options.nameMappings).containsEntry("AgentA-search", "legacy_search")
+    }
+
     @EnableConfigurationProperties(
         AgentPlatformProperties::class,
     )

@@ -22,6 +22,7 @@ import com.embabel.agent.api.event.ObjectAddedEvent
 import com.embabel.agent.api.event.ObjectBoundEvent
 import com.embabel.agent.mcpserver.McpExportToolCallbackPublisher
 import com.embabel.agent.api.tool.Tool
+import com.embabel.agent.spi.config.spring.AgentPlatformProperties
 import com.embabel.agent.spi.support.springai.toSpringToolCallback
 import com.embabel.agent.tools.agent.GoalTool
 import com.embabel.agent.tools.agent.PerGoalToolFactory
@@ -48,12 +49,14 @@ class PerGoalMcpAsyncExportToolCallbackPublisher(
     autonomy: Autonomy,
     private val mcpAsyncServer: McpAsyncServer,
     @Value("\${embabel.agent.application.name:agent-api}") applicationName: String,
+    agentPlatformProperties: AgentPlatformProperties = AgentPlatformProperties(),
 ) : McpExportToolCallbackPublisher {
 
     private val perGoalToolFactory = PerGoalToolFactory(
         autonomy = autonomy,
         applicationName = applicationName,
         textCommunicator = PromptedTextCommunicator,
+        toolNamingOptions = agentPlatformProperties.tools.toOptions(),
     )
 
     override val toolCallbacks: List<ToolCallback>

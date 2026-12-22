@@ -103,6 +103,26 @@ class PerGoalAsyncMcpToolExportCallbackPublisherTest {
         )
     }
 
+    @Test
+    fun `toolCallbacks honors AgentPlatformProperties FQN strategy and backward nameMappings`() {
+        val props = com.embabel.agent.spi.config.spring.AgentPlatformProperties().apply {
+            tools.namingStrategy = com.embabel.agent.api.tool.ToolNamingStrategy.FULLY_QUALIFIED
+            tools.publishLegacyAliases = true
+        }
+        val publisher = PerGoalMcpAsyncExportToolCallbackPublisher(
+            autonomy = autonomy,
+            mcpAsyncServer = mcpAsyncServer,
+            applicationName = "testApp",
+            agentPlatformProperties = props,
+        )
+
+        val toolNames = publisher.toolCallbacks.map { it.toolDefinition.name() }.toSet()
+        assertTrue(toolNames.any { it.startsWith("ExportedWizard-") }, "Expected FQN tool name: $toolNames")
+        assertTrue(toolNames.any { it.startsWith("testApp_") }, "Expected backward legacy alias: $toolNames")
+        assertTrue(CONFIRMATION_TOOL_NAME in toolNames)
+        assertTrue(FORM_SUBMISSION_TOOL_NAME in toolNames)
+    }
+
     companion object {
         private fun remoteExportedAgent() =
             agent("ExportedWizard", description = "Turn a person into a frog") {

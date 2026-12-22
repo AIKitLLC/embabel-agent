@@ -15,6 +15,8 @@
  */
 package com.embabel.agent.spi.config.spring
 
+import com.embabel.agent.api.tool.ToolNamingOptions
+import com.embabel.agent.api.tool.ToolNamingStrategy
 import com.embabel.agent.core.ActionQos
 import com.embabel.common.textio.template.JinjaProperties
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -81,6 +83,9 @@ class AgentPlatformProperties {
     @field:NestedConfigurationProperty
     var threading: ThreadingProperties = ThreadingProperties()
 
+    @field:NestedConfigurationProperty
+    var tools: ToolsConfig = ToolsConfig()
+
     /**
      * Agent Process Type
      */
@@ -102,6 +107,35 @@ class AgentPlatformProperties {
          * Whether to auto register as agents Spring beans of type Agent
          */
         var bean: Boolean = false
+    }
+
+    /**
+     * Published tool naming and backward-compatibility mapping configuration.
+     */
+    class ToolsConfig {
+        /**
+         * Naming strategy for published tools (default: [ToolNamingStrategy.LEGACY_NAME_ONLY]).
+         */
+        var namingStrategy: ToolNamingStrategy = ToolNamingStrategy.LEGACY_NAME_ONLY
+
+        /**
+         * When `true`, also publish unambiguous backward-compatible aliases under legacy tool names
+         * alongside FQN/mapped primary names so existing callers continue working during migration.
+         */
+        var publishLegacyAliases: Boolean = false
+
+        /**
+         * Explicit backward-compatibility or custom tool name overrides.
+         * Keys may match the computed FQN name (e.g. `AgentA-search`), legacy name
+         * (e.g. `myapp_AgentA_search`), or bare tool/goal name (`search`).
+         */
+        var nameMappings: MutableMap<String, String> = linkedMapOf()
+
+        fun toOptions(): ToolNamingOptions = ToolNamingOptions(
+            strategy = namingStrategy,
+            publishLegacyAliases = publishLegacyAliases,
+            nameMappings = nameMappings.toMap(),
+        )
     }
 
     /**

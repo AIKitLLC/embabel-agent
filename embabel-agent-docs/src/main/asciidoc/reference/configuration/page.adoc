@@ -1016,6 +1016,31 @@ From `LlmDataBindingProperties` - data binding properties with retry configurati
 
 |===
 
+====== Published Tool Naming & Backward Mapping
+
+From `AgentPlatformProperties.ToolsConfig` - opt-in fully qualified tool naming and backward-compatibility mapping for MCP goal tools and `ToolConsumer.resolveTools(...)`.
+
+[cols="3,2,1,4",options="header"]
+|===
+|Property |Type |Default |Description
+
+|`embabel.agent.platform.tools.naming-strategy`
+|ToolNamingStrategy
+|`legacy-name-only`
+|Set to `fully-qualified` to qualify tool names with their owning agent (e.g. `AgentA-search`, or `AgentA-search-UserInput` / `AgentA-search-Order` for multi-input goals). Fail-fast validated against `[a-zA-Z0-9_-]+` and 64 characters.
+
+|`embabel.agent.platform.tools.publish-legacy-aliases`
+|Boolean
+|`false`
+|When `true`, also publish unambiguous backward-compatible aliases under legacy tool names alongside FQN/mapped primary names during migration (ambiguous cross-agent legacy aliases are skipped with a warning).
+
+|`embabel.agent.platform.tools.name-mappings`
+|Map<String, String>
+|`{}`
+|Explicit overrides mapping a computed FQN name (e.g. `AgentA-search`), legacy name (`myapp_AgentA_search`), or bare name (`search`) to a pinned published tool name.
+
+|===
+
 ===== Additional Model Providers
 
 ====== AWS Bedrock
