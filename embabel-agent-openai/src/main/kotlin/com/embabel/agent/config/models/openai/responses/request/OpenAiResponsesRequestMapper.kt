@@ -58,10 +58,12 @@ internal object OpenAiResponsesRequestMapper {
             .model(modelOf(options, defaultOptions))
             .inputOfResponse(
                 // System messages lead input as developer messages: Responses appends top-level instructions after input.
-                listOfNotNull(instructionsOf(prompt)?.let { toEasyInputMessage(EasyInputMessage.Role.DEVELOPER, it) }) +
-                    prompt.instructions
-                        .filterNot { it.messageType == MessageType.SYSTEM }
-                        .flatMap(::toInputItems)
+                buildList<ResponseInputItem> {
+                    instructionsOf(prompt)?.let { add(toEasyInputMessage(EasyInputMessage.Role.DEVELOPER, it)) }
+                    prompt.instructions.forEach { message ->
+                        if (message.messageType != MessageType.SYSTEM) addAll(toInputItems(message))
+                    }
+                }
             )
         // Client headers are configured by OpenAiCompatibleModelFactory. Add this prompt's headers
         // to the request; the SDK replaces matching client headers and keeps all other headers.
@@ -126,12 +128,22 @@ internal object OpenAiResponsesRequestMapper {
      * `instructions`: from GPT-6.2 the API appends `instructions` after `input` and never caches
      * them, so the system prompt would follow the conversation and be billed uncached on every call.
      */
-    private fun instructionsOf(prompt: Prompt): String? =
-        prompt.instructions
-            .filter { it.messageType == MessageType.SYSTEM }
-            .mapNotNull { it.text }
-            .joinToString("\n")
-            .takeIf { it.isNotBlank() }
+    private fun instructionsOf(prompt: Prompt): String? {
+        var joined: StringBuilder? = null
+        var first = true
+        prompt.instructions.forEach { message ->
+            if (message.messageType == MessageType.SYSTEM) {
+                val text = message.text
+                if (text != null) {
+                    val builder = joined ?: StringBuilder(text.length).also { joined = it }
+                    if (!first) builder.append('\n')
+                    builder.append(text)
+                    first = false
+                }
+            }
+        }
+        return joined?.toString()?.takeIf { it.isNotBlank() }
+    }
 
     private fun toInputItems(message: Message): List<ResponseInputItem> = when (message) {
         is ToolResponseMessage -> message.responses.map(::toFunctionCallOutput)
@@ -266,7 +278,7 @@ internal object OpenAiResponsesRequestMapper {
      */
     private fun readSchema(json: String, what: String, objectMapper: ObjectMapper): Map<String, Any?> =
         try {
-            objectMapper.readValue(json, object : TypeReference<Map<String, Any?>>() {})
+            objectMapper.readValue(json, SCHEMA_TYPE_REFERENCE)
         } catch (e: Exception) {
             throw IllegalArgumentException("Cannot read $what as JSON: ${e.message}", e)
         }
@@ -287,12 +299,26 @@ internal object OpenAiResponsesRequestMapper {
      * An absent or empty title falls back to [DEFAULT_SCHEMA_NAME]. The name is a label OpenAI
      * echoes back, not something the model reasons over, so it is never worth failing a call for.
      */
-    private fun schemaNameOf(schema: Map<String, Any?>): String =
-        (schema["title"] as? String)
-            ?.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-            ?.take(MAX_SCHEMA_NAME_LENGTH)
-            ?.takeIf { it.isNotBlank() }
-            ?: DEFAULT_SCHEMA_NAME
+    private fun schemaNameOf(schema: Map<String, Any?>): String {
+        val title = schema["title"] as? String ?: return DEFAULT_SCHEMA_NAME
+        val length = minOf(title.length, MAX_SCHEMA_NAME_LENGTH)
+        if (length == 0) return DEFAULT_SCHEMA_NAME
+        var sanitized: StringBuilder? = null
+        for (i in 0 until length) {
+            val c = title[i]
+            val valid = (c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9') || c == '_' || c == '-'
+            if (!valid) {
+                if (sanitized == null) {
+                    sanitized = StringBuilder(length).append(title, 0, i)
+                }
+                sanitized.append('_')
+            } else if (sanitized != null) {
+                sanitized.append(c)
+            }
+        }
+        val name = sanitized?.toString() ?: if (title.length == length) title else title.substring(0, length)
+        return name.takeIf { it.isNotBlank() } ?: DEFAULT_SCHEMA_NAME
+    }
 
     private fun toSchema(schema: Map<String, Any?>): ResponseFormatTextJsonSchemaConfig.Schema {
         val builder = ResponseFormatTextJsonSchemaConfig.Schema.builder()
@@ -306,6 +332,9 @@ internal object OpenAiResponsesRequestMapper {
             .forEach { (key, value) -> builder.putAdditionalProperty(key, JsonValue.from(value)) }
         return builder.build()
     }
+
+    /** Reused across calls so each schema read does not allocate an anonymous type reference. */
+    private val SCHEMA_TYPE_REFERENCE = object : TypeReference<Map<String, Any?>>() {}
 
     /** Used when the schema carries no usable title. */
     private const val DEFAULT_SCHEMA_NAME = "response"

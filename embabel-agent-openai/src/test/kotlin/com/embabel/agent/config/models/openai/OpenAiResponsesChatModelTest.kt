@@ -475,6 +475,20 @@ class OpenAiResponsesChatModelTest {
             assertEquals("com_example_orders_fulfilment_List_com_example_orders_fulfilment", schemaNameFor(title))
         }
 
+        /**
+         * The name is folded character by character, one underscore per rejected character, and
+         * stays stable across repeated lookups: it is derived from the request, not from any
+         * per-call state.
+         */
+        @Test
+        fun `schema names fold rejected characters deterministically`() {
+            val title = "  Order/Line  "
+            assertEquals("__Order_Line__", schemaNameFor(title))
+            assertEquals("__Order_Line__", schemaNameFor(title), "Repeated mapping of the same title must be stable")
+            assertEquals("___", schemaNameFor("   "), "Rejected characters fold one for one")
+            assertEquals("a".repeat(64), schemaNameFor("a".repeat(64) + "!!!"), "Cut happens after folding")
+        }
+
         /** A response_format that is not a JSON schema has no Responses equivalent to carry. */
         @Test
         fun `non schema response formats are dropped rather than mistranslated`() {
