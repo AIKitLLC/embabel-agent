@@ -45,6 +45,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.nio.file.Files
 import java.nio.file.Paths
+import java.util.concurrent.ConcurrentHashMap
+import java.util.regex.Pattern
 import ch.qos.logback.classic.Logger as LogbackLogger
 
 
@@ -56,6 +58,22 @@ class TerminalServices(
     private val terminal: Terminal,
     private val shellProperties: ShellProperties,
 ) : GoalChoiceApprover {
+
+    companion object {
+        /**
+         * Cache of compiled validation patterns keyed by their source string,
+         * avoiding recompilation across form prompts and form submissions.
+         */
+        private val validationPatternCache: ConcurrentHashMap<String, Pattern> = ConcurrentHashMap()
+
+        private val validationPatternCompiler: (String) -> Pattern = Pattern::compile
+
+        /**
+         * Return the compiled [Pattern] for [pattern], compiling it at most once per JVM.
+         */
+        internal fun compiledValidationPattern(pattern: String): Pattern =
+            validationPatternCache.computeIfAbsent(pattern, validationPatternCompiler)
+    }
 
     /**
      * Get further input
@@ -156,6 +174,11 @@ class TerminalServices(
                         var input: String
                         var isValid = false
 
+                        // Look up the cached validation pattern for this control
+                        val validationPattern = control.validationPattern?.let { pattern ->
+                            compiledValidationPattern(pattern)
+                        }
+
                         while (!isValid) {
                             val prompt =
                                 "${control.label}${if (control.required) " *" else ""}: ".color(AnsiColor.YELLOW)
@@ -174,9 +197,8 @@ class TerminalServices(
                             }
 
                             // Validate pattern if specified
-                            if (control.validationPattern != null && input.isNotBlank()) {
-                                val regex = control.validationPattern!!.toRegex()
-                                if (!input.matches(regex)) {
+                            if (validationPattern != null && input.isNotBlank()) {
+                                if (!validationPattern.matcher(input).matches()) {
                                     lineReader.printAbove(
                                         control.validationMessage ?: "Input doesn't match required format."
                                     )
