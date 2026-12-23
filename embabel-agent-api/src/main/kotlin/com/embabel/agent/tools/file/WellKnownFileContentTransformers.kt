@@ -28,19 +28,38 @@ object WellKnownFileContentTransformers {
 
     private val logger = loggerFor<WellKnownFileContentTransformers>()
 
+    // Compiled once and reused across invocations: these patterns are constant, so
+    // rebuilding them on every transformer call was pure overhead on the hot path.
+    private val apacheLicensePattern = Regex(
+        "/\\*\\s*\\n" +
+                " \\* Copyright .*?\\n" +
+                "(?:.|\\n)*?" +  // Non-greedy match for any characters including newlines
+                " \\* limitations under the License\\.\\s*\\n" +
+                " \\*/\\s*\\n",
+        RegexOption.MULTILINE
+    )
+
+    private val docCommentPattern = Regex(
+        "/\\*\\*\\s*\\n" +
+                "(?:.|\\n)*?" +  // Non-greedy match for any characters including newlines
+                "\\s*\\*/",
+        RegexOption.MULTILINE
+    )
+
+    private val singleLineCommentPattern = Regex("\\s*//.*$", RegexOption.MULTILINE)
+
+    private val importPattern = Regex("import .*$\\n", RegexOption.MULTILINE)
+
+    private val emptyLinePattern = Regex("^\\s*$\\n", RegexOption.MULTILINE)
+
+    private val multipleSpacesPattern = Regex("[ \\t]+")
+
+    private val multipleEmptyLinesPattern = Regex("\\n{3,}")
+
     /**
      * Removes Apache License headers commonly found at the top of source files.
      */
     val removeApacheLicenseHeader: StringTransformer = StringTransformer { content ->
-        val apacheLicensePattern = Regex(
-            "/\\*\\s*\\n" +
-                    " \\* Copyright .*?\\n" +
-                    "(?:.|\\n)*?" +  // Non-greedy match for any characters including newlines
-                    " \\* limitations under the License\\.\\s*\\n" +
-                    " \\*/\\s*\\n",
-            RegexOption.MULTILINE
-        )
-
         val result = apacheLicensePattern.replace(content, "")
         logger.debug("Apache License Header sanitizer: removed {} characters", content.length - result.length)
         result
@@ -50,13 +69,6 @@ object WellKnownFileContentTransformers {
      * Removes documentation comments (/** ... */) from the code.
      */
     val removeDocComments: StringTransformer = StringTransformer { content ->
-        val docCommentPattern = Regex(
-            "/\\*\\*\\s*\\n" +
-                    "(?:.|\\n)*?" +  // Non-greedy match for any characters including newlines
-                    "\\s*\\*/",
-            RegexOption.MULTILINE
-        )
-
         val result = docCommentPattern.replace(content, "")
         logger.debug("Doc comments sanitizer: removed {} characters", content.length - result.length)
         result
@@ -66,8 +78,6 @@ object WellKnownFileContentTransformers {
      * Removes single-line comments (// ...) from the code.
      */
     val removeSingleLineComments: StringTransformer = StringTransformer { content ->
-        val singleLineCommentPattern = Regex("\\s*//.*$", RegexOption.MULTILINE)
-
         val result = singleLineCommentPattern.replace(content, "")
         logger.debug("Single line comments sanitizer: removed {} characters", content.length - result.length)
         result
@@ -77,8 +87,6 @@ object WellKnownFileContentTransformers {
      * Removes import statements from the code.
      */
     val removeImports: StringTransformer = StringTransformer { content ->
-        val importPattern = Regex("import .*$\\n", RegexOption.MULTILINE)
-
         val result = importPattern.replace(content, "")
         logger.debug("Import statements sanitizer: removed {} characters", content.length - result.length)
         result
@@ -88,8 +96,6 @@ object WellKnownFileContentTransformers {
      * Removes empty lines from file content
      */
     val removeEmptyLines: StringTransformer = StringTransformer { content ->
-        val emptyLinePattern = Regex("^\\s*$\\n", RegexOption.MULTILINE)
-
         val result = emptyLinePattern.replace(content, "")
         logger.debug("Empty lines sanitizer: removed {} characters", content.length - result.length)
         result
@@ -99,11 +105,7 @@ object WellKnownFileContentTransformers {
      * Removes excessive whitespace from file content
      */
     val compressWhitespace: StringTransformer = StringTransformer { content ->
-        // Replace multiple spaces with a single space
-        val multipleSpacesPattern = Regex("[ \\t]+")
-        // Replace multiple consecutive empty lines with a single empty line
-        val multipleEmptyLinesPattern = Regex("\\n{3,}")
-
+        // Both patterns are hoisted above and compiled once
         val intermediate = multipleSpacesPattern.replace(content, " ")
         val result = multipleEmptyLinesPattern.replace(intermediate, "\n\n")
 
