@@ -51,6 +51,7 @@ class EmbabelServerGoalsAgentCardHandler(
         port: Int,
     ): AgentCard {
         val hostingUrl = "$scheme://$host:$port/$path"
+        val goals = agentPlatform.goals
         val agentCard = AgentCard.Builder()
             .name(agentPlatform.name)
             .description(agentPlatform.description)
@@ -70,7 +71,7 @@ class EmbabelServerGoalsAgentCardHandler(
             .defaultOutputModes(listOf("application/json", "text/plain"))
             .skills(
                 FromGoalsAgentSkillFactory(
-                    goals = agentPlatform.goals.filter { goalFilter.invoke(it) }.toSet(),
+                    goals = goals.filterTo(LinkedHashSet(), goalFilter),
                 ).skills(agentPlatform.name)
             )
             .supportsAuthenticatedExtendedCard(false)

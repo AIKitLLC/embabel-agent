@@ -26,16 +26,17 @@ class FromGoalsAgentSkillFactory(
 ) : AgentSkillFactory {
 
     override fun skills(namespace: String): List<AgentSkill> {
+        val jsonMediaTypes = listOf("application/json")
         return goals
-            .map { goal ->
+            .mapTo(ArrayList<AgentSkill>(goals.size)) { goal ->
                 AgentSkill(
                     "${namespace}_goal_${goal.name}",
                     goal.name,
                     goal.description,
                     goal.tags.toList(),
                     goal.examples.toList(),
-                    listOf("application/json"),
-                    listOf("application/json"),
+                    jsonMediaTypes,
+                    jsonMediaTypes,
                     null,
                 )
             }
