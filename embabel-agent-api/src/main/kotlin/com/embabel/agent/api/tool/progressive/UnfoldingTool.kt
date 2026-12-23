@@ -33,6 +33,8 @@ import org.springframework.cglib.proxy.Enhancer
 import org.springframework.core.KotlinDetector
 import org.springframework.util.ClassUtils
 
+private val sharedObjectMapper: ObjectMapper = jacksonObjectMapper()
+
 /**
  * A [ProgressiveTool] with a fixed set of inner tools that are revealed
  * when invoked, regardless of the agent process context.
@@ -428,7 +430,7 @@ interface UnfoldingTool : ProgressiveTool {
          */
         open fun fromInstance(
             instance: Any,
-            objectMapper: ObjectMapper = jacksonObjectMapper(),
+            objectMapper: ObjectMapper = sharedObjectMapper,
         ): UnfoldingTool {
             val targetClass = if (Enhancer.isEnhanced(instance.javaClass)) {
                 ClassUtils.getUserClass(instance.javaClass)
@@ -453,7 +455,7 @@ interface UnfoldingTool : ProgressiveTool {
          */
         open fun safelyFromInstance(
             instance: Any,
-            objectMapper: ObjectMapper = jacksonObjectMapper(),
+            objectMapper: ObjectMapper = sharedObjectMapper,
         ): UnfoldingTool? {
             return try {
                 fromInstance(instance, objectMapper)
@@ -477,7 +479,7 @@ interface UnfoldingTool : ProgressiveTool {
         private fun fromInstanceKotlin(
             instance: Any,
             klass: KClass<*>,
-            objectMapper: ObjectMapper = jacksonObjectMapper(),
+            objectMapper: ObjectMapper = sharedObjectMapper,
         ): UnfoldingTool {
             val annotation = klass.findAnnotation<UnfoldingTools>()
 
@@ -597,7 +599,7 @@ interface UnfoldingTool : ProgressiveTool {
         private fun fromInstanceJava(
             instance: Any,
             clazz: Class<*>,
-            objectMapper: ObjectMapper = jacksonObjectMapper(),
+            objectMapper: ObjectMapper = sharedObjectMapper,
         ): UnfoldingTool {
             val annotation = clazz.getAnnotation(UnfoldingTools::class.java)
 
@@ -724,7 +726,7 @@ interface UnfoldingTool : ProgressiveTool {
                 if (input.isBlank()) return null
                 return try {
                     @Suppress("UNCHECKED_CAST")
-                    val map = ObjectMapper()
+                    val map = sharedObjectMapper
                         .readValue(input, Map::class.java) as Map<String, Any?>
                     map[paramName] as? String
                 } catch (e: Exception) {
@@ -820,11 +822,11 @@ interface UnfoldingTool : ProgressiveTool {
 
         @JvmStatic
         fun fromInstance(instance: Any): UnfoldingTool =
-            super.fromInstance(instance, jacksonObjectMapper())
+            super.fromInstance(instance, sharedObjectMapper)
 
         @JvmStatic
         fun safelyFromInstance(instance: Any): UnfoldingTool? =
-            super.safelyFromInstance(instance, jacksonObjectMapper())
+            super.safelyFromInstance(instance, sharedObjectMapper)
     }
 }
 
@@ -886,17 +888,21 @@ internal class SelectableUnfoldingTool(
  *
  * @see UnfoldingTool.childToolUsageNotes for the field-level contract.
  */
-private fun buildUnfoldedMessage(tools: List<Tool>, childToolUsageNotes: String?): String {
-    val toolNames = tools.map { it.definition.name }
-    val preamble = "Tools now available: ${toolNames.joinToString(", ")}. " +
-            "You MUST call one of these tools to complete the user's request. " +
-            "Do NOT respond with text — call a tool."
-    return if (childToolUsageNotes.isNullOrBlank()) preamble
-    else "$preamble\n\n$childToolUsageNotes"
+private fun buildUnfoldedMessage(tools: List<Tool>, childToolUsageNotes: String?): String = buildString {
+    append("Tools now available: ")
+    for (i in tools.indices) {
+        if (i > 0) append(", ")
+        append(tools[i].definition.name)
+    }
+    append(". You MUST call one of these tools to complete the user's request. ")
+    append("Do NOT respond with text — call a tool.")
+    if (!childToolUsageNotes.isNullOrBlank()) {
+        append("\n\n")
+        append(childToolUsageNotes)
+    }
 }
 
 private val shortcutLogger: Logger = LoggerFactory.getLogger("com.embabel.agent.api.tool.progressive.UnfoldingShortcut")
-private val shortcutMapper = jacksonObjectMapper()
 
 /**
  * Detects when an LLM tries to shortcut the two-step unfolding pattern by passing
@@ -910,7 +916,7 @@ private val shortcutMapper = jacksonObjectMapper()
  */
 internal fun tryShortcutDispatch(input: String, innerTools: List<Tool>): Tool.Result? {
     if (input.isBlank() || input == "{}") return null
-    val parsed = try { shortcutMapper.readTree(input) } catch (_: Exception) { return null }
+    val parsed = try { sharedObjectMapper.readTree(input) } catch (_: Exception) { return null }
     if (!parsed.isObject) return null
 
     val innerToolsByName = innerTools.associateBy { it.definition.name }
