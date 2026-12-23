@@ -21,7 +21,6 @@ import com.embabel.agent.api.common.TransformationActionContext
 import com.embabel.agent.core.*
 import com.embabel.agent.core.support.AbstractAction
 import com.embabel.plan.CostComputation
-import java.lang.reflect.Modifier
 
 
 /**
@@ -59,8 +58,9 @@ open class TransformationAction<I, O>(
     qos = qos,
 ) {
 
-    override val domainTypes: Collection<DomainType>
-        get() = listOf(DynamicType(inputClass.name), DynamicType(outputClass.name))
+    override val domainTypes: Collection<DomainType> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(DynamicType(inputClass.name), DynamicType(outputClass.name))
+    }
 
     @Suppress("UNCHECKED_CAST")
     override fun execute(
@@ -86,12 +86,7 @@ open class TransformationAction<I, O>(
     }
 
     private val declaredFieldNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val declaredFields = inputClass.declaredFields
-        val names = LinkedHashSet<String>(declaredFields.size)
-        for (field in declaredFields) {
-            names.add(field.name)
-        }
-        names
+        FieldReflectionCache.declaredFieldNames(inputClass)
     }
 
     override fun referencedInputProperties(variable: String): Set<String> {
@@ -115,17 +110,7 @@ fun expandInputBindings(
         return emptySet()
     }
     if (Aggregation::class.java.isAssignableFrom(inputClass)) {
-        val declaredFields = inputClass.declaredFields
-        val bindings = LinkedHashSet<IoBinding>(declaredFields.size.coerceAtLeast(1))
-        for (field in declaredFields) {
-            if (field.isSynthetic || Modifier.isStatic(field.modifiers)) {
-                continue
-            }
-            // Make field accessible if it's private
-            field.isAccessible = true
-            bindings.add(IoBinding(type = field.type))
-        }
-        return bindings
+        return FieldReflectionCache.aggregationInputBindings(inputClass)
     }
 
     // Default case: just return the input itself

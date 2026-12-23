@@ -65,15 +65,22 @@ class MultiTransformationAction<O : Any>(
     qos = qos,
 ) {
 
-    override val domainTypes: Collection<JvmType>
-        get() = JvmType.fromClasses(inputClasses + outputClass)
+    override val domainTypes: Collection<JvmType> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        JvmType.fromClasses(inputClasses + outputClass)
+    }
 
     override fun execute(
         processContext: ProcessContext,
     ): ActionStatus = ActionRunner.execute(processContext) {
-        val inputValues: List<Any> = inputs.map {
-            processContext.agentProcess.getValue(variable = it.name, type = it.type)
-                ?: throw IllegalArgumentException("Input ${it.name} of type ${it.type} not found in process context")
+        val inputValues: List<Any> = ArrayList<Any>(inputs.size).also { values ->
+            for (input in inputs) {
+                values.add(
+                    processContext.agentProcess.getValue(variable = input.name, type = input.type)
+                        ?: throw IllegalArgumentException(
+                            "Input ${input.name} of type ${input.type} not found in process context"
+                        )
+                )
+            }
         }
         logger.debug("Resolved action {} inputs {}", name, inputValues)
         val output = block.transform(
@@ -167,9 +174,7 @@ class MultiTransformationAction<O : Any>(
     private val declaredFieldNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val names = LinkedHashSet<String>(inputClasses.size * 4)
         for (inputClass in inputClasses) {
-            for (field in inputClass.declaredFields) {
-                names.add(field.name)
-            }
+            names.addAll(FieldReflectionCache.declaredFieldNames(inputClass))
         }
         names
     }
@@ -199,15 +204,18 @@ private fun bindingsFrom(
     outputClass: Class<*>,
 ): Set<IoBinding> {
     if (SomeOf::class.java.isAssignableFrom(outputClass)) {
-        return SomeOf.eligibleFields(outputClass)
-            .map { field ->
+        val eligibleFields = SomeOf.eligibleFields(outputClass)
+        val bindings = LinkedHashSet<IoBinding>(eligibleFields.size.coerceAtLeast(1))
+        for (field in eligibleFields) {
+            bindings.add(
                 IoBinding(
                     // TODO bind to name if requires match
                     name = IoBinding.DEFAULT_BINDING,//field.name,
                     type = field.type.name,
                 )
-            }
-            .toSet()
+            )
+        }
+        return bindings
     }
 
     return setOf(
