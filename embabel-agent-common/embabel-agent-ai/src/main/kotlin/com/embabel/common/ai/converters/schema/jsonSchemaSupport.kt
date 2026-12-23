@@ -24,6 +24,7 @@ import tools.jackson.databind.JavaType
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.introspect.BeanPropertyDefinition
+import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 import jakarta.validation.constraints.NotNull
 import java.lang.reflect.Field
@@ -32,10 +33,11 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.Metadata
+import kotlin.reflect.KClass
 import kotlin.reflect.KProperty1
-import kotlin.reflect.full.declaredMemberProperties
-import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
+import kotlin.reflect.jvm.javaField
+import kotlin.reflect.jvm.javaGetter
 
 private val logger = LoggerFactory.getLogger("com.embabel.common.ai.converters.jsonSchemaSupport")
 
@@ -82,6 +84,12 @@ internal object JsonSchemaNormalizer {
     private val schemaPropertyMetadataCache = ConcurrentHashMap<Class<*>, Map<String, SchemaPropertyMetadata>>()
 
     private val kotlinNullableWithoutDefaultCache = ConcurrentHashMap<Class<*>, Set<String>>()
+
+    private val kotlinPropertiesByNameCache = ConcurrentHashMap<Class<*>, Map<String, KProperty1<*, *>>>()
+
+    private val declaredKotlinPropertyNamesCache = ConcurrentHashMap<Class<*>, Set<String>>()
+
+    private val primaryConstructorParameterCache = ConcurrentHashMap<Class<*>, Map<String, Boolean>>()
 
 /**
  * Walk the generated schema tree and normalize object `required` arrays from trusted type metadata.
@@ -168,7 +176,11 @@ private fun normalizeObjectSchema(
     if (required.isEmpty()) {
         objectNode.remove("required")
     } else {
-        objectNode.set("required", objectMapper.valueToTree<JsonNode>(required))
+        val requiredNode = ArrayNode(objectMapper.nodeFactory, required.size)
+        for (name in required) {
+            requiredNode.add(name)
+        }
+        objectNode.set("required", requiredNode)
     }
 
     objectNode.additionalPropertiesNode()?.let { additionalProperties ->
@@ -201,14 +213,20 @@ private fun resolveLocalSchemaRef(rootSchemaNode: JsonNode, schemaNode: ObjectNo
         return null
     }
 
-    val target = ref
-        .removePrefix("#/")
-        .split('/')
-        .fold(rootSchemaNode) { current, token ->
-            current.get(token) ?: return null
+    var current: JsonNode = rootSchemaNode
+    var index = 2
+    val length = ref.length
+    while (index <= length) {
+        val slash = ref.indexOf('/', index)
+        val end = if (slash == -1) length else slash
+        current = current.get(ref.substring(index, end)) ?: return null
+        if (slash == -1) {
+            break
         }
+        index = slash + 1
+    }
 
-    return target as? ObjectNode
+    return current as? ObjectNode
 }
 
 private fun resolveSchemaPropertyMetadata(
@@ -244,12 +262,14 @@ private fun resolveJavaSchemaPropertyMetadata(
     rawType: Class<*>,
     objectMapper: ObjectMapper,
 ): Map<String, SchemaPropertyMetadata> {
-    return rawType.declaredFields
-        .asSequence()
-        .filterNot { Modifier.isStatic(it.modifiers) }
-        .associate { field ->
-            field.name to field.toSchemaPropertyMetadata(objectMapper)
+    val declaredFieldArray = rawType.getDeclaredFields()
+    val byName = HashMap<String, SchemaPropertyMetadata>(declaredFieldArray.size * 2)
+    for (field in declaredFieldArray) {
+        if (!Modifier.isStatic(field.modifiers)) {
+            byName[field.name] = field.toSchemaPropertyMetadata(objectMapper)
         }
+    }
+    return byName
 }
 
 private fun BeanPropertyDefinition.toSchemaPropertyMetadata(
@@ -315,33 +335,77 @@ private fun kotlinNullableWithoutDefaultNames(ownerType: Class<*>): Set<String> 
         if (!type.isAnnotationPresent(Metadata::class.java)) {
             return@computeIfAbsent emptySet()
         }
-        val parametersWithDefault = type.kotlin.primaryConstructor?.parameters
-            ?.filter { it.isOptional }
-            ?.mapNotNullTo(HashSet()) { it.name }
-            .orEmpty()
-        type.kotlin.memberProperties
-            .filter { property ->
-                property.returnType.isMarkedNullable &&
-                    property.name !in parametersWithDefault &&
-                    declaringKotlinClass(type, property.name)
-                        ?.hasPrimaryConstructorParameterWithoutDefault(property.name) == true
+        val parameterOptionality = primaryConstructorParameterOptionality(type)
+        val nullableWithoutDefault = HashSet<String>()
+        for (member in type.kotlin.members) {
+            if (member !is KProperty1<*, *>) {
+                continue
             }
-            .mapTo(HashSet()) { it.name }
+            val name = member.name
+            if (!member.returnType.isMarkedNullable || parameterOptionality[name] == true) {
+                continue
+            }
+            val declaringClass = declaringKotlinClass(type, name) ?: continue
+            if (primaryConstructorParameterOptionality(declaringClass)[name] == false) {
+                nullableWithoutDefault.add(name)
+            }
+        }
+        nullableWithoutDefault
     }
 
-private fun declaringKotlinClass(type: Class<*>, propertyName: String): Class<*>? =
-    generateSequence(type) { it.superclass }
-        .filter { it.isAnnotationPresent(Metadata::class.java) }
-        .firstOrNull { owner -> owner.kotlin.declaredMemberProperties.any { it.name == propertyName } }
+private fun primaryConstructorParameterOptionality(type: Class<*>): Map<String, Boolean> =
+    primaryConstructorParameterCache.computeIfAbsent(type) { owner ->
+        val parameters = owner.kotlin.primaryConstructor?.parameters ?: return@computeIfAbsent emptyMap()
+        val optionalByName = HashMap<String, Boolean>(parameters.size * 2)
+        for (parameter in parameters) {
+            val parameterName = parameter.name ?: continue
+            optionalByName[parameterName] = parameter.isOptional
+        }
+        optionalByName
+    }
 
-private fun Class<*>.hasPrimaryConstructorParameterWithoutDefault(name: String): Boolean =
-    kotlin.primaryConstructor?.parameters?.any { it.name == name && !it.isOptional } == true
+private fun declaringKotlinClass(type: Class<*>, propertyName: String): Class<*>? {
+    var current: Class<*>? = type
+    while (current != null) {
+        if (current.isAnnotationPresent(Metadata::class.java)) {
+            val declaredNames = declaredKotlinPropertyNamesCache.computeIfAbsent(current) { owner ->
+                val ownerKotlin = owner.kotlin
+                val javaOwner = ownerKotlin.java
+                val names = HashSet<String>()
+                for (member in ownerKotlin.members) {
+                    if (member is KProperty1<*, *>) {
+                        val declaringJavaClass = member.javaField?.declaringClass
+                            ?: member.javaGetter?.declaringClass
+                        if (declaringJavaClass == null || declaringJavaClass == javaOwner) {
+                            names.add(member.name)
+                        }
+                    }
+                }
+                names
+            }
+            if (propertyName in declaredNames) {
+                return current
+            }
+        }
+        current = current.superclass
+    }
+    return null
+}
 
 private fun findKotlinProperty(ownerType: Class<*>, propertyName: String): KProperty1<*, *>? {
     if (!ownerType.isAnnotationPresent(Metadata::class.java)) {
         return null
     }
-    return ownerType.kotlin.memberProperties.firstOrNull { it.name == propertyName }
+    val propertiesByName = kotlinPropertiesByNameCache.computeIfAbsent(ownerType) { type ->
+        val byName = HashMap<String, KProperty1<*, *>>()
+        for (member in type.kotlin.members) {
+            if (member is KProperty1<*, *> && !byName.containsKey(member.name)) {
+                byName[member.name] = member
+            }
+        }
+        byName
+    }
+    return propertiesByName[propertyName]
 }
 
 /**
@@ -353,10 +417,22 @@ private fun findKotlinProperty(ownerType: Class<*>, propertyName: String): KProp
 private fun JsonNode.admitsNull(rootSchemaNode: JsonNode): Boolean {
     val resolved = (this as? ObjectNode)?.let { resolveLocalSchemaRef(rootSchemaNode, it) } ?: this
     val type = resolved.get("type")
-    if (type != null && type.isArray && type.any { it.isString && it.asString() == "null" }) {
-        return true
+    if (type != null && type.isArray) {
+        for (entry in type) {
+            if (entry.isString && entry.asString() == "null") {
+                return true
+            }
+        }
     }
-    return resolved.get("anyOf")?.takeIf { it.isArray }?.any { it.schemaType() == "null" } == true
+    val anyOf = resolved.get("anyOf")
+    if (anyOf != null && anyOf.isArray) {
+        for (branch in anyOf) {
+            if (branch.schemaType() == "null") {
+                return true
+            }
+        }
+    }
+    return false
 }
 
 private data class SchemaPropertyMetadata(
@@ -376,15 +452,27 @@ private data class SchemaPropertyMetadata(
  * "is this safe to try as provider-native structured output?"
  */
 fun JsonNode.hasUnsupportedJsonSchemaKeywords(): Boolean {
-    if (unsupportedJsonSchemaKeywords.any(::has)) {
-        return true
+    for (keyword in unsupportedJsonSchemaKeywords) {
+        if (has(keyword)) {
+            return true
+        }
     }
 
-    return when {
-        isObject -> propertyNames().asSequence().any { fieldName ->
-            get(fieldName)?.hasUnsupportedJsonSchemaKeywords() == true
+    if (isObject) {
+        for (fieldName in propertyNames()) {
+            if (get(fieldName)?.hasUnsupportedJsonSchemaKeywords() == true) {
+                return true
+            }
         }
-        isArray -> values().asSequence().any { it.hasUnsupportedJsonSchemaKeywords() }
-        else -> false
+        return false
     }
+    if (isArray) {
+        for (child in values()) {
+            if (child.hasUnsupportedJsonSchemaKeywords()) {
+                return true
+            }
+        }
+        return false
+    }
+    return false
 }

@@ -194,6 +194,31 @@ class JsonSchemaSupportTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `nullable constructor properties without defaults are required and defaulted ones are optional`() {
+        val withoutDefault = parseJsonSchema(
+            JacksonOutputConverter(WithKotlinNullable::class.java as Class<Any>, objectMapper).getJsonSchema()
+        )!!
+        assertThat(withoutDefault.requiredFieldNames()).contains("required", "optionalString")
+
+        val withDefaults = parseJsonSchema(
+            JacksonOutputConverter(WithKotlinNullableDefaults::class.java as Class<Any>, objectMapper).getJsonSchema()
+        )!!
+        assertThat(withDefaults.requiredFieldNames()).doesNotContain("optionalString")
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `repeated schema generation for the same type yields identical required fields`() {
+        val converter = JacksonOutputConverter(WithKotlinNullable::class.java as Class<Any>, objectMapper)
+        val first = parseJsonSchema(converter.getJsonSchema())!!
+        val second = parseJsonSchema(converter.getJsonSchema())!!
+        assertThat(first.requiredFieldNames()).isNotEmpty()
+        assertThat(second.requiredFieldNames()).isEqualTo(first.requiredFieldNames())
+        assertThat(second.toString()).isEqualTo(first.toString())
+    }
+
+    @Test
     fun `detects unsupported json schema keywords`() {
         val schema = parseJsonSchema(
             """
