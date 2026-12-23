@@ -94,7 +94,7 @@ abstract class BlankTurnRePromptTestSupport(
             defaultToolNotFoundPolicy = AutoCorrectionPolicy(),
         ).create(
             llmMessageSender = sender,
-            objectMapper = jacksonObjectMapper(),
+            objectMapper = sharedObjectMapper,
             injectionStrategy = ToolInjectionStrategy.NONE,
             maxIterations = MAX_ITERATIONS,
             toolDecorator = null,
@@ -128,6 +128,13 @@ abstract class BlankTurnRePromptTestSupport(
     }
 
     private companion object {
+
+        /**
+         * Shared mapper for the tool loop. Jackson's ObjectMapper is thread-safe once
+         * configured, so it is created once per class rather than per loop construction.
+         */
+        val sharedObjectMapper = jacksonObjectMapper()
+
         const val QUESTION = "What is 2 + 2? Reply with the number only."
 
         /** The answer to [QUESTION], which only a model that saw the nudge can give. */
