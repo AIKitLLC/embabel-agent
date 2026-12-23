@@ -21,12 +21,6 @@ import com.embabel.agent.tools.DirectoryBased
 import com.embabel.common.util.loggerFor
 import java.io.File
 
-/** Cache of compiled search patterns keyed by their textual form, avoiding recompilation per call. */
-private val patternRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
-
-/** Cache of compiled glob matchers keyed by the glob pattern, avoiding recompilation per scanned file. */
-private val globRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
-
 /**
  * Adds low level pattern search methods to the [com.embabel.agent.tools.DirectoryBased] interface
  */
@@ -38,7 +32,7 @@ interface PatternSearch : DirectoryBased {
         @LlmTool.Param(description = "glob pattern for files to search in") globPattern: String,
     ): String {
         return findPatternInProject(
-            pattern = patternRegexCache.computeIfAbsent(pattern) { it.toRegex() },
+            pattern = CompiledRegexCache.compile(pattern),
             globPattern = globPattern,
         ).joinToString("\n") { "${it.file.path}:${it.matchedLine} ${it.contextLines.joinToString(" ")}" }
     }
@@ -150,7 +144,7 @@ interface PatternSearch : DirectoryBased {
         globPattern: String,
     ): Boolean {
         // Compile each glob once and reuse it for every path scanned in the walk.
-        val compiled = globRegexCache.computeIfAbsent(globPattern) { gp ->
+        val compiled = CompiledRegexCache.compileGlob("search", globPattern) { gp ->
             // Convert glob pattern to regex
             val patternParts = gp.replace("\\", "/").split("/")
             patternParts.joinToString("/") { part ->
@@ -176,7 +170,7 @@ interface PatternSearch : DirectoryBased {
 
                 else -> part
             }
-        }.toRegex()
+        }
         }
         return compiled.matches(path.replace("\\", "/"))
     }
