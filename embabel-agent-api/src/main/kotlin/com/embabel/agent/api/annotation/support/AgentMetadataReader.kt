@@ -187,7 +187,7 @@ class AgentMetadataReader(
 
         val toolsOnInstance = safelyGetToolsFrom(ToolObject.from(instance))
 
-        val conditions = conditionMethods.map { createCondition(it, instance) }.toSet()
+        val conditions = conditionMethods.asSequence().map { createCondition(it, instance) }.toSet()
 
         // Collect all actions and goals, including those from @State classes
         val allActions = mutableListOf<CoreAction>()
@@ -273,7 +273,7 @@ class AgentMetadataReader(
                     agentVersionResolver.resolveVersion(agenticInfo.agentAnnotation.version)
                 )
             } else {
-                val distinctGoalTypes = goalActions.map { it.returnType }.toSet()
+                val distinctGoalTypes = goalActions.asSequence().map { it.returnType }.toSet()
                 if (distinctGoalTypes.size > 1) {
                     val typeNames = distinctGoalTypes.joinToString { it.simpleName.ifEmpty { it.name } }
                     if (restrictedGoals) {
@@ -484,7 +484,9 @@ class AgentMetadataReader(
                 local = goalAnnotation.export.local,
                 remote = goalAnnotation.export.remote,
                 name = goalAnnotation.export.name.ifBlank { null },
-                startingInputTypes = goalAnnotation.export.startingInputTypes.map { it.java }.toSet(),
+                startingInputTypes = goalAnnotation.export.startingInputTypes.mapTo(
+                    LinkedHashSet(goalAnnotation.export.startingInputTypes.size)
+                ) { it.java },
             )
         )
     }
@@ -700,7 +702,9 @@ class AgentMetadataReader(
                 local = goalAnnotation.export.local,
                 remote = goalAnnotation.export.remote,
                 name = goalAnnotation.export.name.ifBlank { null },
-                startingInputTypes = goalAnnotation.export.startingInputTypes.map { it.java }.toSet(),
+                startingInputTypes = goalAnnotation.export.startingInputTypes.mapTo(
+                    LinkedHashSet(goalAnnotation.export.startingInputTypes.size)
+                ) { it.java },
             )
         )
     }
@@ -729,9 +733,10 @@ class AgentMetadataReader(
  * ```
  */
 private fun rejectOperationContextConstructorInjection(agentClass: Class<*>) {
-    val illegalParams = agentClass.constructors
-        .flatMap { it.parameters.toList() }
-        .filter { OperationContext::class.java.isAssignableFrom(it.type) }
+    val operationContextType = OperationContext::class.java
+    val illegalParams = agentClass.constructors.flatMap { constructor ->
+        constructor.parameters.filter { operationContextType.isAssignableFrom(it.type) }
+    }
 
     if (illegalParams.isNotEmpty()) {
         val paramDescriptions = illegalParams.joinToString { "'${it.type.simpleName}'" }

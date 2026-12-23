@@ -133,16 +133,32 @@ internal class SupervisorAgentFactory {
         // Compute inputs: types needed by any action that aren't produced by any action
         // These are "source" types that must come from the user
         val allActions = toolActions + goalAction
-        val allOutputTypes = allActions.flatMap { it.outputs }.map { it.type }.toSet()
+        val allOutputTypes = buildSet {
+            for (action in allActions) {
+                for (output in action.outputs) {
+                    add(output.type)
+                }
+            }
+        }
 
         // Gather inputs from tool actions (not goal - goal inputs may be intermediate types)
-        // plus any goal inputs that aren't intermediate types
-        val toolInputs = toolActions.flatMap { it.inputs }
-        val goalInputsNotProduced = goalAction.inputs.filter { it.type !in allOutputTypes }
-        val inputs = (toolInputs + goalInputsNotProduced)
-            .filter { input -> input.type !in allOutputTypes }
-            .distinctBy { it.type } // Dedupe by type
-            .toSet()
+        // plus any goal inputs that aren't intermediate types.
+        // Single-pass fused filter + dedupe-by-type preserving original first-seen order.
+        val inputs = buildSet {
+            val seenTypes = HashSet<Any>(allOutputTypes.size + toolActions.size)
+            for (action in toolActions) {
+                for (input in action.inputs) {
+                    if (input.type !in allOutputTypes && seenTypes.add(input.type)) {
+                        add(input)
+                    }
+                }
+            }
+            for (input in goalAction.inputs) {
+                if (input.type !in allOutputTypes && seenTypes.add(input.type)) {
+                    add(input)
+                }
+            }
+        }
 
         val outputs = goalAction.outputs
 
