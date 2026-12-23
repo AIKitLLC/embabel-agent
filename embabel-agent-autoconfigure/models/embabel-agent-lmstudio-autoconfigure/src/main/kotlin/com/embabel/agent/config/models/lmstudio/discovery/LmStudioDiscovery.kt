@@ -60,11 +60,20 @@ internal object LmStudioUrls {
 }
 
 internal fun normalizeLmStudioModelName(modelId: String): String {
-    return modelId.replace(":", "-")
-        .replace("/", "-")
-        .replace(92.toChar().toString(), "-")
-        .lowercase()
+    val sanitized = buildString(modelId.length) {
+        for (c in modelId) {
+            append(
+                when (c) {
+                    ':', '/', '\\' -> '-'
+                    else -> c
+                },
+            )
+        }
+    }
+    return sanitized.lowercase()
 }
+
+private val lmStudioObjectMapper = ObjectMapper()
 
 internal class LmStudioModelDiscovery(private val log: Logger) {
 
@@ -90,8 +99,7 @@ internal class LmStudioModelDiscovery(private val log: Logger) {
                 log.warn("Received empty response from LM Studio")
                 return emptyList()
             }
-            val objectMapper = ObjectMapper()
-            val response = objectMapper.readValue(responseBody, ModelResponse::class.java)
+            val response = lmStudioObjectMapper.readValue(responseBody, ModelResponse::class.java)
             discoveryFailures.succeeded(baseUrl)
             response.models ?: emptyList()
         } catch (e: Exception) {
