@@ -25,6 +25,7 @@ import com.oracle.bmc.generativeaiinference.model.CohereUserMessage
 import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -115,6 +116,19 @@ class OciGenAiChatModelTest {
             assertTrue(request.chatHistory[1] is CohereChatBotMessage)
             assertEquals("answer", (request.chatHistory[1] as CohereChatBotMessage).message)
         }
+    }
+
+    @Test
+    fun `default chat models share a single object mapper instance`() {
+        val first = chatModel()
+        val second = chatModel()
+        val mapperField = OciGenAiChatModel::class.java.getDeclaredField("objectMapper")
+        mapperField.isAccessible = true
+        val firstMapper = mapperField.get(first)
+        val secondMapper = mapperField.get(second)
+
+        assertNotNull(firstMapper)
+        assertSame(firstMapper, secondMapper)
     }
 
     private fun chatModel() = OciGenAiChatModel(

@@ -252,6 +252,10 @@ class OciGenAiModelsConfig(
 ) {
     private val logger = LoggerFactory.getLogger(OciGenAiModelsConfig::class.java)
 
+    private val cachedObjectMapper: ObjectMapper by lazy {
+        objectMapper.getIfAvailable { fallbackObjectMapper }
+    }
+
     init {
         logger.info("OCI GenAI models are available: {}", properties)
     }
@@ -310,7 +314,7 @@ class OciGenAiModelsConfig(
             client = client.getObject(),
             defaultOptions = createDefaultOptions(modelDef),
             retryTemplate = properties.retryTemplate("oci-genai-${modelDef.modelId}"),
-            objectMapper = objectMapper.getIfAvailable { ObjectMapper() },
+            objectMapper = cachedObjectMapper,
         )
         return SpringAiLlmService(
             name = modelDef.modelId,
@@ -366,6 +370,14 @@ class OciGenAiModelsConfig(
             configuredDimensions = embeddingDef.dimensions,
             pricingModel = pricing,
         )
+    }
+
+    companion object {
+        /**
+         * Shared fallback Jackson mapper used only when Spring does not supply an ObjectMapper bean.
+         * Created once and reused across all OCI GenAI models to avoid per-model mapper allocation.
+         */
+        private val fallbackObjectMapper: ObjectMapper by lazy { ObjectMapper() }
     }
 }
 
