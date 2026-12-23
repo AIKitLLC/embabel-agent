@@ -31,17 +31,26 @@ internal class HtmlContentParser(
     private val plainTextParser: PlainTextContentParser,
 ) : ContentFormatParser {
 
+    private companion object {
+        private val HEADING_PATTERN = Regex("<h([1-6])[^>]*>(.*?)</h\\1>", RegexOption.IGNORE_CASE)
+        private val HTML_TAG_PATTERN = Regex("<[^>]+>")
+        private val WHITESPACE_PATTERN = Regex("\\s+")
+        private val TITLE_PATTERN = Regex("<title[^>]*>(.*?)</title>", RegexOption.IGNORE_CASE)
+    }
+
+    private fun normalizeWhitespace(value: String): String =
+        value.replace(WHITESPACE_PATTERN, " ").trim()
+
+    private fun cleanHtmlText(value: String, tagReplacement: String): String =
+        normalizeWhitespace(value.replace(HTML_TAG_PATTERN, tagReplacement))
+
     override fun parse(content: String, metadata: Metadata, uri: String): MaterializedDocument {
         // Parse HTML headings and create sections similar to markdown
-        val headingPattern = Regex("<h([1-6])[^>]*>(.*?)</h\\1>", RegexOption.IGNORE_CASE)
-        val headingMatches = headingPattern.findAll(content).toList()
+        val headingMatches = HEADING_PATTERN.findAll(content).toList()
 
         if (headingMatches.isEmpty()) {
             // No headings found, treat as plain text
-            val cleanContent = content
-                .replace(Regex("<[^>]+>"), " ") // Remove HTML tags
-                .replace(Regex("\\s+"), " ") // Normalize whitespace
-                .trim()
+            val cleanContent = cleanHtmlText(content, " ")
             return plainTextParser.parse(cleanContent, metadata, uri)
         }
 
@@ -53,10 +62,7 @@ internal class HtmlContentParser(
         for (i in headingMatches.indices) {
             val match = headingMatches[i]
             val level = match.groupValues[1].toInt()
-            val title = match.groupValues[2]
-                .replace(Regex("<[^>]+>"), "") // Remove any HTML tags in title
-                .replace(Regex("\\s+"), " ")
-                .trim()
+            val title = cleanHtmlText(match.groupValues[2], "") // Remove any HTML tags in title
 
             // Extract content between this heading and the next
             val startIdx = match.range.last + 1
@@ -73,10 +79,7 @@ internal class HtmlContentParser(
             }
 
             // Clean HTML tags from content
-            val cleanContent = rawContent
-                .replace(Regex("<[^>]+>"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
+            val cleanContent = cleanHtmlText(rawContent, " ")
 
             // Determine parent based on hierarchy
             val sectionId = UUID.randomUUID().toString()
@@ -92,7 +95,12 @@ internal class HtmlContentParser(
 
             sectionStack[level] = sectionId
             // Clear deeper levels
-            sectionStack.keys.filter { it > level }.forEach { sectionStack.remove(it) }
+            val stackIterator = sectionStack.keys.iterator()
+            while (stackIterator.hasNext()) {
+                if (stackIterator.next() > level) {
+                    stackIterator.remove()
+                }
+            }
 
             leafSections.add(
                 ContentFormatParserUtils.createLeafSection(
@@ -131,10 +139,8 @@ internal class HtmlContentParser(
      * Extract the title from HTML <title> tag.
      */
     private fun extractHtmlTitle(content: String): String? {
-        val titlePattern = Regex("<title[^>]*>(.*?)</title>", RegexOption.IGNORE_CASE)
-        return titlePattern.find(content)?.groupValues?.get(1)
-            ?.replace(Regex("\\s+"), " ")
-            ?.trim()
+        return TITLE_PATTERN.find(content)?.groupValues?.get(1)
+            ?.let { normalizeWhitespace(it) }
             ?.takeIf { it.isNotBlank() }
     }
 }

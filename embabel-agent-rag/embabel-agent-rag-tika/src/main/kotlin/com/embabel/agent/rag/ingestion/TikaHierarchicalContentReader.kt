@@ -187,8 +187,8 @@ class TikaHierarchicalContentReader @JvmOverloads constructor(
             logger.debug("Parsed content of type: {}, length: {}", detectedType, content.length)
 
             // Detect markdown by content patterns if MIME type detection fails
-            val hasMarkdownHeaders = content.lines().any { line ->
-                line.trim().matches(Regex("^#{1,6}\\s+.+"))
+            val hasMarkdownHeaders = content.lineSequence().any { line ->
+                MARKDOWN_HEADER_PATTERN.matches(line.trim())
             }
 
             return when {
@@ -475,5 +475,13 @@ class TikaHierarchicalContentReader @JvmOverloads constructor(
             processingTime = processingTime,
             errors = errors
         )
+    }
+
+    companion object {
+        /**
+         * Matches a Markdown ATX heading line: 1-6 leading '#' followed by whitespace and content.
+         * Compiled once and shared across all parses to avoid per-line regex compilation.
+         */
+        private val MARKDOWN_HEADER_PATTERN = Regex("^#{1,6}\\s+.+")
     }
 }
