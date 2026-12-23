@@ -117,4 +117,35 @@ class AbstractChunkingContentElementRepositoryTest {
         }
     }
 
+    @Nested
+    inner class ReembedChunksTests {
+
+        @Test
+        fun `reembedChunks returns stored chunk ids and skips unknown ids`() {
+            val config = ContentChunker.Config()
+            val repo = TestTextOnlyChunkingRepository(config, ChunkTransformer.NO_OP)
+
+            val document = MaterializedDocument(
+                id = "doc-1",
+                uri = "http://example.com/doc",
+                title = "Test Document",
+                children = listOf(
+                    LeafSection(id = "leaf-1", title = "Section", text = "Some content here")
+                ),
+            )
+
+            val writtenIds = repo.writeAndChunkDocument(document)
+            assertTrue(writtenIds.isNotEmpty(), "Should have chunks")
+
+            val reembeddedIds = repo.reembedChunks(writtenIds + "missing-chunk-id")
+
+            assertEquals(writtenIds.size, reembeddedIds.size,
+                "Only ids of stored chunks should be returned")
+            assertEquals(writtenIds.toSet(), reembeddedIds.toSet(),
+                "Re-embedded chunk ids should match the stored chunks")
+            assertTrue("missing-chunk-id" !in reembeddedIds,
+                "Unknown ids must be skipped")
+        }
+    }
+
 }

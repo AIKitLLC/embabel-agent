@@ -83,8 +83,7 @@ abstract class AbstractChunkingContentElementRepository(
         val chunker = ContentChunker(chunkerConfig, chunkTransformer)
         val rootMetadata = root.metadata
         val chunks = chunker.chunk(root)
-            .map { it.withAdditionalMetadata(rootMetadata) }
-            .map { enhance(it) }
+            .map { enhance(it.withAdditionalMetadata(rootMetadata)) }
         logger.info(
             "Chunked document {} into {} chunks",
             root.id,
@@ -147,14 +146,25 @@ abstract class AbstractChunkingContentElementRepository(
      */
     fun reembedChunks(chunkIds: List<String>): List<String> {
         val chunks = findAllChunksById(chunkIds).toList()
+        val foundIds = ArrayList<String>(chunks.size)
+        for (chunk in chunks) {
+            foundIds.add(chunk.id)
+        }
         if (chunks.size < chunkIds.size) {
-            val found = chunks.map { it.id }.toSet()
-            logger.warn("No stored chunk to re-embed for ids {}", chunkIds.filterNot { it in found })
+            val found = HashSet<String>(foundIds.size * 2)
+            found.addAll(foundIds)
+            val missing = ArrayList<String>(chunkIds.size - chunks.size)
+            for (id in chunkIds) {
+                if (id !in found) {
+                    missing.add(id)
+                }
+            }
+            logger.warn("No stored chunk to re-embed for ids {}", missing)
         }
         val incomplete = embeddingIncomplete { onNewRetrievables(chunks) }
         commit()
         incomplete?.let { throw it }
-        return chunks.map { it.id }
+        return foundIds
     }
 
     /**
