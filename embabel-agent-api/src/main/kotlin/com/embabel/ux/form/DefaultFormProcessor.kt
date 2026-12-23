@@ -53,13 +53,15 @@ class PatternFormValidator(
     private val pattern: String,
     private val errorMessage: String,
 ) : FormValidator {
+    private val regex = Regex(pattern)
+
     override fun validate(
         value: ControlValue,
         control: Control,
     ): ValidationResult {
         return when (value) {
             is ControlValue.TextValue -> {
-                if (value.value.matches(Regex(pattern))) {
+                if (regex.matches(value.value)) {
                     ValidationResult(true)
                 } else {
                     ValidationResult(false, errorMessage)
@@ -99,13 +101,15 @@ class DropDownFormValidator(
     private val options: List<String>,
     private val errorMessage: String,
 ) : FormValidator {
+    private val optionSet = options.toSet()
+
     override fun validate(
         value: ControlValue,
         control: Control,
     ): ValidationResult {
         return when (value) {
             is ControlValue.OptionValue -> {
-                if (options.contains(value.value)) {
+                if (optionSet.contains(value.value)) {
                     ValidationResult(true)
                 } else {
                     ValidationResult(false, errorMessage)
@@ -127,29 +131,31 @@ class DefaultFormProcessor : FormProcessor {
             "Form ID in submission does not match the form ID"
         }
         val validators = defaultValidatorsFor(form)
-        val processedValues = mutableMapOf<String, ControlValue>()
-        val errors = mutableMapOf<String, String>()
+        val controlCount = form.controls.size
+        val processedValues = HashMap<String, ControlValue>(controlCount)
+        val errors = HashMap<String, String>()
 
-        // Process each control in the form
-        form.controls
-            .filterNot {
-                it is RequirableControl && it.disabled
-            }
-            .forEach { control ->
-                val rawValue = submission.values[control.id]
+        // Process each control in the form in a single pass (no intermediate filtered list)
+        for (control in form.controls) {
+            if (control is RequirableControl && control.disabled) continue
 
-                // Convert raw value to typed ControlValue
-                val controlValue = convertToControlValue(rawValue, control)
-                processedValues[control.id] = controlValue
+            val rawValue = submission.values[control.id]
 
-                // Validate the value if validators exist for this control
-                validators[control.id]?.forEach { validator ->
+            // Convert raw value to typed ControlValue
+            val controlValue = convertToControlValue(rawValue, control)
+            processedValues[control.id] = controlValue
+
+            // Validate the value if validators exist for this control
+            val controlValidators = validators[control.id]
+            if (controlValidators != null) {
+                for (validator in controlValidators) {
                     val result = validator.validate(controlValue, control)
                     if (!result.isValid) {
                         errors[control.id] = result.errorMessage ?: "Invalid value"
                     }
                 }
             }
+        }
 
         return FormSubmissionResult(
             submission = submission,

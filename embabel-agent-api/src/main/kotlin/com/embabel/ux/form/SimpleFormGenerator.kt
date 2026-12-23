@@ -18,12 +18,15 @@ package com.embabel.ux.form
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.hasAnnotation
 import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.jvmErasure
+
+private val propertiesInDeclarationOrderCache = ConcurrentHashMap<KClass<*>, List<KProperty<*>>>()
 
 /**
  * Simple form generator that uses FormField annotations
@@ -33,6 +36,8 @@ object SimpleFormGenerator : FormGenerator {
     /**
      * Generate a form from any class with FormField annotations
      */
+    private val capitalLetterRegex = Regex("([A-Z])")
+
     override fun <T : Any> generateForm(dataClass: KClass<T>, title: String): Form {
         val controls = mutableListOf<Control>()
 
@@ -84,7 +89,7 @@ object SimpleFormGenerator : FormGenerator {
         val textField = property.findAnnotation<Text>()
         // Generate a user-friendly label from the property name
         val label = textField?.label ?: property.name
-            .replace(Regex("([A-Z])"), " $1") // Add spaces before capitals
+            .replace(capitalLetterRegex, " $1") // Add spaces before capitals
             .trim()
             .replaceFirstChar { it.uppercase() } // Capitalize first letter
 
@@ -168,13 +173,11 @@ object SimpleFormGenerator : FormGenerator {
 
 // TODO move to reflection utils
 fun <T : Any> getPropertiesInDeclarationOrder(kClass: KClass<T>): List<KProperty<*>> {
-    // Get Java fields in declaration order
-    val javaFields = kClass.java.declaredFields
-
-    val kotlinProperties = kClass.memberProperties.associateBy { it.name }
-
-    // Return Kotlin properties in the same order as Java fields
-    return javaFields
-        .map { field -> kotlinProperties[field.name] }
-        .filterNotNull()
+    return propertiesInDeclarationOrderCache.computeIfAbsent(kClass) { kc ->
+        // Get Java fields in declaration order
+        val javaFields = kc.java.declaredFields
+        val kotlinProperties = kc.memberProperties.associateBy { it.name }
+        // Return Kotlin properties in the same order as Java fields
+        javaFields.mapNotNull { field -> kotlinProperties[field.name] }
+    }
 }
