@@ -142,12 +142,15 @@ class MethodInputSchema internal constructor(
     private val parameterInfos: List<VictoolsSchemaGenerator.ParameterInfo>,
 ) : Tool.InputSchema {
 
-    override fun toJsonSchema(): String {
-        return VictoolsSchemaGenerator.generateToolInputSchema(parameterInfos)
+    // Parameter metadata is immutable for a given schema, so derive the JSON schema and the
+    // mapped parameter list once instead of re-running victools generation and mapping on
+    // every access.
+    private val cachedJsonSchema: String by lazy {
+        VictoolsSchemaGenerator.generateToolInputSchema(parameterInfos)
     }
 
-    override val parameters: List<Tool.Parameter>
-        get() = parameterInfos.map { info ->
+    private val cachedParameters: List<Tool.Parameter> by lazy {
+        parameterInfos.map { info ->
             Tool.Parameter(
                 name = info.name,
                 type = mapJavaTypeToParameterType(info.type),
@@ -155,6 +158,12 @@ class MethodInputSchema internal constructor(
                 required = info.required,
             )
         }
+    }
+
+    override fun toJsonSchema(): String = cachedJsonSchema
+
+    override val parameters: List<Tool.Parameter>
+        get() = cachedParameters
 
     private fun mapJavaTypeToParameterType(type: Type): Tool.ParameterType {
         val rawType = when (type) {
