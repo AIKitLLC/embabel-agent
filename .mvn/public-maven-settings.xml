@@ -10,10 +10,10 @@
   -->
   <mirrors>
     <mirror>
-      <id>public-central-for-embabel</id>
-      <name>Route embabel Artifactory repos to public Maven Central</name>
-      <url>https://repo.maven.apache.org/maven2</url>
-      <mirrorOf>embabel-releases,embabel-snapshots</mirrorOf>
+      <id>central</id>
+      <name>Google Cloud Maven Central mirror (eliminates Maven Central 429 rate limits and duplicate repo probes)</name>
+      <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+      <mirrorOf>central,embabel-releases,embabel-snapshots</mirrorOf>
     </mirror>
   </mirrors>
 

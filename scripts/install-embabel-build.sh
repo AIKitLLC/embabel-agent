@@ -20,7 +20,7 @@ fi
 EMBABEL_BUILD_VERSION="${EMBABEL_BUILD_VERSION:-2.0.6-SNAPSHOT}"
 
 MARKER="${M2_REPO}/com/embabel/build/embabel-build-parent/${EMBABEL_BUILD_VERSION}/embabel-build-parent-${EMBABEL_BUILD_VERSION}.pom"
-if [[ "${FORCE_INSTALL:-0}" != "1" && -f "${MARKER}" ]]; then
+if [[ "${FORCE_INSTALL:-0}" != "1" && -z "${EMBABEL_BUILD_DEPLOY_REPO:-}" && -f "${MARKER}" ]]; then
   echo "embabel-build ${EMBABEL_BUILD_VERSION} already present in ${M2_REPO}; skipping source build."
   exit 0
 fi
@@ -80,5 +80,10 @@ if [[ -f "${SETTINGS_FILE}" ]]; then
   MVN_ARGS+=(-s "${SETTINGS_FILE}")
 fi
 
-echo "Installing embabel-build ${EMBABEL_BUILD_VERSION} POMs from source into ${M2_REPO}..."
-mvn "${MVN_ARGS[@]}" -f "${WORK_DIR}/pom.xml" install
+if [[ -n "${EMBABEL_BUILD_DEPLOY_REPO:-}" ]]; then
+  echo "Installing & deploying embabel-build ${EMBABEL_BUILD_VERSION} POMs to ${EMBABEL_BUILD_DEPLOY_REPO}..."
+  mvn "${MVN_ARGS[@]}" "-DaltDeploymentRepository=${EMBABEL_BUILD_DEPLOY_REPO}" -f "${WORK_DIR}/pom.xml" deploy
+else
+  echo "Installing embabel-build ${EMBABEL_BUILD_VERSION} POMs from source into ${M2_REPO}..."
+  mvn "${MVN_ARGS[@]}" -f "${WORK_DIR}/pom.xml" install
+fi
