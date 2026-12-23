@@ -95,4 +95,45 @@ class FormReflectionHotPathTest {
         assertEquals(validResult, validatorB.validate(ControlValue.TextValue("123"), control))
         assertEquals(invalidResult, validatorB.validate(ControlValue.TextValue("12a"), control))
     }
+
+    @Test
+    @DisplayName("Binder instances are reused per target class instead of allocated per bind")
+    fun binderInstancesAreReusedPerClass() {
+        val first = FormBinder.formBinder(HotPathFormSample::class)
+        val second = FormBinder.formBinder(HotPathFormSample::class)
+
+        assertSame(first, second)
+    }
+
+    @Test
+    @DisplayName("Cached property metadata backs repeated binding without re-reflection")
+    fun memberPropertyMetadataAndBindingAreCached() {
+        val first = FormReflection.properties(HotPathFormSample::class)
+        val second = FormReflection.properties(HotPathFormSample::class)
+        assertSame(first, second)
+
+        val submission = FormSubmissionResult(
+            submission = FormSubmission(
+                formId = "hot-path-form",
+                values = mapOf(
+                    "first-name" to "Alice",
+                    "ageInYears" to 42,
+                    "userID" to "u-1",
+                ),
+            ),
+            values = mapOf(
+                "first-name" to ControlValue.TextValue("Alice"),
+                "ageInYears" to ControlValue.NumberValue(42.0),
+                "userID" to ControlValue.TextValue("u-1"),
+            ),
+        )
+
+        val binder = FormBinder.formBinder(HotPathFormSample::class)
+        val bound = binder.bind(submission)
+        assertEquals("Alice", bound.firstName)
+        assertEquals(42, bound.ageInYears)
+        assertEquals("u-1", bound.userID)
+        assertFalse(bound.isActive)
+        assertEquals(bound, binder.bind(submission))
+    }
 }

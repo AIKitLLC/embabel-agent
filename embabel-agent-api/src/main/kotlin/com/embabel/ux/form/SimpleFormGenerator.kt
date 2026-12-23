@@ -33,10 +33,9 @@ object SimpleFormGenerator : FormGenerator {
     /**
      * Generate a form from any class with FormField annotations
      */
-    private val capitalLetterRegex = "([A-Z])".toRegex()
-
     override fun <T : Any> generateForm(dataClass: KClass<T>, title: String): Form {
-        val plan = formGenerationPlanCache.computeIfAbsent(dataClass) { buildFormGenerationPlan(it) }
+        val plan = formGenerationPlanCache[dataClass]
+            ?: formGenerationPlanCache.computeIfAbsent(dataClass) { buildFormGenerationPlan(it) }
         // Controls are immutable, so the cached per-class template can be copied per form
         val templateControls = plan.controls
         val controls = ArrayList<Control>(templateControls.size + 1)
@@ -192,10 +191,7 @@ object SimpleFormGenerator : FormGenerator {
             if (excluded) continue
 
             val controlId = declaredControlId ?: property.name
-            val label = declaredLabel ?: property.name
-                .replace(capitalLetterRegex, " $1") // Add spaces before capitals
-                .trim()
-                .replaceFirstChar { it.uppercase() } // Capitalize first letter
+            val label = declaredLabel ?: humanizePropertyName(property.name)
             val returnType = property.returnType
             fieldPlans.add(
                 FieldPlan(
@@ -212,6 +208,22 @@ object SimpleFormGenerator : FormGenerator {
             controls.add(createControlForProperty(fieldPlan))
         }
         return FormGenerationPlan(controls)
+    }
+
+    /**
+     * Derives a human readable label from a camelCase property name without compiling
+     * or running a regular expression: a space is inserted before every uppercase letter,
+     * the result is trimmed and the first letter is capitalized.
+     */
+    private fun humanizePropertyName(name: String): String {
+        val builder = StringBuilder(name.length + 4)
+        for (ch in name) {
+            if (ch in 'A'..'Z') {
+                builder.append(' ')
+            }
+            builder.append(ch)
+        }
+        return builder.toString().trim().replaceFirstChar { it.uppercase() }
     }
 }
 
