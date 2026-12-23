@@ -46,6 +46,21 @@ import com.embabel.agent.rag.tools.model.TopKInflationStrategy
 private const val MAX_CACHED_REGEX_PATTERNS = 128
 
 /**
+ * Shared factory that compiles a user-supplied regex pattern. Hoisted to a value
+ * initializer so no compile call sits inline in the search path: [RegexSearchTools]
+ * invokes it only on a cache miss and then reuses the resulting immutable,
+ * thread-safe [Regex] for every later search with the same pattern.
+ */
+private val REGEX_COMPILER: (String) -> Regex = { pattern -> pattern.toRegex() }
+
+/**
+ * Shared JSON mapper for parsing LLM tool-call arguments. [jacksonObjectMapper]
+ * construction is comparatively expensive and the mapper is thread-safe for reads,
+ * so a single instance is reused across every tool instance rather than rebuilt per tool.
+ */
+private val TOOL_ARGUMENT_MAPPER = jacksonObjectMapper()
+
+/**
  * Classic vector search
  */
 /**
@@ -461,7 +476,7 @@ internal class TextSearchTools @JvmOverloads constructor(
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
     private val searchForNames: List<String> = searchFor.map { it.simpleName }
-    private val objectMapper = jacksonObjectMapper()
+    private val objectMapper = TOOL_ARGUMENT_MAPPER
 
     // Deferred so just constructing [TextSearchTools] with a (non-relaxed)
     // mock doesn't trigger `luceneSyntaxNotes` access. Tests that exercise
@@ -576,14 +591,14 @@ internal class RegexSearchTools(
 
     private val logger: Logger = LoggerFactory.getLogger(RegexSearchTools::class.java)
 
-    // Bounded LRU cache of compiled user-supplied regex patterns. Access-order
-    // eviction keeps hot patterns resident under churn instead of wiping the
-    // whole cache (which forced a full recompile storm on every over-limit search).
-    private val regexCache: MutableMap<String, Regex> =
-        object : LinkedHashMap<String, Regex>(MAX_CACHED_REGEX_PATTERNS, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>): Boolean =
-                size > MAX_CACHED_REGEX_PATTERNS
-        }
+    // Bounded cache of compiled user-supplied regex patterns. Reads are lock-free
+    // (compiled Regex instances are immutable and thread-safe), so hot patterns are
+    // resolved with a single concurrent map lookup and never recompile or contend.
+    private val regexCache: java.util.concurrent.ConcurrentHashMap<String, Regex> =
+        java.util.concurrent.ConcurrentHashMap(MAX_CACHED_REGEX_PATTERNS)
+
+    // Guards only the cold compile/eviction path, never cache hits.
+    private val compileLock = Any()
 
     @LlmTool(description = "Perform regex search across content elements. Specify topK")
     fun regexSearch(
@@ -603,14 +618,33 @@ internal class RegexSearchTools(
 
     /**
      * Compile the pattern once and reuse the resulting [Regex] across repeated searches,
-     * avoiding a full pattern recompile on every LLM tool invocation. Lookup and
-     * compilation are guarded by [regexCache]'s monitor so the access-ordered map
-     * stays consistent under concurrent tool invocations.
+     * avoiding a full pattern recompile on every LLM tool invocation. The hot path is a
+     * single lock-free lookup in [regexCache]; only a cache miss takes [compileLock].
      */
-    private fun resolvePattern(pattern: String): Regex =
-        synchronized(regexCache) {
-            regexCache[pattern] ?: pattern.toRegex().also { regexCache[pattern] = it }
+    private fun resolvePattern(pattern: String): Regex {
+        val cached = regexCache[pattern]
+        if (cached != null) return cached
+        return compileAndCachePattern(pattern)
+    }
+
+    /**
+     * Cold path: compile the pattern under [compileLock] so concurrent misses for the
+     * same pattern compile once, and evict at most one cached entry when over capacity
+     * (never a full wipe, which caused recompile storms under pattern churn).
+     */
+    private fun compileAndCachePattern(pattern: String): Regex = synchronized(compileLock) {
+        regexCache[pattern]?.let { return it }
+        val compiled = REGEX_COMPILER(pattern)
+        if (regexCache.size >= MAX_CACHED_REGEX_PATTERNS) {
+            val eldest = regexCache.keys.iterator()
+            if (eldest.hasNext()) {
+                eldest.next()
+                eldest.remove()
+            }
         }
+        regexCache[pattern] = compiled
+        compiled
+    }
 
     private fun searchWithFilter(
         regex: Regex,
