@@ -17,6 +17,7 @@ package com.embabel.ux.form
 
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
 
 fun interface FormValidator {
     fun validate(
@@ -53,7 +54,15 @@ class PatternFormValidator(
     private val pattern: String,
     private val errorMessage: String,
 ) : FormValidator {
-    private val regex = Regex(pattern)
+    private val regex = compiledPatternCache.computeIfAbsent(pattern) { Regex(it) }
+
+    private companion object {
+        /**
+         * Shared cache of compiled patterns keyed by pattern string, so repeated validator
+         * construction (once per form submission) avoids recompiling the regex.
+         */
+        private val compiledPatternCache = ConcurrentHashMap<String, Regex>()
+    }
 
     override fun validate(
         value: ControlValue,
@@ -205,13 +214,15 @@ class DefaultFormProcessor : FormProcessor {
     }
 }
 
-private fun defaultValidatorsFor(form: Form): Map<String, List<FormValidator>> {
-    val validators = mutableMapOf<String, List<FormValidator>>()
+private val requiredFormValidator = RequiredFormValidator()
 
-    form.controls.forEach { control ->
-        val controlFormValidators = mutableListOf<FormValidator>()
+private fun defaultValidatorsFor(form: Form): Map<String, List<FormValidator>> {
+    val validators = HashMap<String, List<FormValidator>>(form.controls.size * 2)
+
+    for (control in form.controls) {
+        val controlFormValidators = ArrayList<FormValidator>(2)
         if (control is RequirableControl && control.required) {
-            controlFormValidators += RequiredFormValidator()
+            controlFormValidators.add(requiredFormValidator)
         }
         when (control) {
             is TextField -> {

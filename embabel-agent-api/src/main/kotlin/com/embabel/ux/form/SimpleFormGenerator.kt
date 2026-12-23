@@ -21,12 +21,8 @@ import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
-import kotlin.reflect.full.findAnnotation
-import kotlin.reflect.full.hasAnnotation
-import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.jvmErasure
 
-private val propertiesInDeclarationOrderCache = ConcurrentHashMap<KClass<*>, List<KProperty<*>>>()
 private val formGenerationPlanCache = ConcurrentHashMap<KClass<*>, FormGenerationPlan>()
 
 /**
@@ -40,14 +36,11 @@ object SimpleFormGenerator : FormGenerator {
     private val capitalLetterRegex = "([A-Z])".toRegex()
 
     override fun <T : Any> generateForm(dataClass: KClass<T>, title: String): Form {
-        val plan = formGenerationPlanCache[dataClass]
-            ?: buildFormGenerationPlan(dataClass).also { formGenerationPlanCache[dataClass] = it }
-        val fieldPlans = plan.fieldPlans
-        val controls = ArrayList<Control>(fieldPlans.size + 1)
-
-        for (i in fieldPlans.indices) {
-            controls.add(createControlForProperty(fieldPlans[i]))
-        }
+        val plan = formGenerationPlanCache.computeIfAbsent(dataClass) { buildFormGenerationPlan(it) }
+        // Controls are immutable, so the cached per-class template can be copied per form
+        val templateControls = plan.controls
+        val controls = ArrayList<Control>(templateControls.size + 1)
+        controls.addAll(templateControls)
 
         // Add submit button
         controls.add(
@@ -156,14 +149,22 @@ object SimpleFormGenerator : FormGenerator {
         // Skip non-nullable constructor parameters with defaults (e.g., timestamp = Instant.now())
         // as these are auto-populated, not user input. Nullable params with defaults (e.g., bio: String? = null)
         // are optional user fields and should still appear on the form.
-        val autoPopulatedParams = try {
-            dataClass.constructors
+        val autoPopulatedParams: Set<String> = try {
+            val parameters = dataClass.constructors
                 .maxByOrNull { it.parameters.size }
                 ?.parameters
-                ?.filter { it.isOptional && !it.type.isMarkedNullable }
-                ?.mapNotNull { it.name }
-                ?.toSet()
-                ?: emptySet()
+            if (parameters.isNullOrEmpty()) {
+                emptySet()
+            } else {
+                // Single pass over the constructor parameters avoids intermediate lists and sets
+                val names = HashSet<String>(parameters.size)
+                for (parameter in parameters) {
+                    if (parameter.isOptional && !parameter.type.isMarkedNullable) {
+                        parameter.name?.let { names.add(it) }
+                    }
+                }
+                names
+            }
         } catch (_: Exception) {
             emptySet()
         }
@@ -171,12 +172,27 @@ object SimpleFormGenerator : FormGenerator {
         val properties = getPropertiesInDeclarationOrder(dataClass)
         val fieldPlans = ArrayList<FieldPlan>(properties.size)
         for (property in properties) {
-            if (property.hasAnnotation<NoFormField>()) continue
             if (property.name in autoPopulatedParams) continue
 
-            val controlId = property.findAnnotation<FormField>()?.controlId ?: property.name
-            val textField = property.findAnnotation<Text>()
-            val label = textField?.label ?: property.name
+            // Single pass over the property annotations avoids three separate reflection scans
+            var excluded = false
+            var declaredControlId: String? = null
+            var declaredLabel: String? = null
+            for (annotation in property.annotations) {
+                when (annotation) {
+                    is NoFormField -> {
+                        excluded = true
+                        break
+                    }
+
+                    is FormField -> if (declaredControlId == null) declaredControlId = annotation.controlId
+                    is Text -> if (declaredLabel == null) declaredLabel = annotation.label
+                }
+            }
+            if (excluded) continue
+
+            val controlId = declaredControlId ?: property.name
+            val label = declaredLabel ?: property.name
                 .replace(capitalLetterRegex, " $1") // Add spaces before capitals
                 .trim()
                 .replaceFirstChar { it.uppercase() } // Capitalize first letter
@@ -191,7 +207,11 @@ object SimpleFormGenerator : FormGenerator {
                 )
             )
         }
-        return FormGenerationPlan(fieldPlans)
+        val controls = ArrayList<Control>(fieldPlans.size)
+        for (fieldPlan in fieldPlans) {
+            controls.add(createControlForProperty(fieldPlan))
+        }
+        return FormGenerationPlan(controls)
     }
 }
 
@@ -199,7 +219,7 @@ object SimpleFormGenerator : FormGenerator {
  * Cached reflection metadata for generating a form for a class.
  */
 private class FormGenerationPlan(
-    val fieldPlans: List<FieldPlan>,
+    val controls: List<Control>,
 )
 
 /**
@@ -214,24 +234,5 @@ private class FieldPlan(
 )
 
 // TODO move to reflection utils
-fun <T : Any> getPropertiesInDeclarationOrder(kClass: KClass<T>): List<KProperty<*>> {
-    return propertiesInDeclarationOrderCache.computeIfAbsent(kClass) { kc ->
-        // Index Kotlin properties by name once, sized to avoid rehashing
-        val memberProperties = kc.memberProperties
-        val kotlinProperties = HashMap<String, KProperty<*>>(memberProperties.size * 2)
-        for (property in memberProperties) {
-            kotlinProperties[property.name] = property
-        }
-        // Get Java fields in declaration order
-        val javaFields = kc.java.declaredFields
-        // Return Kotlin properties in the same order as Java fields, single pass
-        val ordered = ArrayList<KProperty<*>>(javaFields.size)
-        for (field in javaFields) {
-            val property = kotlinProperties[field.name]
-            if (property != null) {
-                ordered.add(property)
-            }
-        }
-        ordered
-    }
-}
+fun <T : Any> getPropertiesInDeclarationOrder(kClass: KClass<T>): List<KProperty<*>> =
+    FormReflection.propertiesInDeclarationOrder(kClass)
