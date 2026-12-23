@@ -41,7 +41,13 @@ interface RagRequestRefinement<T : RagRequestRefinement<T>> : RetrievalFilters<T
     val hints: List<RagHint>
 
     fun <T : RagHint> hintOfType(hintClass: Class<T>): T? {
-        return hints.filterIsInstance(hintClass).firstOrNull()
+        for (hint in hints) {
+            if (hintClass.isInstance(hint)) {
+                @Suppress("UNCHECKED_CAST")
+                return hint as T
+            }
+        }
+        return null
     }
 
     fun withHint(hint: RagHint): T
@@ -74,7 +80,11 @@ open class TypedEntitySearch(
     val entities: List<Class<*>>,
     generateQueries: Boolean = false,
 ) : EntitySearch(
-    labels = entities.map { it.simpleName }.toSet(),
+    labels = HashSet<String>(if (entities.size < 12) 16 else entities.size * 2).also { labels ->
+        for (entity in entities) {
+            labels.add(entity.simpleName)
+        }
+    },
     generateQueries = generateQueries,
 ) {
     constructor(vararg entities: Class<*>) : this(entities.toList())
