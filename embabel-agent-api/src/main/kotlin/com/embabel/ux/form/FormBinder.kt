@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.memberProperties
@@ -275,6 +276,7 @@ internal class KotlinFormBinder<T : Any>(
 
     companion object {
         private val memberPropertiesCache = ConcurrentHashMap<KClass<*>, List<KProperty1<*, *>>>()
+        private val bindingPlanCache = ConcurrentHashMap<KClass<*>, BindingPlan>()
     }
 
     override fun bind(submissionResult: FormSubmissionResult): T {
@@ -288,31 +290,20 @@ internal class KotlinFormBinder<T : Any>(
     }
 
     private fun bindKotlinDataClass(submissionResult: FormSubmissionResult): T {
-        // Get the primary constructor for the data class
-        val constructor = kotlinClass.primaryConstructor
-            ?: throw IllegalArgumentException("Target class ${kotlinClass.simpleName} must be a data class with a primary constructor")
-
-        // Map of parameter name to its corresponding type
-        val parameterMap = constructor.parameters.associateBy { it.name }
+        // Resolve the cached binding plan so reflection runs once per class
+        val plan = bindingPlanCache.computeIfAbsent(kotlinClass) { buildBindingPlan(it) }
+        val constructor = plan.constructor
 
         // Map to hold parameter values for the constructor
         val parameterValues = mutableMapOf<KParameter, Any?>()
 
-        // Get properties with FormField annotation
-        val formFields = getPropertiesInDeclarationOrder(kotlinClass)
-            .filterNot { it.annotations.any { annotation -> annotation is NoFormField } }
-
-        // Map each annotated property to its parameter and value from the form submission
-        formFields.forEach { property ->
-            val formFieldAnnotation = property.annotations
-                .filterIsInstance<FormField>()
-                .firstOrNull()
-
-            val controlId = formFieldAnnotation?.controlId ?: property.name
+        // Map each cached field entry to its parameter and value from the form submission
+        plan.fields.forEach { field ->
+            val controlId = field.controlId
             val controlValue = submissionResult.values[controlId]
 
-            val parameter = parameterMap[property.name]
-                ?: throw FormBinder.FormBindingException("No matching constructor parameter for property: ${property.name}")
+            val parameter = field.parameter
+                ?: throw FormBinder.FormBindingException("No matching constructor parameter for property: ${field.propertyName}")
 
             if (controlValue == null) {
                 // If the parameter is optional (has a default), skip it so callBy() uses the default
@@ -325,15 +316,13 @@ internal class KotlinFormBinder<T : Any>(
         }
 
         // Check if all required parameters are provided
-        constructor.parameters
-            .filter { it.isOptional.not() && it.name !in parameterValues.keys.mapNotNull { param -> param.name } }
-            .forEach {
-                throw FormBinder.FormBindingException("Missing required parameter: ${it.name}")
-            }
+        plan.requiredParameters.forEach {
+            throw FormBinder.FormBindingException("Missing required parameter: ${it.name}")
+        }
 
         // Create instance of the data class using the constructor
         return try {
-            constructor.callBy(parameterValues)
+            constructor.callBy(parameterValues) as T
         } catch (e: Exception) {
             throw FormBinder.FormBindingException("Failed to construct ${kotlinClass.simpleName}: ${e.message}")
         }
@@ -393,7 +382,55 @@ internal class KotlinFormBinder<T : Any>(
     private fun getPropertiesInDeclarationOrder(kClass: KClass<*>): List<KProperty1<*, *>> {
         return memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
     }
+
+    /**
+     * Builds the reflective binding metadata for [kClass] once, so repeated bind calls
+     * avoid per-call annotation scanning and parameter map construction.
+     */
+    private fun buildBindingPlan(kClass: KClass<*>): BindingPlan {
+        val constructor = kClass.primaryConstructor
+            ?: throw IllegalArgumentException("Target class ${kClass.simpleName} must be a data class with a primary constructor")
+
+        val parameterMap = constructor.parameters.associateBy { it.name }
+        val properties = getPropertiesInDeclarationOrder(kClass)
+        val fields = ArrayList<BindingFieldPlan>(properties.size)
+        val coveredParameterNames = HashSet<String>(properties.size)
+
+        properties.forEach { property ->
+            val annotations = property.annotations
+            if (annotations.any { annotation -> annotation is NoFormField }) return@forEach
+            val controlId = annotations.filterIsInstance<FormField>().firstOrNull()?.controlId ?: property.name
+            val parameter = parameterMap[property.name]
+            if (parameter != null) {
+                coveredParameterNames.add(property.name)
+            }
+            fields.add(BindingFieldPlan(property.name, controlId, parameter))
+        }
+
+        val requiredParameters = constructor.parameters.filter {
+            it.isOptional.not() && it.name !in coveredParameterNames
+        }
+        return BindingPlan(constructor, fields, requiredParameters)
+    }
 }
+
+/**
+ * Cached reflection metadata for binding a Kotlin data class.
+ */
+private class BindingPlan(
+    val constructor: KFunction<*>,
+    val fields: List<BindingFieldPlan>,
+    val requiredParameters: List<KParameter>,
+)
+
+/**
+ * Cached reflection metadata for a single bindable property.
+ */
+private class BindingFieldPlan(
+    val propertyName: String,
+    val controlId: String,
+    val parameter: KParameter?,
+)
 
 
 /**
