@@ -18,6 +18,8 @@ package com.embabel.ux.form
 import com.embabel.ux.form.FormBinder.Companion.formBinder
 import org.springframework.core.KotlinDetector
 import org.springframework.lang.Nullable
+import java.lang.reflect.Constructor
+import java.lang.reflect.RecordComponent
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.ConcurrentHashMap
@@ -95,6 +97,65 @@ internal open class JavaFormBinder<T : Any>(
 ) : FormBinder<T> {
 
 
+    companion object {
+        private val recordPlanCache = ConcurrentHashMap<Class<*>, JavaRecordPlan>()
+        private val constructorPlansCache = ConcurrentHashMap<Class<*>, List<JavaConstructorPlan>>()
+
+        private fun buildRecordPlan(javaClass: Class<*>): JavaRecordPlan {
+            val recordComponents = javaClass.recordComponents
+                ?: throw FormBinder.FormBindingException(
+                    "Failed to get record components for ${javaClass.simpleName}"
+                )
+            val constructor = try {
+                javaClass.declaredConstructors.first().also { it.trySetAccessible() }
+            } catch (e: Exception) {
+                throw FormBinder.FormBindingException("Failed to construct Java record ${javaClass.simpleName}: ${e.message}")
+            }
+            val componentPlans = ArrayList<JavaRecordComponentPlan>(recordComponents.size)
+            for (component in recordComponents) {
+                // We need to look on the field for the annotations, not the component itself
+                val field = javaClass.getDeclaredField(component.name)
+                val formFieldAnnotation = field.getAnnotation(FormField::class.java)
+                componentPlans.add(
+                    JavaRecordComponentPlan(
+                        component = component,
+                        targetType = component.type,
+                        controlId = formFieldAnnotation?.controlId ?: component.name,
+                        formFieldAnnotation = formFieldAnnotation,
+                        noFormFieldAnnotation = field.getAnnotation(NoFormField::class.java),
+                    )
+                )
+            }
+            return JavaRecordPlan(constructor, componentPlans)
+        }
+
+        private fun buildConstructorPlans(javaClass: Class<*>): List<JavaConstructorPlan> {
+            // Find constructors and try them in order of parameter count (prefer more specific)
+            val constructors = javaClass.declaredConstructors.sortedByDescending { it.parameterCount }
+            val plans = ArrayList<JavaConstructorPlan>(constructors.size)
+            for (constructor in constructors) {
+                constructor.trySetAccessible()
+                val parameters = constructor.parameters
+                val parameterPlans = ArrayList<JavaParameterPlan>(parameters.size)
+                for (parameter in parameters) {
+                    val formFieldAnnotation = parameter.getAnnotation(FormField::class.java)
+                    parameterPlans.add(
+                        JavaParameterPlan(
+                            name = parameter.name,
+                            controlId = formFieldAnnotation?.controlId ?: parameter.name,
+                            type = parameter.type,
+                            isPrimitive = parameter.type.isPrimitive,
+                            isNullable = parameter.isAnnotationPresent(Nullable::class.java),
+                            noFormField = parameter.getAnnotation(NoFormField::class.java) != null,
+                        )
+                    )
+                }
+                plans.add(JavaConstructorPlan(constructor, parameterPlans))
+            }
+            return plans
+        }
+    }
+
     override fun bind(submissionResult: FormSubmissionResult): T {
         if (!submissionResult.valid) {
             throw FormBinder.ValidationException(submissionResult.validationErrors)
@@ -107,80 +168,68 @@ internal open class JavaFormBinder<T : Any>(
     }
 
     private fun bindJavaRecord(submissionResult: FormSubmissionResult): T {
-        val recordComponents = javaClass.recordComponents
-            ?: throw FormBinder.FormBindingException("Failed to get record components for ${javaClass.simpleName}")
+        val plan = recordPlanCache[javaClass]
+            ?: buildRecordPlan(javaClass).also { recordPlanCache[javaClass] = it }
+        val components = plan.components
+        val parameterValues = ArrayList<Any?>(components.size)
 
-        val parameterValues = mutableListOf<Any?>()
+        for (i in components.indices) {
+            val componentPlan = components[i]
 
-        recordComponents.forEach { component ->
-            // We need to look on the field for the annotations, not the component itself
-            val field = javaClass.getDeclaredField(component.name)
-            val formFieldAnnotation = field.getAnnotation(FormField::class.java)
-            val noFormFieldAnnotation = field.getAnnotation(NoFormField::class.java)
-
-            if (noFormFieldAnnotation != null) {
-                throw FormBinder.FormBindingException("Record component ${component.name} is marked with @NoFormField but is required")
+            if (componentPlan.noFormFieldAnnotation != null) {
+                throw FormBinder.FormBindingException("Record component ${componentPlan.component.name} is marked with @NoFormField but is required")
             }
 
-            val controlId = formFieldAnnotation?.controlId ?: component.name
+            val controlId = componentPlan.controlId
             val controlValue = submissionResult.values[controlId]
                 ?: throw FormBinder.FormBindingException(
                     "No value found for control id '$controlId' in form submission binding to Java record ${
                         javaClass.name
-                    }: formFieldAnnotation=$formFieldAnnotation, noFormFieldAnnotation=$noFormFieldAnnotation, component=$component"
+                    }: formFieldAnnotation=${componentPlan.formFieldAnnotation}, noFormFieldAnnotation=${componentPlan.noFormFieldAnnotation}, component=${componentPlan.component}"
                 )
 
-            val convertedValue = convertToJavaType(controlValue, component.type)
-            parameterValues.add(convertedValue)
+            parameterValues.add(convertToJavaType(controlValue, componentPlan.targetType))
         }
 
         return try {
-            val constructor = javaClass.declaredConstructors.first()
-            constructor.trySetAccessible()
-            constructor.newInstance(*parameterValues.toTypedArray()) as T
+            plan.constructor.newInstance(*parameterValues.toTypedArray()) as T
         } catch (e: Exception) {
             throw FormBinder.FormBindingException("Failed to construct Java record ${javaClass.simpleName}: ${e.message}")
         }
     }
 
     private fun bindJavaConstructor(submissionResult: FormSubmissionResult): T {
-        // Find constructors and try them in order of parameter count (prefer more specific)
-        val constructors = javaClass.declaredConstructors.sortedByDescending { it.parameterCount }
+        val constructorPlans = constructorPlansCache[javaClass]
+            ?: buildConstructorPlans(javaClass).also { constructorPlansCache[javaClass] = it }
 
-        for (constructor in constructors) {
+        for (plan in constructorPlans) {
             try {
-                val parameters = constructor.parameters
-                val parameterValues = mutableListOf<Any?>()
+                val parameterPlans = plan.parameters
+                val parameterValues = ArrayList<Any?>(parameterPlans.size)
                 var allParametersFound = true
 
-                parameters.forEach { parameter ->
-                    val formFieldAnnotation = parameter.getAnnotation(FormField::class.java)
-                    val noFormFieldAnnotation = parameter.getAnnotation(NoFormField::class.java)
-                    if (noFormFieldAnnotation != null) {
-                        throw FormBinder.FormBindingException("Constructor parameter ${parameter.name} is marked with @NoFormField but is required")
+                for (i in parameterPlans.indices) {
+                    val parameterPlan = parameterPlans[i]
+                    if (parameterPlan.noFormField) {
+                        throw FormBinder.FormBindingException("Constructor parameter ${parameterPlan.name} is marked with @NoFormField but is required")
                     }
 
-                    val controlId = formFieldAnnotation?.controlId ?: parameter.name
-                    val controlValue = submissionResult.values[controlId]
+                    val controlValue = submissionResult.values[parameterPlan.controlId]
 
                     if (controlValue == null) {
                         // Check if parameter is nullable or has default value
-                        if (parameter.type.isPrimitive ||
-                            !parameter.isAnnotationPresent(Nullable::class.java)
-                        ) {
+                        if (parameterPlan.isPrimitive || !parameterPlan.isNullable) {
                             allParametersFound = false
-                            return@forEach
+                            break
                         }
                         parameterValues.add(null)
                     } else {
-                        val convertedValue = convertToJavaType(controlValue, parameter.type)
-                        parameterValues.add(convertedValue)
+                        parameterValues.add(convertToJavaType(controlValue, parameterPlan.type))
                     }
                 }
 
                 if (allParametersFound) {
-                    constructor.isAccessible = true
-                    return constructor.newInstance(*parameterValues.toTypedArray()) as T
+                    return plan.constructor.newInstance(*parameterValues.toTypedArray()) as T
                 }
             } catch (_: Exception) {
                 // Try next constructor
@@ -291,14 +340,17 @@ internal class KotlinFormBinder<T : Any>(
 
     private fun bindKotlinDataClass(submissionResult: FormSubmissionResult): T {
         // Resolve the cached binding plan so reflection runs once per class
-        val plan = bindingPlanCache.computeIfAbsent(kotlinClass) { buildBindingPlan(it) }
+        val plan = bindingPlanCache[kotlinClass]
+            ?: buildBindingPlan(kotlinClass).also { bindingPlanCache[kotlinClass] = it }
         val constructor = plan.constructor
 
         // Map to hold parameter values for the constructor
-        val parameterValues = mutableMapOf<KParameter, Any?>()
+        val planFields = plan.fields
+        val parameterValues = HashMap<KParameter, Any?>(planFields.size + 1)
 
         // Map each cached field entry to its parameter and value from the form submission
-        plan.fields.forEach { field ->
+        for (i in planFields.indices) {
+            val field = planFields[i]
             val controlId = field.controlId
             val controlValue = submissionResult.values[controlId]
 
@@ -307,7 +359,7 @@ internal class KotlinFormBinder<T : Any>(
 
             if (controlValue == null) {
                 // If the parameter is optional (has a default), skip it so callBy() uses the default
-                if (parameter.isOptional) return@forEach
+                if (parameter.isOptional) continue
                 throw FormBinder.FormBindingException("No value found for control id '$controlId' in form submission: $submissionResult")
             }
 
@@ -397,9 +449,21 @@ internal class KotlinFormBinder<T : Any>(
         val coveredParameterNames = HashSet<String>(properties.size)
 
         properties.forEach { property ->
-            val annotations = property.annotations
-            if (annotations.any { annotation -> annotation is NoFormField }) return@forEach
-            val controlId = annotations.filterIsInstance<FormField>().firstOrNull()?.controlId ?: property.name
+            // Single pass over the property annotations avoids allocating intermediate lists
+            var excluded = false
+            var declaredControlId: String? = null
+            for (annotation in property.annotations) {
+                when (annotation) {
+                    is NoFormField -> {
+                        excluded = true
+                        break
+                    }
+
+                    is FormField -> if (declaredControlId == null) declaredControlId = annotation.controlId
+                }
+            }
+            if (excluded) return@forEach
+            val controlId = declaredControlId ?: property.name
             val parameter = parameterMap[property.name]
             if (parameter != null) {
                 coveredParameterNames.add(property.name)
@@ -430,6 +494,45 @@ private class BindingFieldPlan(
     val propertyName: String,
     val controlId: String,
     val parameter: KParameter?,
+)
+
+/**
+ * Cached reflection metadata for binding a Java record.
+ */
+private class JavaRecordPlan(
+    val constructor: Constructor<*>,
+    val components: List<JavaRecordComponentPlan>,
+)
+
+/**
+ * Cached reflection metadata for a single Java record component.
+ */
+private class JavaRecordComponentPlan(
+    val component: RecordComponent,
+    val targetType: Class<*>,
+    val controlId: String,
+    val formFieldAnnotation: FormField?,
+    val noFormFieldAnnotation: NoFormField?,
+)
+
+/**
+ * Cached reflection metadata for binding a Java class through one of its constructors.
+ */
+private class JavaConstructorPlan(
+    val constructor: Constructor<*>,
+    val parameters: List<JavaParameterPlan>,
+)
+
+/**
+ * Cached reflection metadata for a single Java constructor parameter.
+ */
+private class JavaParameterPlan(
+    val name: String,
+    val controlId: String,
+    val type: Class<*>,
+    val isPrimitive: Boolean,
+    val isNullable: Boolean,
+    val noFormField: Boolean,
 )
 
 
