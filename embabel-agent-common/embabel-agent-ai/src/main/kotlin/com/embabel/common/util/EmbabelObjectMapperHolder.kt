@@ -30,7 +30,11 @@ class EmbabelObjectMapperHolder(private val objectMapper: ObjectMapper) {
     override fun toString(): String = "EmbabelObjectMapper($objectMapper)"
 
     companion object {
+        private val defaultHolder: EmbabelObjectMapperHolder by lazy {
+            EmbabelObjectMapperHolder(jacksonObjectMapper())
+        }
+
         @JvmStatic
-        fun createDefault(): EmbabelObjectMapperHolder = EmbabelObjectMapperHolder(jacksonObjectMapper())
+        fun createDefault(): EmbabelObjectMapperHolder = defaultHolder
     }
 }
