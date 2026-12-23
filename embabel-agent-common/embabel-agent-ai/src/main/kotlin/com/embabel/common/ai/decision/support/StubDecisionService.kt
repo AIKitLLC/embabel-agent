@@ -85,7 +85,11 @@ sealed class StubDecisionService private constructor(
         record("classify")
         val questionName = request.spec.question.name
         choices[questionName]?.let { return it }
-        val ids = request.categories.map { it.id }.toSet()
+        val categories = request.categories
+        val ids = LinkedHashSet<String>(categories.size.coerceAtLeast(1))
+        for (category in categories) {
+            ids.add(category.id)
+        }
         return classifications[ids] ?: throw IllegalStateException(
             "Stub decision service '$name' has no scripted choice for question '$questionName' and no scripted " +
                 "classification for category ids $ids. Script one with choice(\"$questionName\", result) or " +
