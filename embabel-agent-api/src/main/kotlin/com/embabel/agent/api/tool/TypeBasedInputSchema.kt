@@ -16,8 +16,8 @@
 package com.embabel.agent.api.tool
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription
-import tools.jackson.databind.ObjectMapper
 import kotlin.reflect.KClass
+import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
@@ -39,8 +39,6 @@ class TypeBasedInputSchema(
 ) : Tool.InputSchema {
 
     companion object {
-        private val objectMapper = ObjectMapper()
-
         // Reflection metadata is expensive and type-derived data is immutable for a given
         // KClass/Class, so cache it once per type instead of re-resolving on every schema build.
         private val memberPropertiesCache =
@@ -48,13 +46,111 @@ class TypeBasedInputSchema(
         private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
         private val methodListCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Method>>()
         private val constructorParametersCache =
-            ConcurrentHashMap<KClass<*>, List<kotlin.reflect.KParameter>>()
+            ConcurrentHashMap<KClass<*>, Map<String, KParameter>>()
+
+        // Fully resolved schema metadata is immutable per input type, so cache it once per
+        // Class instead of re-running annotation lookups and rebuilding lists for every
+        // TypeBasedInputSchema instance created for the same type.
+        private val parametersCache = ConcurrentHashMap<Class<*>, List<Tool.Parameter>>()
+        private val parameterInfosCache =
+            ConcurrentHashMap<Class<*>, List<VictoolsSchemaGenerator.ParameterInfo>>()
 
         private fun cachedMemberProperties(kClass: KClass<*>): List<KProperty1<out Any, *>> =
             memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
 
         private fun cachedDeclaredFields(type: Class<*>): List<Field> =
             declaredFieldsCache.computeIfAbsent(type) { it.declaredFields.toList() }
+
+        private fun constructorParameterNamed(kClass: KClass<*>, name: String): KParameter? =
+            constructorParametersCache.computeIfAbsent(kClass) { k ->
+                val parameters = k.primaryConstructor?.parameters ?: emptyList()
+                val byName = HashMap<String, KParameter>(parameters.size)
+                for (parameter in parameters) {
+                    val parameterName = parameter.name
+                    if (parameterName != null && !byName.containsKey(parameterName)) {
+                        byName[parameterName] = parameter
+                    }
+                }
+                byName
+            }[name]
+
+        private fun cachedParameters(type: Class<*>): List<Tool.Parameter> =
+            parametersCache.computeIfAbsent(type) { t ->
+                val params = ArrayList<Tool.Parameter>()
+                try {
+                    // Skip Kotlin reflection for Java records - go straight to fallback
+                    if (t.isRecord) {
+                        throw UnsupportedOperationException("Java records require fallback reflection")
+                    }
+
+                    val kClass = t.kotlin
+                    for (prop in cachedMemberProperties(kClass)) {
+                        val propType = (prop.returnType.javaType as? Class<*>) ?: Any::class.java
+                        params.add(
+                            Tool.Parameter(
+                                name = prop.name,
+                                type = mapPropertyTypeToParameterType(propType),
+                                description = findPropertyDescription(prop, kClass),
+                                required = !prop.returnType.isMarkedNullable,
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    // Fallback for non-Kotlin classes
+                    for (field in cachedDeclaredFields(t)) {
+                        if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
+                        params.add(
+                            Tool.Parameter(
+                                name = field.name,
+                                type = mapPropertyTypeToParameterType(field.type),
+                                description = findFieldDescription(field, t),
+                                required = true,
+                            )
+                        )
+                    }
+                }
+                params
+            }
+
+        private fun cachedParameterInfos(type: Class<*>): List<VictoolsSchemaGenerator.ParameterInfo> =
+            parameterInfosCache.computeIfAbsent(type) { t ->
+                val parameterInfos = ArrayList<VictoolsSchemaGenerator.ParameterInfo>()
+                try {
+                    // Skip Kotlin reflection for Java records - go straight to fallback
+                    if (t.isRecord) {
+                        throw UnsupportedOperationException("Java records require fallback reflection")
+                    }
+
+                    val kClass = t.kotlin
+                    for (prop in cachedMemberProperties(kClass)) {
+                        // Use javaType to get the full generic type (e.g., List<String> not just List)
+                        val javaType = prop.returnType.javaType
+                        parameterInfos.add(
+                            VictoolsSchemaGenerator.ParameterInfo(
+                                name = prop.name,
+                                type = javaType,
+                                description = findPropertyDescription(prop, kClass),
+                                required = !prop.returnType.isMarkedNullable,
+                            )
+                        )
+                    }
+                } catch (e: Exception) {
+                    // Fallback for non-Kotlin classes or reflection failures
+                    // For Java classes, try to get generic type info from fields
+                    for (field in cachedDeclaredFields(t)) {
+                        if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
+                        parameterInfos.add(
+                            VictoolsSchemaGenerator.ParameterInfo(
+                                name = field.name,
+                                type = field.genericType, // Use genericType for full type info
+                                description = findFieldDescription(field, t),
+                                required = true,
+                            )
+                        )
+                    }
+                }
+                parameterInfos
+            }
 
         @JvmStatic
         fun of(type: Class<*>): TypeBasedInputSchema = TypeBasedInputSchema(type)
@@ -92,7 +188,7 @@ class TypeBasedInputSchema(
                     ?: prop.javaGetter?.getAnnotation(JsonPropertyDescription::class.java)?.value
                     // 5. In Kotlin data classes without a use-site prefix (e.g. data class Foo(@JsonPropertyDescription(...) val bar: String)),
                     // Kotlin applies the annotation to the primary constructor parameter by default.
-                    ?: constructorParametersCache.computeIfAbsent(kClass) { it.primaryConstructor?.parameters ?: emptyList() }.firstOrNull { it.name == prop.name }
+                    ?: constructorParameterNamed(kClass, prop.name)
                         ?.findAnnotation<JsonPropertyDescription>()?.value
 
             // Annotation description overrides property name; fallback to property name if absent or blank
@@ -112,7 +208,7 @@ class TypeBasedInputSchema(
          * ) {}
          * ```
          */
-        private fun findFieldDescription(field: java.lang.reflect.Field, type: Class<*>): String {
+        private fun findFieldDescription(field: Field, type: Class<*>): String {
             // 1. For Java records, check annotations on the record component or its accessor method
             if (type.isRecord) {
                 val recordComponent = type.recordComponents?.firstOrNull { it.name == field.name }
@@ -129,11 +225,13 @@ class TypeBasedInputSchema(
 
             // 3. Check standard getter methods (e.g. getName() or isEnabled())
             try {
+                val fieldName = field.name
+                val capitalized = fieldName.replaceFirstChar { it.uppercase() }
+                val getterName = "get$capitalized"
+                val booleanGetterName = "is$capitalized"
                 val getter = methodListCache.computeIfAbsent(type) { it.methods.toList() }.firstOrNull {
-                    (it.name == field.name ||
-                        it.name == "get" + field.name.replaceFirstChar { c -> c.uppercase() } ||
-                        it.name == "is" + field.name.replaceFirstChar { c -> c.uppercase() }) &&
-                        it.parameterCount == 0
+                    it.parameterCount == 0 &&
+                        (it.name == fieldName || it.name == getterName || it.name == booleanGetterName)
                 }
                 val getterDesc = getter?.getAnnotation(JsonPropertyDescription::class.java)?.value
                 if (!getterDesc.isNullOrEmpty()) return getterDesc
@@ -172,84 +270,9 @@ class TypeBasedInputSchema(
     override fun toJsonSchema(): String = cachedJsonSchema
 
     private val cachedJsonSchema: String by lazy {
-        val parameterInfos = mutableListOf<VictoolsSchemaGenerator.ParameterInfo>()
-
-        try {
-            // Skip Kotlin reflection for Java records - go straight to fallback
-            if (type.isRecord) {
-                throw UnsupportedOperationException("Java records require fallback reflection")
-            }
-
-            val kClass = type.kotlin
-            for (prop in cachedMemberProperties(kClass)) {
-                // Use javaType to get the full generic type (e.g., List<String> not just List)
-                val javaType = prop.returnType.javaType
-                parameterInfos.add(
-                    VictoolsSchemaGenerator.ParameterInfo(
-                        name = prop.name,
-                        type = javaType,
-                        description = findPropertyDescription(prop, kClass),
-                        required = !prop.returnType.isMarkedNullable,
-                    )
-                )
-            }
-        } catch (e: Exception) {
-            // Fallback for non-Kotlin classes or reflection failures
-            // For Java classes, try to get generic type info from fields
-            for (field in cachedDeclaredFields(type)) {
-                if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
-                parameterInfos.add(
-                    VictoolsSchemaGenerator.ParameterInfo(
-                        name = field.name,
-                        type = field.genericType, // Use genericType for full type info
-                        description = findFieldDescription(field, type),
-                        required = true,
-                    )
-                )
-            }
-        }
-
         // Use victools to generate schema with proper generic handling
-        VictoolsSchemaGenerator.generateToolInputSchema(parameterInfos)
+        VictoolsSchemaGenerator.generateToolInputSchema(cachedParameterInfos(type))
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun extractParameters(): List<Tool.Parameter> {
-        val params = mutableListOf<Tool.Parameter>()
-
-        try {
-            // Skip Kotlin reflection for Java records - go straight to fallback
-            if (type.isRecord) {
-                throw UnsupportedOperationException("Java records require fallback reflection")
-            }
-
-            val kClass = type.kotlin
-            for (prop in cachedMemberProperties(kClass)) {
-                val propType = (prop.returnType.javaType as? Class<*>) ?: Any::class.java
-                params.add(
-                    Tool.Parameter(
-                        name = prop.name,
-                        type = mapPropertyTypeToParameterType(propType),
-                        description = findPropertyDescription(prop, kClass),
-                        required = !prop.returnType.isMarkedNullable,
-                    )
-                )
-            }
-        } catch (e: Exception) {
-            // Fallback for non-Kotlin classes
-            for (field in cachedDeclaredFields(type)) {
-                if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
-                params.add(
-                    Tool.Parameter(
-                        name = field.name,
-                        type = mapPropertyTypeToParameterType(field.type),
-                        description = findFieldDescription(field, type),
-                        required = true,
-                    )
-                )
-            }
-        }
-
-        return params
-    }
+    private fun extractParameters(): List<Tool.Parameter> = cachedParameters(type)
 }
