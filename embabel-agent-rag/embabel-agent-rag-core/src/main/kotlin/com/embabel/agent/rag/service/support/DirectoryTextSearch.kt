@@ -32,6 +32,8 @@ import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.name
 
+private val WHITESPACE_SPLIT_REGEX = "\\s+".toRegex()
+
 /**
  * Perform text search on files in a directory.
  * Creates Chunk instances from file contents that match search criteria.
@@ -97,8 +99,6 @@ class DirectoryTextSearch @JvmOverloads constructor(
         }
     }
 
-    private val whitespaceSplitRegex = Regex("\\s+")
-
     private val logger = LoggerFactory.getLogger(DirectoryTextSearch::class.java)
     private val fileReadTools = FileTools.readOnly(directory)
     private val rootPath = Path.of(directory).toAbsolutePath().normalize()
@@ -118,7 +118,7 @@ class DirectoryTextSearch @JvmOverloads constructor(
 
         val query = request.query.lowercase()
         val queryTerms = ArrayList<String>()
-        for (term in query.split(whitespaceSplitRegex)) {
+        for (term in query.split(WHITESPACE_SPLIT_REGEX)) {
             if (term.isNotBlank()) {
                 queryTerms.add(term)
             }
@@ -187,7 +187,10 @@ class DirectoryTextSearch @JvmOverloads constructor(
                 val content = fileReadTools.safeReadFile(relativePath(filePath)) ?: return@forEach
 
                 // Find all match positions
-                val matchPositions = regex.findAll(content).map { it.range.first }.toList()
+                val matchPositions = ArrayList<Int>()
+                for (match in regex.findAll(content)) {
+                    matchPositions.add(match.range.first)
+                }
                 if (matchPositions.isEmpty()) {
                     return@forEach
                 }
@@ -260,17 +263,17 @@ class DirectoryTextSearch @JvmOverloads constructor(
         // index into `content` directly rather than a lowercased copy: lowercasing can
         // change string length for some characters (e.g. 'İ' -> "i̇"), which would shift
         // offsets and slice chunks that no longer contain the match.
-        val matchPositions = queryTerms.flatMap { term ->
+        val matchPositionSet = HashSet<Int>()
+        for (term in queryTerms) {
             var index = 0
-            val positions = mutableListOf<Int>()
             while (true) {
                 val pos = content.indexOf(term, index, ignoreCase = true)
                 if (pos < 0) break
-                positions.add(pos)
+                matchPositionSet.add(pos)
                 index = pos + 1
             }
-            positions
-        }.distinct().sorted()
+        }
+        val matchPositions = matchPositionSet.sorted()
 
         return extractChunksAroundPositions(filePath, content, matchPositions)
     }
