@@ -79,12 +79,13 @@ internal open class BranchingAction<I, O1, O2>(
     qos = qos,
 ) {
 
-    override val domainTypes: Collection<DomainType>
-        get() = listOf(
+    override val domainTypes: Collection<DomainType> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(
             JvmType(inputClass),
             JvmType(leftOutputClass),
             JvmType(rightOutputClass),
         )
+    }
 
     @Suppress("UNCHECKED_CAST")
     override fun execute(
@@ -113,12 +114,7 @@ internal open class BranchingAction<I, O1, O2>(
     }
 
     private val declaredFieldNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        val declaredFields = inputClass.declaredFields
-        val names = LinkedHashSet<String>(declaredFields.size)
-        for (field in declaredFields) {
-            names.add(field.name)
-        }
-        names
+        FieldReflectionCache.declaredFieldNames(inputClass)
     }
 
     override fun referencedInputProperties(variable: String): Set<String> {
