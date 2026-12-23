@@ -55,7 +55,15 @@ class PlatformInfoController(
             ApiResponse(responseCode = "200", description = "List of agents returned successfully")
         ]
     )
-    fun getAgents(): List<AgentMetadata> = agentPlatform.agents().map { AgentMetadata(it) }.sortedBy { it.name }
+    fun getAgents(): List<AgentMetadata> {
+        val agents = agentPlatform.agents()
+        val result = ArrayList<AgentMetadata>(agents.size)
+        for (agent in agents) {
+            result.add(AgentMetadata(agent))
+        }
+        result.sortBy { it.name }
+        return result
+    }
 
     /**
      * Returns a list of all goals known to the platform (across all agents).
@@ -89,7 +97,15 @@ class PlatformInfoController(
             ApiResponse(responseCode = "200", description = "List of actions returned successfully")
         ]
     )
-    fun getActions(): List<ActionMetadata> = agentPlatform.actions.map { ActionMetadata(it) }.sortedBy { it.name }
+    fun getActions(): List<ActionMetadata> {
+        val actions = agentPlatform.actions
+        val result = ArrayList<ActionMetadata>(actions.size)
+        for (action in actions) {
+            result.add(ActionMetadata(action))
+        }
+        result.sortBy { it.name }
+        return result
+    }
 
     /**
      * Returns general platform information, including the number of agents, actions, goals, and conditions.
@@ -106,17 +122,30 @@ class PlatformInfoController(
             ApiResponse(responseCode = "200", description = "Platform information returned successfully")
         ]
     )
-    fun getPlatformInfo(): PlatformInfoSummary = PlatformInfoSummary(
-        agentCount = agentPlatform.agents().size,
-        agentNames = agentPlatform.agents().map { it.name }.toSet(),
-        actionCount = agentPlatform.actions.size,
-        goalCount = agentPlatform.goals.size,
-        conditionCount = agentPlatform.conditions.size,
-        name = agentPlatform.name,
-        domainTypes = agentPlatform.domainTypes.map { it.name }.toSet(),
-        models = modelProvider.listModels().sortedBy { it.name },
-        toolGroups = agentPlatform.toolGroupResolver.availableToolGroups(),
-    )
+    fun getPlatformInfo(): PlatformInfoSummary {
+        val agents = agentPlatform.agents()
+        val agentNames = LinkedHashSet<String>(agents.size)
+        for (agent in agents) {
+            agentNames.add(agent.name)
+        }
+        val domainTypes = agentPlatform.domainTypes
+        val domainTypeNames = LinkedHashSet<String>()
+        for (domainType in domainTypes) {
+            domainTypeNames.add(domainType.name)
+        }
+        val conditions = agentPlatform.conditions
+        return PlatformInfoSummary(
+            agentCount = agents.size,
+            agentNames = agentNames,
+            actionCount = agentPlatform.actions.size,
+            goalCount = agentPlatform.goals.size,
+            conditionCount = conditions.size,
+            name = agentPlatform.name,
+            domainTypes = domainTypeNames,
+            models = modelProvider.listModels().sortedBy { it.name },
+            toolGroups = agentPlatform.toolGroupResolver.availableToolGroups(),
+        )
+    }
 
     /**
      * Returns a list of all conditions available on the platform (across all agents).
@@ -133,8 +162,14 @@ class PlatformInfoController(
             ApiResponse(responseCode = "200", description = "List of conditions returned successfully")
         ]
     )
-    fun getConditions(): Set<ConditionMetadata> =
-        agentPlatform.conditions.map { ConditionMetadata(it.name, it.cost) }.toSet()
+    fun getConditions(): Set<ConditionMetadata> {
+        val conditions = agentPlatform.conditions
+        val result = LinkedHashSet<ConditionMetadata>(conditions.size)
+        for (condition in conditions) {
+            result.add(ConditionMetadata(condition.name, condition.cost))
+        }
+        return result
+    }
 
     /**
      * Returns a list of all models available on the platform (across all agents).
