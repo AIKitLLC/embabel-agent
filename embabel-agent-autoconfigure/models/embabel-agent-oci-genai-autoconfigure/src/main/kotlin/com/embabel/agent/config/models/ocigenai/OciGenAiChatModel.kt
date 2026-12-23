@@ -82,7 +82,7 @@ class OciGenAiChatModel(
     private val client: GenerativeAiInference,
     private val defaultOptions: OciGenAiChatOptions,
     private val retryTemplate: RetryTemplate,
-    private val objectMapper: ObjectMapper = ObjectMapper(),
+    private val objectMapper: ObjectMapper = defaultObjectMapper,
 ) : ChatModel {
     private val logger = LoggerFactory.getLogger(OciGenAiChatModel::class.java)
 
@@ -418,4 +418,8 @@ class OciGenAiChatModel(
         val generation: Generation,
         val usage: Usage?,
     )
+
+    companion object {
+        private val defaultObjectMapper: ObjectMapper = ObjectMapper()
+    }
 }
