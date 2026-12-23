@@ -54,14 +54,15 @@ class PatternFormValidator(
     private val pattern: String,
     private val errorMessage: String,
 ) : FormValidator {
-    private val regex = compiledPatternCache.computeIfAbsent(pattern) { Regex(it) }
+    private val compiled: java.util.regex.Pattern = compiledPatternCache[pattern]
+        ?: compiledPatternCache.computeIfAbsent(pattern) { java.util.regex.Pattern.compile(it) }
 
     private companion object {
         /**
          * Shared cache of compiled patterns keyed by pattern string, so repeated validator
          * construction (once per form submission) avoids recompiling the regex.
          */
-        private val compiledPatternCache = ConcurrentHashMap<String, Regex>()
+        private val compiledPatternCache = ConcurrentHashMap<String, java.util.regex.Pattern>()
     }
 
     override fun validate(
@@ -70,7 +71,7 @@ class PatternFormValidator(
     ): ValidationResult {
         return when (value) {
             is ControlValue.TextValue -> {
-                if (regex.matches(value.value)) {
+                if (compiled.matcher(value.value).matches()) {
                     ValidationResult(true)
                 } else {
                     ValidationResult(false, errorMessage)
@@ -201,8 +202,8 @@ class DefaultFormProcessor : FormProcessor {
             is RadioGroup -> ControlValue.OptionValue(value.toString())
             is FileUpload -> {
                 if (value is Map<*, *>) {
-                    val fileIds = (value["ids"] as? List<*>)?.map { it.toString() } ?: emptyList()
-                    val fileNames = (value["names"] as? List<*>)?.map { it.toString() } ?: emptyList()
+                    val fileIds = stringListOf(value["ids"] as? List<*>)
+                    val fileNames = stringListOf(value["names"] as? List<*>)
                     ControlValue.FileValue(fileIds, fileNames)
                 } else {
                     ControlValue.EmptyValue
@@ -215,6 +216,27 @@ class DefaultFormProcessor : FormProcessor {
 }
 
 private val requiredFormValidator = RequiredFormValidator()
+
+private fun dropdownOptionValues(options: List<DropdownOption>): List<String> {
+    val values = ArrayList<String>(options.size)
+    for (option in options) {
+        values.add(option.value)
+    }
+    return values
+}
+
+/**
+ * Converts a raw list into a list of strings in a single pass, avoiding the intermediate
+ * list and lambda allocations of a chained `map` pipeline.
+ */
+private fun stringListOf(raw: List<*>?): List<String> {
+    if (raw == null || raw.isEmpty()) return emptyList()
+    val result = ArrayList<String>(raw.size)
+    for (element in raw) {
+        result.add(element.toString())
+    }
+    return result
+}
 
 private fun defaultValidatorsFor(form: Form): Map<String, List<FormValidator>> {
     val validators = HashMap<String, List<FormValidator>>(form.controls.size * 2)
@@ -239,7 +261,7 @@ private fun defaultValidatorsFor(form: Form): Map<String, List<FormValidator>> {
             is Dropdown -> {
                 controlFormValidators.add(
                     DropDownFormValidator(
-                        control.options.map { it.value },
+                        dropdownOptionValues(control.options),
                         "Value must be one of ${control.options.joinToString()}",
                     )
                 )

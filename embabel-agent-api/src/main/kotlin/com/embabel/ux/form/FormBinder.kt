@@ -63,26 +63,36 @@ interface FormBinder<T : Any> {
     companion object {
 
         /**
+         * Binders are stateless (all reflection metadata lives in per-class caches), so a
+         * single instance per target class can be reused instead of allocating a new binder
+         * plus re-running the Kotlin-type detection on every bind call.
+         */
+        private val binderCache = ConcurrentHashMap<Class<*>, FormBinder<*>>()
+
+        /**
          * Return a [FormBinder] for the given Kotlin class.
          */
-        fun <T : Any> formBinder(kotlinClass: KClass<T>): FormBinder<T> {
-            return if (KotlinDetector.isKotlinReflectPresent() && KotlinDetector.isKotlinType(kotlinClass.java)) {
-                KotlinFormBinder(kotlinClass)
-            } else {
-                JavaFormBinder(kotlinClass.java)
-            }
-        }
+        fun <T : Any> formBinder(kotlinClass: KClass<T>): FormBinder<T> = formBinder(kotlinClass.java)
 
         /**
          * Return a [FormBinder] for the given Java class.
          */
         @JvmStatic
         fun <T : Any> formBinder(javaClass: Class<T>): FormBinder<T> {
-            return if (KotlinDetector.isKotlinReflectPresent() && KotlinDetector.isKotlinType(javaClass)) {
-                KotlinFormBinder(javaClass.kotlin)
-            } else {
-                JavaFormBinder(javaClass)
+            val cached = binderCache[javaClass]
+            if (cached != null) {
+                @Suppress("UNCHECKED_CAST")
+                return cached as FormBinder<T>
             }
+            val created: FormBinder<T> =
+                if (KotlinDetector.isKotlinReflectPresent() && KotlinDetector.isKotlinType(javaClass)) {
+                    KotlinFormBinder(javaClass.kotlin)
+                } else {
+                    JavaFormBinder(javaClass)
+                }
+            val existing = binderCache.putIfAbsent(javaClass, created)
+            @Suppress("UNCHECKED_CAST")
+            return (existing ?: created) as FormBinder<T>
         }
     }
 
@@ -197,7 +207,8 @@ internal open class JavaFormBinder<T : Any>(
     }
 
     private fun bindJavaConstructor(submissionResult: FormSubmissionResult): T {
-        val constructorPlans = constructorPlansCache.computeIfAbsent(javaClass) { buildConstructorPlans(it) }
+        val constructorPlans = constructorPlansCache[javaClass]
+            ?: constructorPlansCache.computeIfAbsent(javaClass) { buildConstructorPlans(it) }
 
         for (plan in constructorPlans) {
             try {
@@ -336,7 +347,8 @@ internal class KotlinFormBinder<T : Any>(
 
     private fun bindKotlinDataClass(submissionResult: FormSubmissionResult): T {
         // Resolve the cached binding plan so reflection runs once per class
-        val plan = bindingPlanCache.computeIfAbsent(kotlinClass) { buildBindingPlan(it) }
+        val plan = bindingPlanCache[kotlinClass]
+            ?: bindingPlanCache.computeIfAbsent(kotlinClass) { buildBindingPlan(it) }
         val constructor = plan.constructor
 
         // Map to hold parameter values for the constructor
@@ -427,7 +439,7 @@ internal class KotlinFormBinder<T : Any>(
      * Gets properties in declaration order for consistent binding
      */
     private fun getPropertiesInDeclarationOrder(kClass: KClass<*>): List<KProperty1<*, *>> =
-        FormReflection.memberProperties(kClass)
+        FormReflection.properties(kClass)
 
     /**
      * Builds the reflective binding metadata for [kClass] once, so repeated bind calls
@@ -465,8 +477,11 @@ internal class KotlinFormBinder<T : Any>(
             fields.add(BindingFieldPlan(property.name, controlId, parameter))
         }
 
-        val requiredParameters = constructor.parameters.filter {
-            it.isOptional.not() && it.name !in coveredParameterNames
+        val requiredParameters = ArrayList<KParameter>(2)
+        for (parameter in constructor.parameters) {
+            if (!parameter.isOptional && parameter.name !in coveredParameterNames) {
+                requiredParameters.add(parameter)
+            }
         }
         return BindingPlan(constructor, fields, requiredParameters)
     }
