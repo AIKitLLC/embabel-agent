@@ -28,12 +28,6 @@ import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Cache of compiled matchers keyed by the raw pattern string passed to [globMatcher].
- * Compiling a regex is expensive and callers typically match many paths against the same pattern.
- */
-private val globMatcherCache = java.util.concurrent.ConcurrentHashMap<String, Regex>(64)
-
-/**
  * LLM-ready ToolCallbacks and convenience methods for file operations.
  * Use at your own risk: This makes changes to your host machine!!
  */
@@ -271,7 +265,7 @@ internal class DefaultFileReadTools(
  * Builds a test that tells whether a path matches [pattern], using the same glob rules as
  * ripgrep and .gitignore.
  *
- * The glob is turned into one regular expression (see [globToRegex]). Because of that, every
+ * The glob is turned into one regular expression (see [translateGlob]). Because of that, every
  * "&#42;&#42;/" in the pattern matches zero or more folders on its own, however many there are:
  * "a/&#42;&#42;/b/&#42;&#42;/c" matches "a/b/c", "a/x/b/c", "a/b/y/c", and so on, all at once. The rest of the
  * glob works as usual: "*" and "?" stay inside one folder or file name, and "{a,b}" choices and
@@ -282,18 +276,17 @@ internal class DefaultFileReadTools(
  * For case-insensitivity, spell it out in the glob, e.g. "*.{kt,KT}".
  */
 fun globMatcher(pattern: String): (Path) -> Boolean {
-    val regex = globMatcherCache[pattern]
-        ?: (
-            if (pattern.startsWith("regex:")) {
-                // Match against a forward-slash path string on every platform. NIO's path matcher runs against
-                // the OS-native Path, whose toString() uses '\' on Windows, so a pattern like "src/[AB]\.sol"
-                // would never match "src\A.sol". Normalising here keeps regex matching deterministic across OSes,
-                // consistent with the glob branch below.
-                pattern.removePrefix("regex:").toRegex()
-            } else {
-                globToRegex(pattern.removePrefix("glob:")).toRegex()
-            }
-            ).also { globMatcherCache.putIfAbsent(pattern, it) }
+    val regex = CompiledRegexCache.compileGlob("file", pattern) { raw ->
+        if (raw.startsWith("regex:")) {
+            // Match against a forward-slash path string on every platform. NIO's path matcher runs against
+            // the OS-native Path, whose toString() uses '\' on Windows, so a pattern like "src/[AB]\.sol"
+            // would never match "src\A.sol". Normalising here keeps regex matching deterministic across OSes,
+            // consistent with the glob branch below.
+            raw.removePrefix("regex:")
+        } else {
+            translateGlob(raw.removePrefix("glob:"))
+        }
+    }
     return { path -> regex.matches(path.toString().replace(File.separatorChar, '/')) }
 }
 
@@ -325,7 +318,7 @@ private const val REGEX_META = ".^$+{}[]()|"
 // globMatcher) rather than case-insensitive on Windows; (3) a literal "/" inside a "[...]" class is
 // accepted and neutralised (it can never match, thanks to the "[^/]" intersection) instead of
 // raising a PatternSyntaxException.
-private fun globToRegex(glob: String): String {
+private fun translateGlob(glob: String): String {
     val regex = StringBuilder()
     var inGroup = false        // true while we are inside a "{a,b}" choice
     var i = 0                  // where we are in the glob
