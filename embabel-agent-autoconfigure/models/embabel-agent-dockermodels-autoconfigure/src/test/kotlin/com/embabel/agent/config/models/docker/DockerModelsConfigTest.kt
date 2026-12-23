@@ -22,6 +22,7 @@ import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.common.ai.model.ConfigurableModelProviderProperties
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.local.LocalModelDiscoveryProperties
+import com.embabel.common.ai.model.local.LocalModelKind
 import com.embabel.common.util.ObjectProviders
 import com.sun.net.httpserver.HttpServer
 import io.mockk.every
@@ -124,6 +125,18 @@ class DockerModelsConfigTest {
                 "none",
                 (llm.optionsConverter.convertOptions(options, "chat-model") as OpenAiChatOptions).reasoningEffort,
             )
+        }
+    }
+
+    @Nested
+    inner class ServedModels {
+
+        @Test
+        fun `the catalog lists every kind of model the runner is serving`() {
+            val catalog = configWith(mutableMapOf()).dockerLocalModelCatalog()
+
+            assertEquals(setOf("chat-model"), catalog.servedNames(LocalModelKind.CHAT))
+            assertEquals(setOf("embed-model"), catalog.servedNames(LocalModelKind.EMBEDDING))
         }
     }
 }
