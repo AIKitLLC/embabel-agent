@@ -155,4 +155,30 @@ class GitHubUrlParsingTest {
         // Note: the regex captures only the first path segment as branch
         // This is a limitation - feature/my-feature becomes just "feature"
     }
+
+    @Test
+    fun `repeatedly parses the same URLs with a reused compiled pattern`() {
+        val urls = listOf(
+            "https://github.com/owner/repo",
+            "https://github.com/owner/repo/tree/main",
+            "https://github.com/owner/repo/blob/main/skills/my-skill",
+            "https://github.com/owner/repo.git",
+        )
+        val expected = urls.map { GitHubSkillDefinitionLoader.parseGitHubUrl(it) }
+
+        repeat(100) {
+            urls.forEachIndexed { index, url ->
+                assertEquals(expected[index], GitHubSkillDefinitionLoader.parseGitHubUrl(url))
+            }
+        }
+    }
+
+    @Test
+    fun `rejects URL with unsupported route segment`() {
+        val exception = assertThrows(SkillLoadException::class.java) {
+            GitHubSkillDefinitionLoader.parseGitHubUrl("https://github.com/owner/repo/resolve/main")
+        }
+
+        assertTrue(exception.message!!.contains("Invalid GitHub URL"))
+    }
 }

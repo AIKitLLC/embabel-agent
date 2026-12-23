@@ -231,6 +231,14 @@ class GitHubSkillDefinitionLoader(
     companion object {
 
         /**
+         * Pre-compiled pattern matching GitHub URLs of the form
+         * `https://github.com/owner/repo[/tree|blob/branch[/path]]`.
+         * Hoisted out of [parseGitHubUrl] to avoid recompiling the regex on every call.
+         */
+        private val GITHUB_URL_PATTERN =
+            """^https?://github\.com/([^/]+)/([^/]+)(?:/(tree|blob)/([^/]+)(?:/(.+))?)?$""".toRegex()
+
+        /**
          * Create a new GitHubSkillDefinitionLoader with default settings.
          */
         @JvmStatic
@@ -248,11 +256,7 @@ class GitHubSkillDefinitionLoader(
             val cleanUrl = url.trimEnd('/')
 
             // Match: https://github.com/owner/repo[/tree|blob/branch[/path]]
-            val pattern = Regex(
-                """^https?://github\.com/([^/]+)/([^/]+)(?:/(tree|blob)/([^/]+)(?:/(.+))?)?$"""
-            )
-
-            val match = pattern.matchEntire(cleanUrl)
+            val match = GITHUB_URL_PATTERN.matchEntire(cleanUrl)
                 ?: throw SkillLoadException("Invalid GitHub URL format: $url")
 
             val (owner, repo, _, branch, path) = match.destructured

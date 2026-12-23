@@ -120,12 +120,14 @@ class DefaultDirectorySkillDefinitionLoader(
     }
 
     private fun findSkillFile(directory: Path): Path? {
-        // SKILL.md is case-insensitive per the spec
-        return Files.list(directory)
-            .filter { Files.isRegularFile(it) }
-            .filter { it.fileName.toString().equals(SKILL_FILE_NAME, ignoreCase = true) }
-            .findFirst()
-            .orElse(null)
+        // SKILL.md is case-insensitive per the spec.
+        // The directory stream must be closed, otherwise every lookup leaks a file handle.
+        return Files.list(directory).use { stream ->
+            stream.filter { Files.isRegularFile(it) }
+                .filter { it.fileName.toString().equals(SKILL_FILE_NAME, ignoreCase = true) }
+                .findFirst()
+                .orElse(null)
+        }
     }
 
     private fun parseFrontmatterAndBody(
@@ -138,13 +140,23 @@ class DefaultDirectorySkillDefinitionLoader(
             throw SkillLoadException("SKILL.md must start with YAML frontmatter (---): $file")
         }
 
-        val endIndex = lines.drop(1).indexOfFirst { it.trim() == FRONTMATTER_DELIMITER }
+        // Single scan over the line list: avoids the intermediate copy that
+        // `lines.drop(1)` allocated on every SKILL.md load.
+        var endIndex = -1
+        for (i in 1 until lines.size) {
+            if (lines[i].trim() == FRONTMATTER_DELIMITER) {
+                endIndex = i - 1
+                break
+            }
+        }
         if (endIndex == -1) {
             throw SkillLoadException("YAML frontmatter not closed (missing ---): $file")
         }
 
         val frontmatter = lines.subList(1, endIndex + 1).joinToString("\n")
-        val body = lines.drop(endIndex + 2).joinToString("\n").trim()
+        val body = lines.subList((endIndex + 2).coerceAtMost(lines.size), lines.size)
+            .joinToString("\n")
+            .trim()
 
         return frontmatter to body
     }
