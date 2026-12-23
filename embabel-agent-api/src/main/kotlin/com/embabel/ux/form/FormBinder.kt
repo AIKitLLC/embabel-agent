@@ -20,6 +20,7 @@ import org.springframework.core.KotlinDetector
 import org.springframework.lang.Nullable
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
@@ -272,6 +273,10 @@ internal class KotlinFormBinder<T : Any>(
     private val kotlinClass: KClass<T>
 ) : JavaFormBinder<T>(kotlinClass.java) {
 
+    companion object {
+        private val memberPropertiesCache = ConcurrentHashMap<KClass<*>, List<KProperty1<*, *>>>()
+    }
+
     override fun bind(submissionResult: FormSubmissionResult): T {
         if (!submissionResult.valid) {
             throw FormBinder.ValidationException(submissionResult.validationErrors)
@@ -386,7 +391,7 @@ internal class KotlinFormBinder<T : Any>(
      * Gets properties in declaration order for consistent binding
      */
     private fun getPropertiesInDeclarationOrder(kClass: KClass<*>): List<KProperty1<*, *>> {
-        return kClass.memberProperties.toList()
+        return memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
     }
 }
 
