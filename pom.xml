@@ -16,6 +16,8 @@
 
     <properties>
         <argLine />
+        <embabel.kapt.phase>process-sources</embabel.kapt.phase>
+        <surefire.jvmArgs />
         <embabel-common.version>2.0.6</embabel-common.version>
         <spotbugs-maven-plugin.version>4.9.8.2</spotbugs-maven-plugin.version>
         <sb-contrib.version>7.7.4</sb-contrib.version>
@@ -144,7 +146,16 @@
                           locale-sensitive tests produce consistent results regardless
                           of the developer's system locale (e.g., date formatting).
                         -->
-                        <argLine>@{argLine} -Duser.language=en -Duser.country=US</argLine>
+                        <argLine>@{argLine} ${surefire.jvmArgs} -Duser.language=en -Duser.country=US</argLine>
+                        <!--
+                          Restore Surefire's default inner-class exclude (**/*$*) which is
+                          dropped when parent POM overrides <excludes>. JUnit 5 discovers
+                          @Nested classes via their enclosing test class; without this
+                          exclude, parallel forkCount > 1 runs @Nested suites twice.
+                        -->
+                        <excludes combine.children="append">
+                            <exclude>**/*$*</exclude>
+                        </excludes>
                     </configuration>
                 </plugin>
             </plugins>

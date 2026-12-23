@@ -63,6 +63,7 @@
                 <executions>
                     <execution>
                         <id>kapt</id>
+                        <phase>${embabel.kapt.phase}</phase>
                         <goals>
                             <goal>kapt</goal>
                         </goals>

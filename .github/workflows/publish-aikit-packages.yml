@@ -46,21 +46,19 @@ jobs:
           cache: maven
 
       - name: Install & publish embabel-build parent POMs from public source
-        run: |
-          WORK_DIR="$(mktemp -d)"
-          trap 'rm -rf "${WORK_DIR}"' EXIT
-          git clone --depth 1 -q https://github.com/embabel/embabel-build.git "${WORK_DIR}"
-          mvn -B -ntp -s .mvn/public-maven-settings.xml \
-            -Dspotless.check.skip=true -Dspotless.apply.skip=true \
-            -DaltDeploymentRepository="github-aikitllc::${PKG_REPO_URL}" \
-            -f "${WORK_DIR}/pom.xml" deploy
+        env:
+          EMBABEL_BUILD_DEPLOY_REPO: github-aikitllc::${{ env.PKG_REPO_URL }}
+        run: bash scripts/install-embabel-build.sh
 
       - name: Build & publish AIKitLLC embabel-agent fork modules from source
+        env:
+          INPUT_MODULES: ${{ inputs.modules }}
         run: |
-          MODULES="${{ inputs.modules || 'embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc' }}"
+          MODULES="${INPUT_MODULES:-embabel-agent-dependencies,embabel-agent-api,embabel-agent-jdbc}"
           mvn -B -ntp -T 1C -s .mvn/public-maven-settings.xml \
             -Dmaven.test.skip=true \
             -Dspotless.check.skip=true \
+            -Dspotless.apply.skip=true \
             -Dmaven.javadoc.skip=true \
             -Dmaven.source.skip=true \
             -DaltDeploymentRepository="github-aikitllc::${PKG_REPO_URL}" \
