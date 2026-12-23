@@ -26,7 +26,12 @@ import java.nio.file.*
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.regex.Pattern
+
+/**
+ * Cache of compiled matchers keyed by the raw pattern string passed to [globMatcher].
+ * Compiling a regex is expensive and callers typically match many paths against the same pattern.
+ */
+private val globMatcherCache = java.util.concurrent.ConcurrentHashMap<String, Regex>(64)
 
 /**
  * LLM-ready ToolCallbacks and convenience methods for file operations.
@@ -277,16 +282,19 @@ internal class DefaultFileReadTools(
  * For case-insensitivity, spell it out in the glob, e.g. "*.{kt,KT}".
  */
 fun globMatcher(pattern: String): (Path) -> Boolean {
-    if (pattern.startsWith("regex:")) {
-        // Match against a forward-slash path string on every platform. NIO's path matcher runs against
-        // the OS-native Path, whose toString() uses '\' on Windows, so a pattern like "src/[AB]\.sol"
-        // would never match "src\A.sol". Normalising here keeps regex matching deterministic across OSes,
-        // consistent with the glob branch below.
-        val regex = Pattern.compile(pattern.removePrefix("regex:"))
-        return { path -> regex.matcher(path.toString().replace(File.separatorChar, '/')).matches() }
-    }
-    val regex = Pattern.compile(globToRegex(pattern.removePrefix("glob:")))
-    return { path -> regex.matcher(path.toString().replace(File.separatorChar, '/')).matches() }
+    val regex = globMatcherCache[pattern]
+        ?: (
+            if (pattern.startsWith("regex:")) {
+                // Match against a forward-slash path string on every platform. NIO's path matcher runs against
+                // the OS-native Path, whose toString() uses '\' on Windows, so a pattern like "src/[AB]\.sol"
+                // would never match "src\A.sol". Normalising here keeps regex matching deterministic across OSes,
+                // consistent with the glob branch below.
+                pattern.removePrefix("regex:").toRegex()
+            } else {
+                globToRegex(pattern.removePrefix("glob:")).toRegex()
+            }
+            ).also { globMatcherCache.putIfAbsent(pattern, it) }
+    return { path -> regex.matches(path.toString().replace(File.separatorChar, '/')) }
 }
 
 /** Regex metacharacters that must be escaped when they appear literally in a glob. */

@@ -127,4 +127,45 @@ class PatternSearchTest {
             assertTrue(matches.first().file.name.contains("42"))
         }
     }
+
+    @Nested
+    inner class OptimizedHotPaths {
+
+        @Test
+        fun `matchesGlob should return consistent results across repeated invocations`() {
+            val path = "src/main/kotlin/Foo.kt"
+            val glob = "**/*.kt"
+            repeat(3) {
+                assertTrue(patternSearch.matchesGlob(path, glob))
+                assertTrue(!patternSearch.matchesGlob("src/main/kotlin/Foo.java", glob))
+            }
+        }
+
+        @Test
+        fun `string pattern overload should return identical results on repeated calls`() {
+            Files.createDirectories(tempDir.resolve("cache"))
+            Files.writeString(tempDir.resolve("cache/A.kt"), "val cacheMiss = 1\nval cacheHit = 2")
+            val first = patternSearch.findPatternInProject("cache(Hit)", "**/*.kt")
+            val second = patternSearch.findPatternInProject("cache(Hit)", "**/*.kt")
+            assertTrue(first.isNotEmpty())
+            assertEquals(first, second)
+        }
+
+        @Test
+        fun `globMatcher should match glob and regex prefixes consistently on repeated calls`() {
+            val glob = globMatcher("glob:**/*.kt")
+            val regex = globMatcher("regex:.*\\.kt")
+            val direct = Path.of("Optimized.kt")
+            val nested = Path.of("sub/Optimized.kt")
+            val other = Path.of("sub/Optimized.java")
+            repeat(2) {
+                assertTrue(glob(direct))
+                assertTrue(glob(nested))
+                assertTrue(!glob(other))
+                assertTrue(regex(direct))
+                assertTrue(regex(nested))
+                assertTrue(!regex(other))
+            }
+        }
+    }
 }

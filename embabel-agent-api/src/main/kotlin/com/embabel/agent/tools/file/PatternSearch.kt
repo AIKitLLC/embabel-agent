@@ -21,6 +21,12 @@ import com.embabel.agent.tools.DirectoryBased
 import com.embabel.common.util.loggerFor
 import java.io.File
 
+/** Cache of compiled search patterns keyed by their textual form, avoiding recompilation per call. */
+private val patternRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+/** Cache of compiled glob matchers keyed by the glob pattern, avoiding recompilation per scanned file. */
+private val globRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
 /**
  * Adds low level pattern search methods to the [com.embabel.agent.tools.DirectoryBased] interface
  */
@@ -32,7 +38,7 @@ interface PatternSearch : DirectoryBased {
         @LlmTool.Param(description = "glob pattern for files to search in") globPattern: String,
     ): String {
         return findPatternInProject(
-            pattern = Regex(pattern),
+            pattern = patternRegexCache.computeIfAbsent(pattern) { it.toRegex() },
             globPattern = globPattern,
         ).joinToString("\n") { "${it.file.path}:${it.matchedLine} ${it.contextLines.joinToString(" ")}" }
     }
@@ -98,11 +104,11 @@ interface PatternSearch : DirectoryBased {
         pattern: Regex,
     ): PatternMatch? {
         try {
-            val lines = file.readLines()
-
-            // Quick check before detailed parsing
+            // Quick check before detailed parsing: read the file once and skip splitting it into lines
+            // when the pattern is absent (the common case), avoiding a per-file List<String> allocation.
             val fileContent = file.readText()
             if (!pattern.containsMatchIn(fileContent)) return null
+            val lines = file.readLines()
 
             // Look for class, interface, object, or enum declarations
             for (i in lines.indices) {
@@ -143,11 +149,11 @@ interface PatternSearch : DirectoryBased {
         path: String,
         globPattern: String,
     ): Boolean {
-        val pathParts = path.replace("\\", "/").split("/")
-        val patternParts = globPattern.replace("\\", "/").split("/")
-
-        // Convert glob pattern to regex
-        val regexPattern = patternParts.joinToString("/") { part ->
+        // Compile each glob once and reuse it for every path scanned in the walk.
+        val compiled = globRegexCache.computeIfAbsent(globPattern) { gp ->
+            // Convert glob pattern to regex
+            val patternParts = gp.replace("\\", "/").split("/")
+            patternParts.joinToString("/") { part ->
             when {
                 part == "**" -> ".*"
                 part.contains("*") || part.contains("?") || part.contains("{") -> {
@@ -170,8 +176,8 @@ interface PatternSearch : DirectoryBased {
 
                 else -> part
             }
+        }.toRegex()
         }
-
-        return path.replace("\\", "/").matches(Regex(regexPattern))
+        return compiled.matches(path.replace("\\", "/"))
     }
 }
