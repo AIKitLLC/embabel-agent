@@ -16,6 +16,7 @@
 package com.embabel.coding.tools.git.model
 import com.embabel.agent.api.common.Asyncer
 import com.embabel.agent.tools.file.PatternSearch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Extends PatternSearch to provide specific methods for searching for symbols in code.
@@ -23,12 +24,11 @@ import com.embabel.agent.tools.file.PatternSearch
 interface SymbolSearch : PatternSearch {
 
     fun classPattern(className: String): Regex {
-        return Regex(
-            "(^|\\s)(class|interface|object|enum\\s+class|data\\s+class|sealed\\s+class|abstract\\s+class)\\s+" +
-                    className +  // The exact class name
-                    "\\b" +         // Word boundary to ensure it doesn't match partial names
-                    "([<(]|\\s|$)"  // Followed by generic parameters, constructor params, whitespace or line end
-        )
+        if (CLASS_PATTERN_CACHE.size >= CLASS_PATTERN_CACHE_MAX_ENTRIES) {
+            CLASS_PATTERN_CACHE.clear()
+        }
+        return CLASS_PATTERN_CACHE[className]
+            ?: COMPILE_CLASS_PATTERN(className).also { CLASS_PATTERN_CACHE[className] = it }
     }
 
     fun findClassInProject(
@@ -41,5 +41,24 @@ interface SymbolSearch : PatternSearch {
             globPattern = globPattern,
             asyncer = asyncer,
         )
+    }
+
+    companion object {
+        private const val CLASS_PATTERN_CACHE_MAX_ENTRIES = 256
+
+        /**
+         * Memoizes the compiled class pattern per class name so repeated
+         * searches for the same class don't recompile the pattern.
+         */
+        private val CLASS_PATTERN_CACHE = ConcurrentHashMap<String, Regex>()
+
+        private val COMPILE_CLASS_PATTERN: (String) -> Regex = { className ->
+            Regex(
+                "(^|\\s)(class|interface|object|enum\\s+class|data\\s+class|sealed\\s+class|abstract\\s+class)\\s+" +
+                        className +  // The exact class name
+                        "\\b" +         // Word boundary to ensure it doesn't match partial names
+                        "([<(]|\\s|$)"  // Followed by generic parameters, constructor params, whitespace or line end
+            )
+        }
     }
 }

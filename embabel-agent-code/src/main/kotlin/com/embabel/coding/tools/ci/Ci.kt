@@ -149,7 +149,7 @@ class Ci(
         processBuilder.directory(Paths.get(root).toFile())
 
         // Configure the command
-        val commandParts = buildOptions.buildCommand.split("\\s+".toRegex())
+        val commandParts = buildOptions.buildCommand.split(WHITESPACE_REGEX)
         processBuilder.command(commandParts)
 
         try {
@@ -225,6 +225,10 @@ class Ci(
             loggerFor<CiTools>().error("Error executing command: ${buildOptions.buildCommand}", e)
             return "Error executing command: ${e.message}"
         }
+    }
+
+    companion object {
+        private val WHITESPACE_REGEX = Regex("\\s+")
     }
 
 }
