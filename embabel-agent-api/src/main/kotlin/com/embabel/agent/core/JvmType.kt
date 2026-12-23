@@ -162,7 +162,7 @@ data class JvmType @JsonCreator constructor(
 
     @get:JsonIgnore
     override val ownProperties: List<PropertyDefinition>
-        get() {
+        get() = ownPropertiesCache.getOrPut(clazz) {
             val fieldProperties = clazz.declaredFields
                 .filter { field -> !shouldExcludeField(field) }
                 .mapNotNull { field -> propertyFromField(field) }
@@ -177,7 +177,7 @@ data class JvmType @JsonCreator constructor(
             methodProperties.forEach { propertiesByName[it.name] = it }
             fieldProperties.forEach { propertiesByName[it.name] = it }
 
-            return sortProperties(propertiesByName.values.toList())
+            sortProperties(propertiesByName.values.toList())
         }
 
     private fun sortProperties(properties: List<PropertyDefinition>): List<PropertyDefinition> {
@@ -334,8 +334,24 @@ data class JvmType @JsonCreator constructor(
                 methodName.substring(2)
             else -> methodName
         }
-        return propertyName.replace(Regex("([a-z])([A-Z])")) { "${it.groupValues[1]}_${it.groupValues[2]}" }
-            .uppercase()
+        return camelToUpperSnake(propertyName)
+    }
+
+    /**
+     * Converts a camelCase property name to UPPER_SNAKE_CASE equivalent to
+     * `replace(Regex("([a-z])([A-Z])")) { "${g1}_${g2}" }.uppercase()`
+     * without allocating a Regex or match results on the hot path.
+     */
+    private fun camelToUpperSnake(propertyName: String): String {
+        val sb = StringBuilder(propertyName.length + 4)
+        for (i in propertyName.indices) {
+            val c = propertyName[i]
+            if (i > 0 && c in 'A'..'Z' && propertyName[i - 1] in 'a'..'z') {
+                sb.append('_')
+            }
+            sb.append(c)
+        }
+        return sb.toString().uppercase()
     }
 
     /**
@@ -412,6 +428,9 @@ data class JvmType @JsonCreator constructor(
         // Thread-safe cache for children() results - cleared on context shutdown
         private val childrenCache = ConcurrentHashMap<String, Collection<JvmType>>()
 
+        // Thread-safe cache for ownProperties reflection results, keyed by class
+        private val ownPropertiesCache = ConcurrentHashMap<Class<*>, List<PropertyDefinition>>()
+
         // Framework package prefix derived from JvmType's own package (e.g., "com.embabel")
         private val frameworkPackagePrefix: String = JvmType::class.java.packageName
             .substringBeforeLast(".").substringBeforeLast(".")
@@ -433,6 +452,7 @@ data class JvmType @JsonCreator constructor(
         fun clearChildrenCache() {
             logger.info("Clearing JvmType children cache ({} entries)", childrenCache.size)
             childrenCache.clear()
+            ownPropertiesCache.clear()
         }
 
         /**

@@ -133,15 +133,61 @@ interface AgentPlatform : AgentScope {
     ): AgentProcess
 
     override val domainTypes: Collection<DomainType>
-        get() = agents().flatMap { it.domainTypes }.distinctBy { it.name }
+        get() {
+            val result = ArrayList<DomainType>()
+            val seen = HashSet<String>()
+            for (agent in agents()) {
+                for (domainType in agent.domainTypes) {
+                    if (seen.add(domainType.name)) {
+                        result.add(domainType)
+                    }
+                }
+            }
+            return result
+        }
 
     override val actions: List<Action>
-        get() = agents().filterNot { it.opaque }.flatMap { it.actions }.distinctBy { it.name }
+        get() {
+            val result = ArrayList<Action>()
+            val seen = HashSet<String>()
+            for (agent in agents()) {
+                if (agent.opaque) continue
+                for (action in agent.actions) {
+                    if (seen.add(action.name)) {
+                        result.add(action)
+                    }
+                }
+            }
+            return result
+        }
 
     override val goals: Set<Goal>
-        get() = agents().flatMap { it.goals }.distinctBy { it.name }.toSet()
+        get() {
+            val result = LinkedHashSet<Goal>()
+            val seen = HashSet<String>()
+            for (agent in agents()) {
+                for (goal in agent.goals) {
+                    if (seen.add(goal.name)) {
+                        result.add(goal)
+                    }
+                }
+            }
+            return result
+        }
 
     override val conditions: Set<Condition>
-        get() = agents().filterNot { it.opaque }.flatMap { it.conditions }.distinctBy { it.name }.toSet()
+        get() {
+            val result = LinkedHashSet<Condition>()
+            val seen = HashSet<String>()
+            for (agent in agents()) {
+                if (agent.opaque) continue
+                for (condition in agent.conditions) {
+                    if (seen.add(condition.name)) {
+                        result.add(condition)
+                    }
+                }
+            }
+            return result
+        }
 
 }

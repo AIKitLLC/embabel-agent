@@ -58,7 +58,11 @@ data class Goal(
     }
 
     fun withGoalPreconditions(vararg goals: Goal): Goal {
-        return copy(pre = pre + goals.flatMap { it.pre }.toSet())
+        val combined = LinkedHashSet<String>(pre)
+        for (goal in goals) {
+            combined.addAll(goal.pre)
+        }
+        return copy(pre = combined)
     }
 
     /**
@@ -145,7 +149,7 @@ data class Goal(
                 name = name,
                 description = description,
                 inputs = inputs,
-                pre = pre.map { it.name }.toSet(),
+                pre = pre.mapTo(LinkedHashSet(pre.size)) { it.name },
                 outputType = if (satisfiedBy != null) JvmType(satisfiedBy) else null,
                 value = { value },
                 tags = tags,

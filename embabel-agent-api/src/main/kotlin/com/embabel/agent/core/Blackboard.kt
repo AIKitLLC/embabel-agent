@@ -154,9 +154,14 @@ interface Blackboard : Bindable, MayHaveLastResult, HasInfoString {
             return true
         }
 
-        val aggregationClass = dataDictionary.jvmTypes.map { it.clazz }.filter {
-            Aggregation::class.java.isAssignableFrom(it)
-        }.find { it.simpleName == type }
+        var aggregationClass: Class<*>? = null
+        for (jvmType in dataDictionary.jvmTypes) {
+            val candidate = jvmType.clazz
+            if (Aggregation::class.java.isAssignableFrom(candidate) && candidate.simpleName == type) {
+                aggregationClass = candidate
+                break
+            }
+        }
         if (aggregationClass != null) {
             val aggregationInstance =
                 if (KotlinDetector.isKotlinReflectPresent()) aggregationFromBlackboardKotlinReflect(
