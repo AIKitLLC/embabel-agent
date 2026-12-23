@@ -36,6 +36,18 @@ data class MetadataCacheOtherUser(
     val name: String,
 )
 
+/**
+ * Non-data class, so binding goes through the Java reflection path and the cached
+ * Java constructor plan rather than the Kotlin primary-constructor plan.
+ */
+class MetadataCachePlainClass(
+    @FormField("name-id")
+    val name: String,
+
+    @FormField("age-id")
+    val age: Int,
+)
+
 @DisplayName("Cached reflection metadata behavior")
 class FormMetadataCacheTest {
 
@@ -74,6 +86,18 @@ class FormMetadataCacheTest {
         val user: MetadataCacheUser = submission().bindTo()
         assertEquals("Alice", user.name)
         assertEquals(30, user.age)
+    }
+
+    @Test
+    @DisplayName("Repeated binding of a non-data class reuses the cached constructor plan and stays deterministic")
+    fun repeatedNonDataClassBindingIsDeterministic() {
+        val first: MetadataCachePlainClass = submission().bindTo()
+        val second: MetadataCachePlainClass = submission().bindTo()
+
+        assertEquals("Alice", first.name)
+        assertEquals(30, first.age)
+        assertEquals(first.name, second.name)
+        assertEquals(first.age, second.age)
     }
 
     @Test

@@ -40,11 +40,13 @@ object SimpleFormGenerator : FormGenerator {
     private val capitalLetterRegex = "([A-Z])".toRegex()
 
     override fun <T : Any> generateForm(dataClass: KClass<T>, title: String): Form {
-        val plan = formGenerationPlanCache.computeIfAbsent(dataClass) { buildFormGenerationPlan(it) }
-        val controls = ArrayList<Control>(plan.fieldPlans.size + 1)
+        val plan = formGenerationPlanCache[dataClass]
+            ?: buildFormGenerationPlan(dataClass).also { formGenerationPlanCache[dataClass] = it }
+        val fieldPlans = plan.fieldPlans
+        val controls = ArrayList<Control>(fieldPlans.size + 1)
 
-        plan.fieldPlans.forEach { fieldPlan ->
-            controls.add(createControlForProperty(fieldPlan))
+        for (i in fieldPlans.indices) {
+            controls.add(createControlForProperty(fieldPlans[i]))
         }
 
         // Add submit button
@@ -74,7 +76,7 @@ object SimpleFormGenerator : FormGenerator {
             String::class -> TextField(
                 id = controlId,
                 label = label,
-                placeholder = "Enter ${label.lowercase()}",
+                placeholder = fieldPlan.textPlaceholder,
                 required = isRequired
             )
 
@@ -185,6 +187,7 @@ object SimpleFormGenerator : FormGenerator {
                     label = label,
                     required = !returnType.isMarkedNullable,
                     jvmErasure = returnType.jvmErasure,
+                    textPlaceholder = "Enter ${label.lowercase()}",
                 )
             )
         }
@@ -207,6 +210,7 @@ private class FieldPlan(
     val label: String,
     val required: Boolean,
     val jvmErasure: KClass<*>,
+    val textPlaceholder: String,
 )
 
 // TODO move to reflection utils
