@@ -19,7 +19,9 @@ import com.embabel.agent.api.common.SomeOf
 import com.embabel.agent.core.Blackboard
 import com.embabel.agent.core.IoBinding
 import org.slf4j.Logger
+import java.lang.reflect.Field
 import java.lang.reflect.Modifier
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Bind the fields of this object to the [Blackboard] if it is an instance of [SomeOf].
@@ -38,31 +40,41 @@ fun destructureAndBindIfNecessary(
 }
 
 
+private val bindableFieldCache = ConcurrentHashMap<Class<*>, List<Field>>()
+
 private fun SomeOf.bindFieldsToBlackboard(
     name: String,
     blackboard: Blackboard,
     logger: Logger,
 ) {
-    javaClass.declaredFields
-        .filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }
-        .forEach { field ->
-            field.setAccessible(true)
-            val fieldValue = field.get(this)
-            if (fieldValue != null) {
-                val bindingName = IoBinding.DEFAULT_BINDING // field.name
-                blackboard[bindingName] = fieldValue
-                logger.info(
-                    "Binding output element of composite action {}: {} to {}",
-                    name,
-                    bindingName,
-                    fieldValue,
-                )
-            } else {
-                logger.info(
-                    "Field {} in output of composite action {} is null, not binding",
-                    field.name,
-                    name,
-                )
+    val fields = bindableFieldCache.computeIfAbsent(javaClass) { clazz ->
+        val declaredFields = clazz.declaredFields
+        val bindable = ArrayList<Field>(declaredFields.size)
+        for (field in declaredFields) {
+            if (!field.isSynthetic && !Modifier.isStatic(field.modifiers)) {
+                field.isAccessible = true
+                bindable.add(field)
             }
         }
+        bindable
+    }
+    for (field in fields) {
+        val fieldValue = field.get(this)
+        if (fieldValue != null) {
+            val bindingName = IoBinding.DEFAULT_BINDING // field.name
+            blackboard[bindingName] = fieldValue
+            logger.info(
+                "Binding output element of composite action {}: {} to {}",
+                name,
+                bindingName,
+                fieldValue,
+            )
+        } else {
+            logger.info(
+                "Field {} in output of composite action {} is null, not binding",
+                field.name,
+                name,
+            )
+        }
+    }
 }

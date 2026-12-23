@@ -60,7 +60,7 @@ open class TransformationAction<I, O>(
 ) {
 
     override val domainTypes: Collection<DomainType>
-        get() = setOf(inputClass, outputClass).map { DynamicType(it.name) }
+        get() = listOf(DynamicType(inputClass.name), DynamicType(outputClass.name))
 
     @Suppress("UNCHECKED_CAST")
     override fun execute(
@@ -85,11 +85,17 @@ open class TransformationAction<I, O>(
         }
     }
 
-    override fun referencedInputProperties(variable: String): Set<String> {
-        return referencedInputProperties ?: run {
-            val fields = inputClass.declaredFields.map { it.name }.toSet()
-            fields
+    private val declaredFieldNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val declaredFields = inputClass.declaredFields
+        val names = LinkedHashSet<String>(declaredFields.size)
+        for (field in declaredFields) {
+            names.add(field.name)
         }
+        names
+    }
+
+    override fun referencedInputProperties(variable: String): Set<String> {
+        return referencedInputProperties ?: declaredFieldNames
     }
 
     override fun toString() =
@@ -109,16 +115,17 @@ fun expandInputBindings(
         return emptySet()
     }
     if (Aggregation::class.java.isAssignableFrom(inputClass)) {
-        return inputClass.declaredFields
-            .filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }
-            .map { field ->
-                // Make field accessible if it's private
-                field.isAccessible = true
-                IoBinding(
-                    type = field.type
-                )
+        val declaredFields = inputClass.declaredFields
+        val bindings = LinkedHashSet<IoBinding>(declaredFields.size.coerceAtLeast(1))
+        for (field in declaredFields) {
+            if (field.isSynthetic || Modifier.isStatic(field.modifiers)) {
+                continue
             }
-            .toSet()
+            // Make field accessible if it's private
+            field.isAccessible = true
+            bindings.add(IoBinding(type = field.type))
+        }
+        return bindings
     }
 
     // Default case: just return the input itself

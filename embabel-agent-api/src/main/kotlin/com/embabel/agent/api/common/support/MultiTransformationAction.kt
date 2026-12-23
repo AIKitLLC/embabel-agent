@@ -101,12 +101,17 @@ class MultiTransformationAction<O : Any>(
             if (isStateType(output.javaClass)) {
                 // Hide any existing state objects to ensure only the current state's actions are available
                 // This provides state scoping without clearing the entire blackboard
-                val existingStates = processContext.blackboard.objects
-                    .filter { it !== output && isStateType(it.javaClass) }
+                val blackboardObjects = processContext.blackboard.objects
+                val existingStates = ArrayList<Any>()
+                var previousState: Any? = null
+                for (obj in blackboardObjects) {
+                    if (obj !== output && isStateType(obj.javaClass)) {
+                        existingStates.add(obj)
+                        previousState = obj
+                    }
+                }
 
-                val previousState = existingStates.lastOrNull()
-
-                existingStates.forEach { existingState ->
+                for (existingState in existingStates) {
                     processContext.blackboard.hide(existingState)
                 }
 
@@ -159,11 +164,18 @@ class MultiTransformationAction<O : Any>(
         }
     }
 
-    override fun referencedInputProperties(variable: String): Set<String> {
-        return referencedInputProperties ?: run {
-            val fields = inputClasses.map { it.declaredFields.map { it.name } }.flatten().toSet()
-            fields
+    private val declaredFieldNames: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val names = LinkedHashSet<String>(inputClasses.size * 4)
+        for (inputClass in inputClasses) {
+            for (field in inputClass.declaredFields) {
+                names.add(field.name)
+            }
         }
+        names
+    }
+
+    override fun referencedInputProperties(variable: String): Set<String> {
+        return referencedInputProperties ?: declaredFieldNames
     }
 
     override fun toString(): String {
