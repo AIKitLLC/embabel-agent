@@ -187,7 +187,11 @@ class AgentMetadataReader(
 
         val toolsOnInstance = safelyGetToolsFrom(ToolObject.from(instance))
 
-        val conditions = conditionMethods.asSequence().map { createCondition(it, instance) }.toSet()
+        val conditions = buildSet(conditionMethods.size) {
+            for (conditionMethod in conditionMethods) {
+                add(createCondition(conditionMethod, instance))
+            }
+        }
 
         // Collect all actions and goals, including those from @State classes
         val allActions = mutableListOf<CoreAction>()
@@ -257,10 +261,12 @@ class AgentMetadataReader(
                         return null
                     }
                 }
+                val goalMethodSuffixes = HashSet<String>(goalActions.size * 2)
+                for (method in goalActions) {
+                    goalMethodSuffixes.add(".${method.name}")
+                }
                 val goalAction = allActions.find { action ->
-                    goalActions.any { method ->
-                        action.name.endsWith(".${method.name}")
-                    }
+                    goalMethodSuffixes.any { action.name.endsWith(it) }
                 } ?: error("Goal action not found in allActions")
 
                 supervisorAgentFactory.createSupervisorAgent(
@@ -273,7 +279,11 @@ class AgentMetadataReader(
                     agentVersionResolver.resolveVersion(agenticInfo.agentAnnotation.version)
                 )
             } else {
-                val distinctGoalTypes = goalActions.asSequence().map { it.returnType }.toSet()
+                val distinctGoalTypes = buildSet(goalActions.size) {
+                    for (goalActionMethod in goalActions) {
+                        add(goalActionMethod.returnType)
+                    }
+                }
                 if (distinctGoalTypes.size > 1) {
                     val typeNames = distinctGoalTypes.joinToString { it.simpleName.ifEmpty { it.name } }
                     if (restrictedGoals) {

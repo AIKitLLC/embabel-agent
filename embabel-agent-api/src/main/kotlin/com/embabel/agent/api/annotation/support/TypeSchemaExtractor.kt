@@ -38,6 +38,9 @@ object TypeSchemaExtractor {
     private val schemaByTypeName = ConcurrentHashMap<String, String>()
     private val schemaByClass = ConcurrentHashMap<KClass<*>, String>()
 
+    // Cache reflected member properties per class so Kotlin reflection is paid at most once.
+    private val propertiesByClass = ConcurrentHashMap<KClass<*>, Collection<kotlin.reflect.KProperty1<*, *>>>()
+
     @JvmStatic
     fun extractSchema(typeName: String): String = schemaByTypeName.computeIfAbsent(typeName) { name ->
         try {
@@ -55,7 +58,7 @@ object TypeSchemaExtractor {
         schemaByClass.computeIfAbsent(klass) { kClass -> extractSchemaUncached(kClass) }
 
     private fun extractSchemaUncached(klass: KClass<*>): String {
-        val properties = klass.memberProperties
+        val properties = propertiesByClass.computeIfAbsent(klass) { it.memberProperties }
         if (properties.isEmpty()) {
             return klass.simpleName ?: "Unknown"
         }
