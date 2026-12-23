@@ -91,8 +91,9 @@ class DecisionResponseAssembler private constructor(
         UNSAFE_ENVELOPE,
     }
 
-    private val outcomes = HashMap<String, Pair<QuestionKind, Any>>()
-    private val unreadables = HashMap<String, Anomaly>()
+    private val questionByName: Map<String, Question<*>> = spec.questions.associateBy { it.name }
+    private val outcomes = HashMap<String, Pair<QuestionKind, Any>>(questionByName.size * 2)
+    private val unreadables = HashMap<String, Anomaly>(questionByName.size * 2)
     private val duplicates = LinkedHashSet<String>()
     private var unexpected = 0
     private var unsafe = false
@@ -200,7 +201,12 @@ class DecisionResponseAssembler private constructor(
             return DecisionResponse.failed(spec, FailureReason.INVALID_RESPONSE)
         }
         if (duplicates.isNotEmpty()) {
-            val named = spec.questions.filter { it.name in duplicates }.map { it.name to Anomaly.DUPLICATE }
+            val named = ArrayList<Pair<String, Anomaly>>(minOf(duplicates.size, spec.questions.size))
+            for (question in spec.questions) {
+                if (question.name in duplicates) {
+                    named += question.name to Anomaly.DUPLICATE
+                }
+            }
             warn(named, requestFailed = true)
             return DecisionResponse.failed(spec, FailureReason.INVALID_RESPONSE)
         }
@@ -228,7 +234,7 @@ class DecisionResponseAssembler private constructor(
      */
     private fun recordOutcome(name: String, kind: QuestionKind, value: Any): DecisionResponseAssembler = apply {
         requireOpen()
-        if (spec.question(name) == null) {
+        if (questionByName[name] == null) {
             unexpected++
         }
         if (outcomes.putIfAbsent(name, kind to value) != null || name in unreadables) {
@@ -238,7 +244,7 @@ class DecisionResponseAssembler private constructor(
 
     private fun recordUnreadable(name: String, anomaly: Anomaly): DecisionResponseAssembler = apply {
         requireOpen()
-        if (spec.question(name) == null) {
+        if (questionByName[name] == null) {
             unexpected++
         }
         if (unreadables.putIfAbsent(name, anomaly) != null || name in outcomes) {
@@ -314,11 +320,17 @@ class DecisionResponseAssembler private constructor(
      * @param requestFailed true when the whole request failed
      */
     private fun warn(anomalies: List<Pair<String, Anomaly>>, requestFailed: Boolean) {
-        val parts = ArrayList<String>()
-        if (anomalies.isNotEmpty()) parts += anomalies.joinToString { (name, anomaly) -> "$name=$anomaly" }
-        parts += "unexpected answers: $unexpected"
-        if (requestFailed) parts += "every question failed with ${FailureReason.INVALID_RESPONSE}"
-        logger.warn("Decision service '{}' returned answers it could not use: {}", serviceName, parts.joinToString("; "))
+        val message = buildString {
+            if (anomalies.isNotEmpty()) {
+                anomalies.joinTo(this, separator = ", ") { (name, anomaly) -> "$name=$anomaly" }
+                append("; ")
+            }
+            append("unexpected answers: ").append(unexpected)
+            if (requestFailed) {
+                append("; every question failed with ").append(FailureReason.INVALID_RESPONSE)
+            }
+        }
+        logger.warn("Decision service '{}' returned answers it could not use: {}", serviceName, message)
     }
 
     /**
