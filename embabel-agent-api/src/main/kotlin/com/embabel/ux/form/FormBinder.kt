@@ -27,7 +27,6 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KFunction
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
-import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 
 /**
@@ -168,8 +167,7 @@ internal open class JavaFormBinder<T : Any>(
     }
 
     private fun bindJavaRecord(submissionResult: FormSubmissionResult): T {
-        val plan = recordPlanCache[javaClass]
-            ?: buildRecordPlan(javaClass).also { recordPlanCache[javaClass] = it }
+        val plan = recordPlanCache.computeIfAbsent(javaClass) { buildRecordPlan(it) }
         val components = plan.components
         val parameterValues = ArrayList<Any?>(components.size)
 
@@ -199,8 +197,7 @@ internal open class JavaFormBinder<T : Any>(
     }
 
     private fun bindJavaConstructor(submissionResult: FormSubmissionResult): T {
-        val constructorPlans = constructorPlansCache[javaClass]
-            ?: buildConstructorPlans(javaClass).also { constructorPlansCache[javaClass] = it }
+        val constructorPlans = constructorPlansCache.computeIfAbsent(javaClass) { buildConstructorPlans(it) }
 
         for (plan in constructorPlans) {
             try {
@@ -324,7 +321,6 @@ internal class KotlinFormBinder<T : Any>(
 ) : JavaFormBinder<T>(kotlinClass.java) {
 
     companion object {
-        private val memberPropertiesCache = ConcurrentHashMap<KClass<*>, List<KProperty1<*, *>>>()
         private val bindingPlanCache = ConcurrentHashMap<KClass<*>, BindingPlan>()
     }
 
@@ -340,8 +336,7 @@ internal class KotlinFormBinder<T : Any>(
 
     private fun bindKotlinDataClass(submissionResult: FormSubmissionResult): T {
         // Resolve the cached binding plan so reflection runs once per class
-        val plan = bindingPlanCache[kotlinClass]
-            ?: buildBindingPlan(kotlinClass).also { bindingPlanCache[kotlinClass] = it }
+        val plan = bindingPlanCache.computeIfAbsent(kotlinClass) { buildBindingPlan(it) }
         val constructor = plan.constructor
 
         // Map to hold parameter values for the constructor
@@ -368,8 +363,8 @@ internal class KotlinFormBinder<T : Any>(
         }
 
         // Check if all required parameters are provided
-        plan.requiredParameters.forEach {
-            throw FormBinder.FormBindingException("Missing required parameter: ${it.name}")
+        if (plan.requiredParameters.isNotEmpty()) {
+            throw FormBinder.FormBindingException("Missing required parameter: ${plan.requiredParameters.first().name}")
         }
 
         // Create instance of the data class using the constructor
@@ -431,9 +426,8 @@ internal class KotlinFormBinder<T : Any>(
     /**
      * Gets properties in declaration order for consistent binding
      */
-    private fun getPropertiesInDeclarationOrder(kClass: KClass<*>): List<KProperty1<*, *>> {
-        return memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
-    }
+    private fun getPropertiesInDeclarationOrder(kClass: KClass<*>): List<KProperty1<*, *>> =
+        FormReflection.memberProperties(kClass)
 
     /**
      * Builds the reflective binding metadata for [kClass] once, so repeated bind calls
