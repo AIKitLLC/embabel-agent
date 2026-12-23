@@ -45,6 +45,12 @@ class InMemoryContentChunker(
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    /**
+     * Sentence-boundary pattern hoisted out of [splitBySentences].
+     * Compiling this regex on every invocation dominated dense-text chunking.
+     */
+    private val sentenceSplitRegex = Regex("(?<=[.!?])\\s+")
+
     override fun chunk(section: NavigableContainerSection): List<Chunk> {
         val leaves = section.leaves().toList()
         // Combined chunks include a blank line between leaves.
@@ -395,13 +401,14 @@ class InMemoryContentChunker(
 
     private fun splitBySentences(text: String): List<String> {
         // Split by sentence endings, but be careful with abbreviations
-        val sentences = text.split(Regex("(?<=[.!?])\\s+"))
-            .filter { it.trim().isNotEmpty() }
+        // Blank segments are skipped inline rather than via an intermediate filtered list.
+        val sentences = text.split(sentenceSplitRegex)
 
         val chunks = mutableListOf<String>()
         var currentChunk = StringBuilder()
 
         for (sentence in sentences) {
+            if (sentence.isBlank()) continue
             if (currentChunk.isNotEmpty() &&
                 currentChunk.length + sentence.length + 1 > config.maxChunkSize
             ) {

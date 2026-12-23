@@ -86,13 +86,20 @@ class AssetViewSearchOperations(
             .toList()
     }
 
+    private val whitespaceSplitRegex = Regex("\\s+")
+
     @Suppress("UNCHECKED_CAST")
     override fun <T : Retrievable> textSearch(
         request: TextSimilaritySearchRequest,
         clazz: Class<T>,
     ): List<SimilarityResult<T>> {
         val queryLower = request.query.lowercase()
-        val queryTerms = queryLower.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val queryTerms = ArrayList<String>()
+        for (term in queryLower.split(whitespaceSplitRegex)) {
+            if (term.isNotBlank()) {
+                queryTerms.add(term)
+            }
+        }
         val assets = assetView.assets
 
         return assets
