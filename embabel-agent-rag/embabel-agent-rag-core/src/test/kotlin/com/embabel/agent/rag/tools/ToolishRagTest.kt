@@ -783,6 +783,48 @@ class ToolishRagTest {
         }
 
         @Test
+        fun `regexSearch should reuse the compiled pattern across repeated identical searches`() {
+            val regexSearch = mockk<RegexSearchOperations>()
+            val captured = mutableListOf<Regex>()
+            every {
+                regexSearch.regexSearch(any<Regex>(), any(), Chunk::class.java)
+            } answers {
+                captured.add(firstArg<Regex>())
+                listOf(SimpleSimilaritySearchResult(match = createChunk("chunk1", "Error E001"), score = 1.0))
+            }
+            val tools = RegexSearchTools(regexSearch)
+
+            tools.regexSearch("E\\d{3}", 10)
+            tools.regexSearch("E\\d{3}", 10)
+
+            assertEquals(2, captured.size)
+            assertSame(captured[0], captured[1])
+            assertEquals("E\\d{3}", captured[0].pattern)
+        }
+
+        @Test
+        fun `regexSearch should keep hot patterns cached after pattern churn past the cache bound`() {
+            val regexSearch = mockk<RegexSearchOperations>()
+            val captured = mutableListOf<Regex>()
+            every {
+                regexSearch.regexSearch(any<Regex>(), any(), Chunk::class.java)
+            } answers {
+                captured.add(firstArg<Regex>())
+                listOf(SimpleSimilaritySearchResult(match = createChunk("chunk1", "Error E001"), score = 1.0))
+            }
+            val tools = RegexSearchTools(regexSearch)
+
+            // Churn well past the bounded cache, then re-run a hot pattern.
+            repeat(200) { tools.regexSearch("pattern-$it", 5) }
+            tools.regexSearch("hot-pattern", 5)
+            tools.regexSearch("hot-pattern", 5)
+
+            val hot = captured.takeLast(2)
+            assertSame(hot[0], hot[1])
+            assertEquals("hot-pattern", hot[0].pattern)
+        }
+
+        @Test
         fun `regexSearch should use the supplied formatter`() {
 
             // Arrange

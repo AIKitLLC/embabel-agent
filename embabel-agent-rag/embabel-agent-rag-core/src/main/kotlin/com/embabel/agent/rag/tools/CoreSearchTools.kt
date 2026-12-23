@@ -29,13 +29,12 @@ import com.embabel.common.core.types.SimilarityResult
 import com.embabel.common.core.types.SimpleSimilaritySearchResult
 import com.embabel.common.core.types.TextSimilaritySearchRequest
 import com.embabel.common.core.types.ZeroToOne
-import com.embabel.common.util.loggerFor
 import com.embabel.common.util.time
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.ConcurrentHashMap
+import java.util.LinkedHashMap
 import com.embabel.agent.rag.tools.model.PostFilteringSearch
 import com.embabel.agent.rag.tools.model.ResultsEvent
 import com.embabel.agent.rag.tools.model.ResultsListener
@@ -68,23 +67,29 @@ internal fun List<SimilarityResult<out Retrievable>>.withNeighbours(
     each: Int,
 ): List<SimilarityResult<out Retrievable>> {
     if (expander == null || each <= 0 || isEmpty()) return this
-    val seen = mapTo(mutableSetOf()) { it.match.id }
-    val extra = flatMap { hit ->
-        runCatching { expander.expandResult(hit.match.id, ResultExpander.Method.SEQUENCE, each) }
-            .getOrElse { e ->
-                LoggerFactory.getLogger("com.embabel.agent.rag.tools.expand")
-                    .warn("Could not expand {}: {}", hit.match.id, e.message)
-                emptyList<com.embabel.agent.rag.model.ContentElement>()
+    val seen = HashSet<String>(size * 2)
+    for (hit in this) seen.add(hit.match.id)
+    val extra = ArrayList<SimilarityResult<out Retrievable>>()
+    for (hit in this) {
+        val neighbours = try {
+            expander.expandResult(hit.match.id, ResultExpander.Method.SEQUENCE, each)
+        } catch (e: Throwable) {
+            LoggerFactory.getLogger("com.embabel.agent.rag.tools.expand")
+                .warn("Could not expand {}: {}", hit.match.id, e.message)
+            continue
+        }
+        for (neighbour in neighbours) {
+            if (neighbour is Chunk && seen.add(neighbour.id)) {
+                extra.add(
+                    object : SimilarityResult<Chunk> {
+                        override val match: Chunk = neighbour
+                        override val score: Double = hit.score
+                    }
+                )
             }
-            .filterIsInstance<Chunk>()
-            .filter { neighbour -> seen.add(neighbour.id) }
-            .map { neighbour ->
-                object : SimilarityResult<Chunk> {
-                    override val match: Chunk = neighbour
-                    override val score: Double = hit.score
-                }
-            }
+        }
     }
+    if (extra.isEmpty()) return this
     return this + extra
 }
 
@@ -129,6 +134,7 @@ internal class VectorSearchTools @JvmOverloads constructor(
 ) : SearchTools {
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
+    private val searchForNames: List<String> = searchFor.map { it.simpleName }
 
     // `threshold` is OPTIONAL on purpose — see [SearchDefaults]. Models routinely
     // guessed a high cutoff (0.7-0.8), got nothing back, and concluded the corpus
@@ -144,7 +150,7 @@ internal class VectorSearchTools @JvmOverloads constructor(
     ): String {
         logger.info(
             "Performing vector search with query='{}', topK={}, threshold={}, types={}, metadataFilter={}, entityFilter={}",
-            query, topK, threshold, searchFor.map { it.simpleName }, metadataFilter, entityFilter
+            query, topK, threshold, searchForNames, metadataFilter, entityFilter
         )
         val request = TextSimilaritySearchRequest(query, threshold, topK)
         val results = search(request)
@@ -454,6 +460,7 @@ internal class TextSearchTools @JvmOverloads constructor(
 ) : SearchTools, Tool {
 
     private val logger: Logger = LoggerFactory.getLogger(javaClass)
+    private val searchForNames: List<String> = searchFor.map { it.simpleName }
     private val objectMapper = jacksonObjectMapper()
 
     // Deferred so just constructing [TextSearchTools] with a (non-relaxed)
@@ -567,19 +574,28 @@ internal class RegexSearchTools(
     private val formatter: RetrievableResultsFormatter = SimpleRetrievableResultsFormatter,
 ) : SearchTools {
 
-    private val regexCache = ConcurrentHashMap<String, Regex>()
+    private val logger: Logger = LoggerFactory.getLogger(RegexSearchTools::class.java)
+
+    // Bounded LRU cache of compiled user-supplied regex patterns. Access-order
+    // eviction keeps hot patterns resident under churn instead of wiping the
+    // whole cache (which forced a full recompile storm on every over-limit search).
+    private val regexCache: MutableMap<String, Regex> =
+        object : LinkedHashMap<String, Regex>(MAX_CACHED_REGEX_PATTERNS, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Regex>): Boolean =
+                size > MAX_CACHED_REGEX_PATTERNS
+        }
 
     @LlmTool(description = "Perform regex search across content elements. Specify topK")
     fun regexSearch(
         regex: String,
         topK: Int,
     ): String {
-        loggerFor<RegexSearchTools>().info(
+        logger.info(
             "Performing regex search with regex='{}', topK={}, metadataFilter={}, entityFilter={}",
             regex, topK, metadataFilter, entityFilter
         )
         val start = Instant.now()
-        val results = searchWithFilter(compiledRegex(regex), topK)
+        val results = searchWithFilter(resolvePattern(regex), topK)
         val runningTime = Duration.between(start, Instant.now())
         resultsListener?.onResultsEvent(ResultsEvent(this, regex, results, runningTime))
         return formatter.formatResults(SimilarityResults.fromList(results))
@@ -587,14 +603,14 @@ internal class RegexSearchTools(
 
     /**
      * Compile the pattern once and reuse the resulting [Regex] across repeated searches,
-     * avoiding a full pattern recompile on every LLM tool invocation.
+     * avoiding a full pattern recompile on every LLM tool invocation. Lookup and
+     * compilation are guarded by [regexCache]'s monitor so the access-ordered map
+     * stays consistent under concurrent tool invocations.
      */
-    private fun compiledRegex(pattern: String): Regex {
-        if (regexCache.size >= MAX_CACHED_REGEX_PATTERNS) {
-            regexCache.clear()
+    private fun resolvePattern(pattern: String): Regex =
+        synchronized(regexCache) {
+            regexCache[pattern] ?: pattern.toRegex().also { regexCache[pattern] = it }
         }
-        return regexCache.computeIfAbsent(pattern) { Regex(it) }
-    }
 
     private fun searchWithFilter(
         regex: Regex,
