@@ -20,9 +20,9 @@ import com.embabel.agent.rag.model.Datum
 import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.core.types.SimilarityResult
+import java.lang.reflect.Method
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.reflect.KProperty1
-import kotlin.reflect.full.memberProperties
 import com.embabel.agent.filter.InMemoryPropertyFilter as GenericPropertyFilter
 
 /**
@@ -38,11 +38,11 @@ import com.embabel.agent.filter.InMemoryPropertyFilter as GenericPropertyFilter
 object InMemoryPropertyFilter {
 
     /**
-     * Cache of Kotlin member properties keyed by runtime class.
-     * Kotlin's [kotlin.reflect.full.memberProperties] builds descriptors on every call,
-     * so the property list is resolved once per class and reused across evaluations.
+     * Cache of JavaBean-style property accessors keyed by property name, indexed by runtime class.
+     * Resolving reflective metadata is expensive, so the accessor map is built once per
+     * class and reused across evaluations.
      */
-    private val memberPropertiesCache = ConcurrentHashMap<Class<*>, List<KProperty1<out Any, *>>>()
+    private val propertyAccessorsCache = ConcurrentHashMap<Class<*>, Map<String, Method>>()
 
     /**
      * Test if a property map matches the filter.
@@ -73,11 +73,47 @@ object InMemoryPropertyFilter {
             return matchesEntity(filter, target)
         }
 
-        // For other objects, use reflection to build a properties map
-        return when (filter) {
-            is EntityFilter -> true // Non-entity targets are outside the filter's scope
-            else -> GenericPropertyFilter.matches(filter, extractProperties(target))
+        if (filter is EntityFilter) {
+            return true // Non-entity targets are outside the filter's scope
         }
+        val properties = propertyAccessorsOf(target.javaClass)
+        val key = when (filter) {
+            is PropertyFilter.Eq -> filter.key
+            is PropertyFilter.Ne -> filter.key
+            is PropertyFilter.Gt -> filter.key
+            is PropertyFilter.Gte -> filter.key
+            is PropertyFilter.Lt -> filter.key
+            is PropertyFilter.Lte -> filter.key
+            is PropertyFilter.In -> filter.key
+            is PropertyFilter.Nin -> filter.key
+            is PropertyFilter.Contains -> filter.key
+            is PropertyFilter.ContainsIgnoreCase -> filter.key
+            is PropertyFilter.EqIgnoreCase -> filter.key
+            is PropertyFilter.StartsWith -> filter.key
+            is PropertyFilter.EndsWith -> filter.key
+            is PropertyFilter.Like -> filter.key
+            is PropertyFilter.HasElement -> filter.key
+            else -> null
+        }
+        if (key != null) {
+            // Fast path for leaf filters: resolve only the referenced property
+            // instead of materializing every property of the target.
+            val getter = properties[key]
+            val value = if (getter == null) {
+                null
+            } else {
+                try {
+                    getter.invoke(target)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            return GenericPropertyFilter.matches(filter, Collections.singletonMap(key, value))
+        }
+        if (properties.isEmpty()) {
+            return GenericPropertyFilter.matches(filter, emptyMap())
+        }
+        return GenericPropertyFilter.matches(filter, extractProperties(target, properties))
     }
 
     /**
@@ -97,7 +133,13 @@ object InMemoryPropertyFilter {
         filter: PropertyFilter?,
     ): List<SimilarityResult<T>> {
         if (filter == null) return results
-        return results.filter { GenericPropertyFilter.matches(filter, it.match.metadata) }
+        val filtered = ArrayList<SimilarityResult<T>>(results.size)
+        for (result in results) {
+            if (GenericPropertyFilter.matches(filter, result.match.metadata)) {
+                filtered.add(result)
+            }
+        }
+        return filtered
     }
 
     /**
@@ -110,7 +152,13 @@ object InMemoryPropertyFilter {
         filter: PropertyFilter?,
     ): List<SimilarityResult<T>> {
         if (filter == null) return results
-        return results.filter { matchesObject(filter, it.match) }
+        val filtered = ArrayList<SimilarityResult<T>>(results.size)
+        for (result in results) {
+            if (matchesObject(filter, result.match)) {
+                filtered.add(result)
+            }
+        }
+        return filtered
     }
 
     /**
@@ -147,36 +195,54 @@ object InMemoryPropertyFilter {
     }
 
     /**
-     * Resolve the Kotlin member properties of the given runtime class, caching the
+     * Resolve the readable property accessors of the given runtime class, caching the
      * reflective lookup for reuse across evaluations.
      */
-    private fun memberPropertiesOf(cls: Class<*>): List<KProperty1<out Any, *>> =
-        memberPropertiesCache.computeIfAbsent(cls) { clazz ->
+    private fun propertyAccessorsOf(cls: Class<*>): Map<String, Method> =
+        propertyAccessorsCache.computeIfAbsent(cls) { clazz ->
             try {
-                clazz.kotlin.memberProperties.toList()
+                val methods = clazz.methods
+                val byName = HashMap<String, Method>(methods.size * 2)
+                for (method in methods) {
+                    if (method.parameterCount != 0) continue
+                    if (method.declaringClass == Any::class.java) continue
+                    val name = method.name
+                    val propertyName = when {
+                        name.startsWith("get") && name.length > 3 ->
+                            name.substring(3).replaceFirstChar { it.lowercaseChar() }
+
+                        name.startsWith("is") && name.length > 2 &&
+                            (method.returnType == Boolean::class.javaPrimitiveType ||
+                                method.returnType == Boolean::class.javaObjectType) ->
+                            name.substring(2).replaceFirstChar { it.lowercaseChar() }
+
+                        else -> null
+                    } ?: continue
+                    byName[propertyName] = method
+                }
+                byName
             } catch (e: Exception) {
-                emptyList()
+                emptyMap()
             }
         }
 
     /**
-     * Extract properties from an object using cached reflection metadata.
+     * Extract all readable properties of an object into a pre-sized map, reusing
+     * the cached reflective metadata for its runtime class.
      */
-    private fun extractProperties(target: Any): Map<String, Any?> {
-        val properties = try {
-            memberPropertiesOf(target.javaClass)
-        } catch (e: Exception) {
-            return emptyMap()
-        }
-        if (properties.isEmpty()) return emptyMap()
+    private fun extractProperties(
+        target: Any,
+        properties: Map<String, Method>,
+    ): Map<String, Any?> {
         val extracted = HashMap<String, Any?>(properties.size * 2)
-        for (prop in properties) {
-            extracted[prop.name] = try {
-                prop.getter.call(target)
+        for ((name, getter) in properties) {
+            extracted[name] = try {
+                getter.invoke(target)
             } catch (e: Exception) {
                 null
             }
         }
         return extracted
     }
+
 }
