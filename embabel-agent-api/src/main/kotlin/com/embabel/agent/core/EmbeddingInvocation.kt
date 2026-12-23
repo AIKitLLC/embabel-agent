@@ -54,8 +54,15 @@ interface EmbeddingInvocationHistory {
     }
 
     /** Names of embedding services called without a price, whose calls [embeddingCost] counts as $0. */
-    fun unpricedEmbeddingModels(): Set<String> =
-        embeddingInvocations.filter { !it.costKnown }.map { it.embeddingMetadata.name }.toSet()
+    fun unpricedEmbeddingModels(): Set<String> {
+        val result = LinkedHashSet<String>()
+        for (invocation in embeddingInvocations) {
+            if (!invocation.costKnown) {
+                result.add(invocation.embeddingMetadata.name)
+            }
+        }
+        return result
+    }
 
     /** Total embedding call count. Default = own; overridable for subtree aggregation. */
     fun embeddingInvocationCount(): Int = embeddingInvocations.size

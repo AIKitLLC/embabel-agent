@@ -62,8 +62,15 @@ interface LlmInvocationHistory {
     fun anyCostEstimated(): Boolean = llmInvocations.any { it.costEstimated }
 
     /** Names of LLMs called without a price, whose calls [cost] counts as $0. */
-    fun unpricedLlmModels(): Set<String> =
-        llmInvocations.filter { !it.costKnown }.map { it.llmMetadata.name }.toSet()
+    fun unpricedLlmModels(): Set<String> {
+        val names = LinkedHashSet<String>()
+        for (invocation in llmInvocations) {
+            if (!invocation.costKnown) {
+                names.add(invocation.llmMetadata.name)
+            }
+        }
+        return names
+    }
 
     /** Total LLM call count. Default = own; overridable for subtree aggregation. */
     fun llmInvocationCount(): Int = llmInvocations.size

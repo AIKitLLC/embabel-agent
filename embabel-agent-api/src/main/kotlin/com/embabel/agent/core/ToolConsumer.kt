@@ -116,7 +116,11 @@ interface ToolConsumer : ToolSpecConsumer,
                         NO_TOOLS_WARNING,
                     )
                 } else {
-                    val resolvedToolNames = resolution.resolvedToolGroup.tools.map { it.definition.name }.toSet()
+                    val groupTools = resolution.resolvedToolGroup.tools
+                    val resolvedToolNames = LinkedHashSet<String>(groupTools.size)
+                    for (tool in groupTools) {
+                        resolvedToolNames.add(tool.definition.name)
+                    }
                     val missingToolNames = requirement.requiredToolNames - resolvedToolNames
                     if (missingToolNames.isNotEmpty()) {
                         throwForMissingTools(

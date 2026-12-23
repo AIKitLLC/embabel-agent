@@ -199,6 +199,6 @@ data class AgentMetadata(
         description = agent.description,
         goals = agent.goals,
         actions = agent.actions.map { ActionMetadata(it) },
-        conditions = agent.conditions.map { it.name }.toSet()
+        conditions = agent.conditions.mapTo(LinkedHashSet(agent.conditions.size)) { it.name }
     )
 }
