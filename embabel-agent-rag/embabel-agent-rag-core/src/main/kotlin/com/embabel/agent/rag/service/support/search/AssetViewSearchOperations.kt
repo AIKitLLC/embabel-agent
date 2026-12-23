@@ -26,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap
 import com.embabel.agent.rag.service.support.math.TextMath
 import com.embabel.agent.rag.service.support.math.VectorMath
 
+private val WHITESPACE_SPLIT_REGEX = "\\s+".toRegex()
+
 /**
  * In-memory search operations for conversation assets.
  * Provides text search (always available) and vector search (when EmbeddingService is provided).
@@ -64,29 +66,16 @@ class AssetViewSearchOperations(
         val queryEmbedding = embeddingService.embed(request.query)
         val assets = assetView.assets
 
-        return assets
-            .asSequence()
-            .map { asset ->
-                val assetEmbedding = getOrComputeEmbedding(asset)
-                val score = VectorMath.cosineSimilarity(queryEmbedding, assetEmbedding)
-                asset to score
+        val scored = ArrayList<Pair<Asset, Double>>(assets.size)
+        for (asset in assets) {
+            val assetEmbedding = getOrComputeEmbedding(asset)
+            val score = VectorMath.cosineSimilarity(queryEmbedding, assetEmbedding)
+            if (score >= request.similarityThreshold) {
+                scored.add(asset to score)
             }
-            .filter { (_, score) -> score >= request.similarityThreshold }
-            .sortedByDescending { (_, score) -> score }
-            .take(request.topK)
-            .mapNotNull { (asset, score) ->
-                val retrievable = AssetRetrievable(asset)
-                if (clazz.isInstance(retrievable)) {
-                    SimpleSimilaritySearchResult(
-                        match = retrievable as T,
-                        score = score,
-                    )
-                } else null
-            }
-            .toList()
+        }
+        return topKAssetResults(scored, request.topK, clazz)
     }
-
-    private val whitespaceSplitRegex = Regex("\\s+")
 
     @Suppress("UNCHECKED_CAST")
     override fun <T : Retrievable> textSearch(
@@ -95,33 +84,44 @@ class AssetViewSearchOperations(
     ): List<SimilarityResult<T>> {
         val queryLower = request.query.lowercase()
         val queryTerms = ArrayList<String>()
-        for (term in queryLower.split(whitespaceSplitRegex)) {
+        for (term in queryLower.split(WHITESPACE_SPLIT_REGEX)) {
             if (term.isNotBlank()) {
                 queryTerms.add(term)
             }
         }
         val assets = assetView.assets
 
-        return assets
-            .asSequence()
-            .map { asset ->
-                val text = getAssetText(asset).lowercase()
-                val score = TextMath.textMatchScore(text, queryTerms)
-                asset to score
+        val scored = ArrayList<Pair<Asset, Double>>(assets.size)
+        for (asset in assets) {
+            val text = getAssetText(asset).lowercase()
+            val score = TextMath.textMatchScore(text, queryTerms)
+            if (score >= request.similarityThreshold) {
+                scored.add(asset to score)
             }
-            .filter { (_, score) -> score >= request.similarityThreshold }
-            .sortedByDescending { (_, score) -> score }
-            .take(request.topK)
-            .mapNotNull { (asset, score) ->
-                val retrievable = AssetRetrievable(asset)
-                if (clazz.isInstance(retrievable)) {
-                    SimpleSimilaritySearchResult(
-                        match = retrievable as T,
-                        score = score,
-                    )
-                } else null
+        }
+        return topKAssetResults(scored, request.topK, clazz)
+    }
+
+    /**
+     * Select the top-k scored assets as [SimilarityResult]s, preserving score-descending order.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Retrievable> topKAssetResults(
+        scored: List<Pair<Asset, Double>>,
+        topK: Int,
+        clazz: Class<T>,
+    ): List<SimilarityResult<T>> {
+        val sorted = scored.sortedByDescending { it.second }
+        val limit = minOf(topK, sorted.size)
+        val results = ArrayList<SimilarityResult<T>>(limit)
+        for (i in 0 until limit) {
+            val (asset, score) = sorted[i]
+            val retrievable = AssetRetrievable(asset)
+            if (clazz.isInstance(retrievable)) {
+                results.add(SimpleSimilaritySearchResult(match = retrievable as T, score = score))
             }
-            .toList()
+        }
+        return results
     }
 
     /**

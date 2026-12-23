@@ -108,13 +108,16 @@ open class InMemoryNamedEntityDataRepository @JvmOverloads constructor(
         metadataFilter: PropertyFilter?,
         entityFilter: EntityFilter?,
     ): List<SimilarityResult<NamedEntityData>> {
-        return entities.values
-            .filter { entity ->
-                entity.name.contains(request.query, ignoreCase = true) ||
-                        entity.description.contains(request.query, ignoreCase = true)
+        val query = request.query
+        val matched = ArrayList<SimilarityResult<NamedEntityData>>()
+        for (entity in entities.values) {
+            if (entity.name.contains(query, ignoreCase = true) ||
+                entity.description.contains(query, ignoreCase = true)
+            ) {
+                matched.add(SimilarityResult(match = entity, score = 1.0))
             }
-            .map { entity -> SimilarityResult(match = entity, score = 1.0) }
-            .let { InMemoryPropertyFilter.filterResults(it, metadataFilter, entityFilter) }
+        }
+        return InMemoryPropertyFilter.filterResults(matched, metadataFilter, entityFilter)
             .take(request.topK)
     }
 
