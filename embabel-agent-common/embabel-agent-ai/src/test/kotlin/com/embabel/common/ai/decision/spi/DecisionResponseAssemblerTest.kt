@@ -392,6 +392,41 @@ class DecisionResponseAssemblerTest {
         }
 
         @Test
+        fun `duplicate names are named once each in spec order in one warning`() {
+            val events = capture {
+                DecisionResponseAssembler.forSpec(spec, "svc")
+                    .proposition("is_urgent", yes).proposition("is_urgent", yes)
+                    .choice("department", billing).choice("department", billing)
+                    .rating("frustration", rated)
+                    .proposition("SENTINEL_KEY", yes)
+                    .build()
+            }
+            val message = singleWarn(events)
+
+            assertEquals(
+                "Decision service 'svc' returned answers it could not use: is_urgent=DUPLICATE, " +
+                    "department=DUPLICATE; unexpected answers: 1; every question failed with INVALID_RESPONSE",
+                message,
+            )
+        }
+
+        @Test
+        fun `every spec question is still matched by name through the question index`() {
+            val many = DecisionSpec.of(urgent, department, frustration, channel)
+            val response = DecisionResponseAssembler.forSpec(many, "svc")
+                .proposition("is_urgent", yes)
+                .choice("department", billing)
+                .rating("frustration", rated)
+                .choice("channel", ClassificationResult.Selected("email", jev))
+                .build()
+
+            assertNull(response.requestFailure)
+            assertEquals(yes, response.answer(urgent))
+            assertEquals(billing, response.answer(department))
+            assertEquals(ClassificationResult.Selected("email", jev), response.answer(channel))
+        }
+
+        @Test
         fun `per-question anomalies are named with their kinds in one warning`() {
             val events = capture {
                 DecisionResponseAssembler.forSpec(DecisionSpec.of(urgent, department, frustration, channel), "jev-latest")
