@@ -35,12 +35,16 @@ import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import com.embabel.agent.rag.tools.model.PostFilteringSearch
 import com.embabel.agent.rag.tools.model.ResultsEvent
 import com.embabel.agent.rag.tools.model.ResultsListener
 import com.embabel.agent.rag.tools.model.SearchDefaults
 import com.embabel.agent.rag.tools.model.SearchTools
 import com.embabel.agent.rag.tools.model.TopKInflationStrategy
+
+/** Bounded cache of compiled user-supplied regex patterns. */
+private const val MAX_CACHED_REGEX_PATTERNS = 128
 
 /**
  * Classic vector search
@@ -563,6 +567,8 @@ internal class RegexSearchTools(
     private val formatter: RetrievableResultsFormatter = SimpleRetrievableResultsFormatter,
 ) : SearchTools {
 
+    private val regexCache = ConcurrentHashMap<String, Regex>()
+
     @LlmTool(description = "Perform regex search across content elements. Specify topK")
     fun regexSearch(
         regex: String,
@@ -573,10 +579,21 @@ internal class RegexSearchTools(
             regex, topK, metadataFilter, entityFilter
         )
         val start = Instant.now()
-        val results = searchWithFilter(Regex(regex), topK)
+        val results = searchWithFilter(compiledRegex(regex), topK)
         val runningTime = Duration.between(start, Instant.now())
         resultsListener?.onResultsEvent(ResultsEvent(this, regex, results, runningTime))
         return formatter.formatResults(SimilarityResults.fromList(results))
+    }
+
+    /**
+     * Compile the pattern once and reuse the resulting [Regex] across repeated searches,
+     * avoiding a full pattern recompile on every LLM tool invocation.
+     */
+    private fun compiledRegex(pattern: String): Regex {
+        if (regexCache.size >= MAX_CACHED_REGEX_PATTERNS) {
+            regexCache.clear()
+        }
+        return regexCache.computeIfAbsent(pattern) { Regex(it) }
     }
 
     private fun searchWithFilter(
@@ -632,8 +649,16 @@ internal class TypeRetrievalTools(
  */
 internal fun deduplicateByIdKeepingHighestScore(
     results: List<SimilarityResult<out Retrievable>>,
-): List<SimilarityResult<out Retrievable>> =
-    results
-        .groupBy { it.match.id }
-        .map { (_, group) -> group.maxBy { it.score } }
-        .sortedByDescending { it.score }
+): List<SimilarityResult<out Retrievable>> {
+    if (results.isEmpty()) return emptyList()
+    // Single pass: collapse to the highest-scoring result per id, then sort once.
+    // LinkedHashMap preserves first-occurrence id order to match groupBy's stable ordering.
+    val byId = LinkedHashMap<String, SimilarityResult<out Retrievable>>(results.size * 2)
+    for (result in results) {
+        val existing = byId[result.match.id]
+        if (existing == null || result.score > existing.score) {
+            byId[result.match.id] = result
+        }
+    }
+    return byId.values.sortedByDescending { it.score }
+}
