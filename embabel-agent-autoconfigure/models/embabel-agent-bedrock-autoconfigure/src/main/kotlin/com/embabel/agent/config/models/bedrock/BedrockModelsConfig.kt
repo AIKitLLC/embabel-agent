@@ -239,7 +239,7 @@ class BedrockModelsConfig(
                     embeddingDef.modelId,
                     credentialsProvider,
                     regionProvider.region,
-                    JsonMapper.builder().build(),
+                    JSON_MAPPER,
                     connectionProperties.timeout,
                 ), observationRegistry.getIfUnique { ObservationRegistry.NOOP }
             ).withInputType(bedrockTitanEmbeddingProperties.inputType),
@@ -255,7 +255,7 @@ class BedrockModelsConfig(
                     embeddingDef.modelId,
                     credentialsProvider,
                     regionProvider.region,
-                    JsonMapper.builder().build(),
+                    JSON_MAPPER,
                     connectionProperties.timeout
                 ),
                 BedrockCohereEmbeddingOptions.builder()
@@ -269,6 +269,13 @@ class BedrockModelsConfig(
 
     companion object {
         const val PROVIDER = "Bedrock"
+
+        /**
+         * Immutable, thread-safe JsonMapper shared by all Bedrock embedding API clients.
+         * Hoisted out of the per-model creation path to avoid repeated Jackson mapper
+         * construction (and its associated reflection/introspection cache warm-up).
+         */
+        private val JSON_MAPPER: JsonMapper = JsonMapper.builder().build()
 
         // https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html
         const val EU_ANTHROPIC_CLAUDE_3_5_SONNET = "eu.anthropic.claude-3-5-sonnet-20240620-v1:0"
