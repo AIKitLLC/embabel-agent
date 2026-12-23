@@ -48,7 +48,9 @@ fun deriveRelationshipName(methodName: String): String {
 /**
  * Converts a camelCase or PascalCase string to UPPER_SNAKE_CASE.
  */
+private val CAMEL_CASE_BOUNDARY_REGEX = Regex("([a-z])([A-Z])")
+
 private fun String.toUpperSnakeCase(): String {
-    return this.replace(Regex("([a-z])([A-Z])")) { "${it.groupValues[1]}_${it.groupValues[2]}" }
+    return this.replace(CAMEL_CASE_BOUNDARY_REGEX) { "${it.groupValues[1]}_${it.groupValues[2]}" }
         .uppercase()
 }

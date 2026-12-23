@@ -97,6 +97,8 @@ class DirectoryTextSearch @JvmOverloads constructor(
         }
     }
 
+    private val whitespaceSplitRegex = Regex("\\s+")
+
     private val logger = LoggerFactory.getLogger(DirectoryTextSearch::class.java)
     private val fileReadTools = FileTools.readOnly(directory)
     private val rootPath = Path.of(directory).toAbsolutePath().normalize()
@@ -115,7 +117,12 @@ class DirectoryTextSearch @JvmOverloads constructor(
         }
 
         val query = request.query.lowercase()
-        val queryTerms = query.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val queryTerms = ArrayList<String>()
+        for (term in query.split(whitespaceSplitRegex)) {
+            if (term.isNotBlank()) {
+                queryTerms.add(term)
+            }
+        }
 
         if (queryTerms.isEmpty()) {
             return emptyList()

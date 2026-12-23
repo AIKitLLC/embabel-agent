@@ -27,6 +27,21 @@ import reactor.core.publisher.Flux
 import java.lang.reflect.Field
 import java.util.function.Predicate
 
+private fun isStandaloneCodeFenceMarker(line: String): Boolean {
+    val trimmed = line.trim()
+    if (!trimmed.startsWith("```")) {
+        return false
+    }
+    for (index in 3 until trimmed.length) {
+        val char = trimmed[index]
+        val isWordChar = char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '_'
+        if (!isWordChar) {
+            return false
+        }
+    }
+    return true
+}
+
 /**
  * Streaming output converter that extends FilteringJacksonOutputConverter to support JSONL format.
  *
@@ -133,7 +148,7 @@ class StreamingJacksonOutputConverter<T : Any> : FilteringJacksonOutputConverter
                         else -> {
                             // Standalone code fence markers (```json, ```) between thinking and JSON
                             // are format artifacts — drop them to prevent leaking into reasoning blocks.
-                            if (!line.trim().matches(Regex("^```\\w*$"))) {
+                            if (!isStandaloneCodeFenceMarker(line)) {
                                 val thinkingContent = ThinkingDetector.extractThinkingContent(line)
                                 sink.next(StreamingEvent.Thinking(thinkingContent, thinkingState))
                             }

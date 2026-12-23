@@ -20,8 +20,10 @@ import com.embabel.agent.rag.model.Datum
 import com.embabel.agent.rag.model.NamedEntityData
 import com.embabel.agent.rag.model.Retrievable
 import com.embabel.common.core.types.SimilarityResult
-import com.embabel.agent.filter.InMemoryPropertyFilter as GenericPropertyFilter
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.reflect.KProperty1
 import kotlin.reflect.full.memberProperties
+import com.embabel.agent.filter.InMemoryPropertyFilter as GenericPropertyFilter
 
 /**
  * RAG-specific property filter evaluation, extending the generic [GenericPropertyFilter]
@@ -34,6 +36,13 @@ import kotlin.reflect.full.memberProperties
  * - Bulk result filtering for [SimilarityResult] lists
  */
 object InMemoryPropertyFilter {
+
+    /**
+     * Cache of Kotlin member properties keyed by runtime class.
+     * Kotlin's [kotlin.reflect.full.memberProperties] builds descriptors on every call,
+     * so the property list is resolved once per class and reused across evaluations.
+     */
+    private val memberPropertiesCache = ConcurrentHashMap<Class<*>, List<KProperty1<out Any, *>>>()
 
     /**
      * Test if a property map matches the filter.
@@ -114,37 +123,60 @@ object InMemoryPropertyFilter {
         entityFilter: PropertyFilter?,
         entitiesOnly: Boolean = false,
     ): List<SimilarityResult<T>> where T : Datum, T : Retrievable {
-        var filtered = results
-
-        if (metadataFilter != null) {
-            filtered = filtered.filter { GenericPropertyFilter.matches(metadataFilter, it.match.metadata) }
+        if (metadataFilter == null && entityFilter == null && !entitiesOnly) {
+            return results
         }
 
-        if (entityFilter != null) {
-            filtered = filtered.filter { matchesObject(entityFilter, it.match) }
+        // Single pass: evaluate all active predicates per result and allocate the
+        // result list once instead of chaining multiple intermediate lists.
+        val filtered = ArrayList<SimilarityResult<T>>(results.size)
+        for (result in results) {
+            val match = result.match
+            if (metadataFilter != null && !GenericPropertyFilter.matches(metadataFilter, match.metadata)) {
+                continue
+            }
+            if (entityFilter != null && !matchesObject(entityFilter, match)) {
+                continue
+            }
+            if (entitiesOnly && match !is NamedEntityData) {
+                continue
+            }
+            filtered.add(result)
         }
-
-        if (entitiesOnly) {
-            filtered = filtered.filter { it.match is NamedEntityData }
-        }
-
         return filtered
     }
 
     /**
-     * Extract properties from an object using reflection.
+     * Resolve the Kotlin member properties of the given runtime class, caching the
+     * reflective lookup for reuse across evaluations.
+     */
+    private fun memberPropertiesOf(cls: Class<*>): List<KProperty1<out Any, *>> =
+        memberPropertiesCache.computeIfAbsent(cls) { clazz ->
+            try {
+                clazz.kotlin.memberProperties.toList()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+
+    /**
+     * Extract properties from an object using cached reflection metadata.
      */
     private fun extractProperties(target: Any): Map<String, Any?> {
-        return try {
-            target::class.memberProperties.associate { prop ->
-                prop.name to try {
-                    prop.getter.call(target)
-                } catch (e: Exception) {
-                    null
-                }
-            }
+        val properties = try {
+            memberPropertiesOf(target.javaClass)
         } catch (e: Exception) {
-            emptyMap()
+            return emptyMap()
         }
+        if (properties.isEmpty()) return emptyMap()
+        val extracted = HashMap<String, Any?>(properties.size * 2)
+        for (prop in properties) {
+            extracted[prop.name] = try {
+                prop.getter.call(target)
+            } catch (e: Exception) {
+                null
+            }
+        }
+        return extracted
     }
 }
