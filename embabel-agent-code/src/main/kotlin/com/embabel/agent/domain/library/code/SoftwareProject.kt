@@ -27,6 +27,7 @@ import com.embabel.common.util.StringTransformer
 import com.embabel.common.util.loggerFor
 import com.fasterxml.jackson.annotation.JsonClassDescription
 import com.fasterxml.jackson.annotation.JsonPropertyDescription
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Represents a software project that supports CI
@@ -109,7 +110,11 @@ open class SoftwareProject @JvmOverloads constructor(
         @LlmTool.Param(description = "regex pattern") regex: String,
         @LlmTool.Param(description = "glob pattern for file to search") globPattern: String,
     ): String {
-        val matches = findPatternInProject(pattern = Regex(regex), globPattern = globPattern)
+        if (PATTERN_CACHE.size >= PATTERN_CACHE_MAX_ENTRIES) {
+            PATTERN_CACHE.clear()
+        }
+        val pattern = PATTERN_CACHE[regex] ?: COMPILE_PATTERN(regex).also { PATTERN_CACHE[regex] = it }
+        val matches = findPatternInProject(pattern = pattern, globPattern = globPattern)
         return if (matches.isNotEmpty()) {
             matches.joinToString("\n") { it.relativePath }
         } else {
@@ -143,6 +148,16 @@ open class SoftwareProject @JvmOverloads constructor(
 
     companion object {
         const val DEFAULT_CODING_STYLE_GUIDE = ".embabel/coding-style.md"
+
+        private const val PATTERN_CACHE_MAX_ENTRIES = 64
+
+        /**
+         * Memoizes compiled patterns so repeated searches with the same pattern
+         * don't recompile it on every call.
+         */
+        private val PATTERN_CACHE = ConcurrentHashMap<String, Regex>()
+
+        private val COMPILE_PATTERN: (String) -> Regex = { Regex(it) }
     }
 
 }
