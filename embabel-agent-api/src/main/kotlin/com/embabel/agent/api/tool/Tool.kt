@@ -498,12 +498,12 @@ interface Tool : ToolInfo {
 
         /**
          * Shared, thread-safe mapper used by the convenience overloads below.
-         * Hoisted out of the call path so repeated tool discovery does not
-         * allocate a fresh [ObjectMapper] on every invocation.
+         * Reuses the process-wide [toolObjectMapper] so repeated tool discovery
+         * neither allocates a fresh [ObjectMapper] per invocation nor keeps a
+         * second mapper instance alive alongside the shared one.
          */
-        private val defaultObjectMapper: ObjectMapper by lazy {
-            tools.jackson.module.kotlin.jacksonObjectMapper()
-        }
+        private val defaultObjectMapper: ObjectMapper
+            get() = toolObjectMapper
 
         @JvmStatic
         fun fromInstance(instance: Any): List<Tool> =

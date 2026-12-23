@@ -163,6 +163,42 @@ class TypeBasedInputSchemaTest {
             assertNotNull(schema)
             assertTrue(schema.parameters.isNotEmpty())
         }
+
+        @Test
+        fun `repeated toJsonSchema and parameters calls return cached snapshots`() {
+            val schema = TypeBasedInputSchema.of(SimpleKotlinClass::class.java)
+
+            val firstSchema = schema.toJsonSchema()
+            val secondSchema = schema.toJsonSchema()
+            val firstParams = schema.parameters
+            val secondParams = schema.parameters
+
+            assertTrue(firstSchema === secondSchema, "toJsonSchema result should be cached per instance")
+            assertTrue(firstParams === secondParams, "parameters should be cached per instance")
+            assertEquals(firstSchema, secondSchema)
+            assertEquals(firstParams.map { it.name }, secondParams.map { it.name })
+        }
+
+        @Test
+        fun `repeated schema instances for the same type produce identical output`() {
+            val first = TypeBasedInputSchema.of(SimpleKotlinClass::class.java)
+            val second = TypeBasedInputSchema.of(SimpleKotlinClass::class.java)
+
+            assertEquals(first.toJsonSchema(), second.toJsonSchema())
+            assertEquals(
+                first.parameters.map { it.name to it.type },
+                second.parameters.map { it.name to it.type },
+            )
+        }
+
+        @Test
+        fun `Java fallback reflection path is stable across repeated calls`() {
+            val schema = TypeBasedInputSchema.of(java.awt.Point::class.java)
+
+            val jsonSchema = schema.toJsonSchema()
+            assertEquals(jsonSchema, schema.toJsonSchema())
+            assertEquals(jsonSchema, TypeBasedInputSchema.of(java.awt.Point::class.java).toJsonSchema())
+        }
     }
 
     @Nested
