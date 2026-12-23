@@ -54,8 +54,11 @@ open class DecisionSpec internal constructor(questions: List<Question<*>>) {
 
     init {
         require(this.questions.isNotEmpty()) { "A decision spec needs at least one question" }
-        val seen = HashSet<String>()
-        val repeated = this.questions.map { it.name }.filterNot(seen::add).distinct()
+        val seen = HashSet<String>(this.questions.size * 2)
+        val repeated = LinkedHashSet<String>()
+        for (question in this.questions) {
+            if (!seen.add(question.name)) repeated.add(question.name)
+        }
         require(repeated.isEmpty()) {
             "Question names must be unique within a decision spec. Repeated: ${repeated.joinToString { "'$it'" }}"
         }

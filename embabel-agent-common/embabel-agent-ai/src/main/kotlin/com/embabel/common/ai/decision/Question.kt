@@ -472,13 +472,16 @@ internal object OutcomeRules {
      */
     fun choiceViolation(options: List<Category>, result: ClassificationResult): Violation? {
         if (result !is ClassificationResult.Selected) return null
-        val optionIds = options.map { it.id }.toSet()
-        return when {
-            result.categoryId !in optionIds -> Violation.OUT_OF_DOMAIN
-            result.distribution.isNotEmpty() && result.distribution.map { it.categoryId }.toSet() != optionIds ->
-                Violation.BAD_DISTRIBUTION
-            else -> null
+        val optionIds = HashSet<String>(options.size.coerceAtLeast(1) * 2)
+        for (option in options) optionIds.add(option.id)
+        if (result.categoryId !in optionIds) return Violation.OUT_OF_DOMAIN
+        val distribution = result.distribution
+        if (distribution.isNotEmpty()) {
+            val distributionIds = HashSet<String>(distribution.size.coerceAtLeast(1) * 2)
+            for (entry in distribution) distributionIds.add(entry.categoryId)
+            if (distributionIds != optionIds) return Violation.BAD_DISTRIBUTION
         }
+        return null
     }
 
     /**
@@ -489,15 +492,19 @@ internal object OutcomeRules {
      */
     fun ratingViolation(levels: List<RatingLevel>, result: RatingResult): Violation? {
         if (result !is RatingResult.Answered) return null
-        val levelIds = levels.map { it.id }.toSet()
-        val score = result.score
-        return when {
-            result.selectedLevelId != null && result.selectedLevelId !in levelIds -> Violation.OUT_OF_DOMAIN
-            result.distribution.isNotEmpty() && result.distribution.map { it.levelId }.toSet() != levelIds ->
-                Violation.BAD_DISTRIBUTION
-            score != null && score.value > levels.size - 1 -> Violation.OUT_OF_RANGE
-            else -> null
+        val levelIds = HashSet<String>(levels.size.coerceAtLeast(1) * 2)
+        for (level in levels) levelIds.add(level.id)
+        val selectedLevelId = result.selectedLevelId
+        if (selectedLevelId != null && selectedLevelId !in levelIds) return Violation.OUT_OF_DOMAIN
+        val distribution = result.distribution
+        if (distribution.isNotEmpty()) {
+            val distributionIds = HashSet<String>(distribution.size.coerceAtLeast(1) * 2)
+            for (entry in distribution) distributionIds.add(entry.levelId)
+            if (distributionIds != levelIds) return Violation.BAD_DISTRIBUTION
         }
+        val score = result.score
+        if (score != null && score.value > levels.size - 1) return Violation.OUT_OF_RANGE
+        return null
     }
 
     /** Returns the result unchanged if it breaks none of the [choiceViolation] rules. */

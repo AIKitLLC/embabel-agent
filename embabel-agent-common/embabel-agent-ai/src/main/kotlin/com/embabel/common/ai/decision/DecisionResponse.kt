@@ -305,8 +305,11 @@ class DecisionResponse private constructor(
 
     init {
         require(this.answers.isNotEmpty()) { "A decision response needs at least one answer" }
-        val seen = HashSet<String>()
-        val repeated = this.answers.map { it.name }.filterNot(seen::add).distinct()
+        val seen = HashSet<String>(this.answers.size * 2)
+        val repeated = LinkedHashSet<String>()
+        for (answer in this.answers) {
+            if (!seen.add(answer.name)) repeated.add(answer.name)
+        }
         require(repeated.isEmpty()) {
             "Answer names must be unique within a decision response. Repeated: ${repeated.joinToString { "'$it'" }}"
         }
@@ -610,7 +613,10 @@ private object AnswerRules {
         if (answerIds != questionIds) {
             return "its $label are ${answerIds.joinToString { "'$it'" }} and the question's are ${questionIds.joinToString { "'$it'" }}"
         }
-        val changed = answer.zip(question).filter { (a, q) -> a.second != q.second }.map { it.first.first }
+        val changed = ArrayList<String>()
+        for (i in answer.indices) {
+            if (answer[i].second != question[i].second) changed.add(answer[i].first)
+        }
         return "its $label have different descriptions from the question's for ${changed.joinToString { "'$it'" }}"
     }
 
