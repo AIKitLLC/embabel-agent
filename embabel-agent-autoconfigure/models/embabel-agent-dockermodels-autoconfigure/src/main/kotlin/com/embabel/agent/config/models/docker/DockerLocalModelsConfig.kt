@@ -108,10 +108,6 @@ class DockerLocalModelsConfig(
         val id: String,
     )
 
-    private data class Model(
-        val id: String,
-    )
-
     /**
      * Shared OpenAI-compatible client pointing at the local Docker endpoint.
      * Built lazily on first model creation so a missing endpoint doesn't crash
@@ -168,7 +164,7 @@ class DockerLocalModelsConfig(
             .build()
     }
 
-    private fun loadModels(): List<Model> =
+    private fun loadModels(): List<ModelDetails> =
         try {
             val response = discoveryClient.get()
                 .uri(dockerModelsUrl(dockerConnectionProperties.baseUrl, dockerConnectionProperties.apiVersion))
@@ -177,11 +173,7 @@ class DockerLocalModelsConfig(
                 .body<ModelResponse>()
 
             discoveryFailures.succeeded(dockerConnectionProperties.baseUrl)
-            response?.data?.map { modelDetails ->
-                Model(
-                    id = modelDetails.id,
-                )
-            } ?: emptyList()
+            response?.data ?: emptyList()
         } catch (e: Exception) {
             discoveryFailures.failed(dockerConnectionProperties.baseUrl, e)
             emptyList()
@@ -230,7 +222,7 @@ class DockerLocalModelsConfig(
     /**
      * Docker models are open AI compatible
      */
-    private fun dockerModelOf(model: Model): AiModel<*> =
+    private fun dockerModelOf(model: ModelDetails): AiModel<*> =
         when (kindOf(model.id)) {
             LocalModelKind.EMBEDDING -> dockerEmbeddingServiceOf(model.id)
             LocalModelKind.CHAT -> dockerLlmOf(model.id)
@@ -299,8 +291,15 @@ class DockerLocalModelsConfig(
 
         override val provider: String = PROVIDER
 
-        override fun servedModels(): Set<LocalModel> =
-            loadModels().map { LocalModel(name = it.id, kind = kindOf(it.id)) }.toSet()
+        override fun servedModels(): Set<LocalModel> {
+            val loaded = loadModels()
+            if (loaded.isEmpty()) return emptySet()
+            val served = LinkedHashSet<LocalModel>(loaded.size.coerceAtLeast(1))
+            for (model in loaded) {
+                served.add(LocalModel(name = model.id, kind = kindOf(model.id)))
+            }
+            return served
+        }
 
         override fun llmService(model: String) = dockerLlmOf(model)
 
