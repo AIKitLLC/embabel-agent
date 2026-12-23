@@ -27,6 +27,7 @@ import kotlin.reflect.full.memberProperties
 import kotlin.reflect.jvm.jvmErasure
 
 private val propertiesInDeclarationOrderCache = ConcurrentHashMap<KClass<*>, List<KProperty<*>>>()
+private val formGenerationPlanCache = ConcurrentHashMap<KClass<*>, FormGenerationPlan>()
 
 /**
  * Simple form generator that uses FormField annotations
@@ -36,32 +37,14 @@ object SimpleFormGenerator : FormGenerator {
     /**
      * Generate a form from any class with FormField annotations
      */
-    private val capitalLetterRegex = Regex("([A-Z])")
+    private val capitalLetterRegex = "([A-Z])".toRegex()
 
     override fun <T : Any> generateForm(dataClass: KClass<T>, title: String): Form {
-        val controls = mutableListOf<Control>()
+        val plan = formGenerationPlanCache.computeIfAbsent(dataClass) { buildFormGenerationPlan(it) }
+        val controls = ArrayList<Control>(plan.fieldPlans.size + 1)
 
-        // Skip non-nullable constructor parameters with defaults (e.g., timestamp = Instant.now())
-        // as these are auto-populated, not user input. Nullable params with defaults (e.g., bio: String? = null)
-        // are optional user fields and should still appear on the form.
-        val autoPopulatedParams = try {
-            dataClass.constructors
-                .maxByOrNull { it.parameters.size }
-                ?.parameters
-                ?.filter { it.isOptional && !it.type.isMarkedNullable }
-                ?.mapNotNull { it.name }
-                ?.toSet()
-                ?: emptySet()
-        } catch (_: Exception) {
-            emptySet()
-        }
-
-        val properties = getPropertiesInDeclarationOrder(dataClass)
-            .filterNot { it.hasAnnotation<NoFormField>() }
-            .filterNot { it.name in autoPopulatedParams }
-
-        properties.forEach { property ->
-            controls.add(createControlForProperty(property))
+        plan.fieldPlans.forEach { fieldPlan ->
+            controls.add(createControlForProperty(fieldPlan))
         }
 
         // Add submit button
@@ -79,27 +62,20 @@ object SimpleFormGenerator : FormGenerator {
     }
 
     /**
-     * Create an appropriate control for a property
+     * Create an appropriate control for a property using cached metadata
      */
-    private fun createControlForProperty(property: KProperty<*>): Control {
-        // Check if property has a FormField annotation
-        val formField = property.findAnnotation<FormField>()
-        val controlId = formField?.controlId ?: property.name
-
-        val textField = property.findAnnotation<Text>()
-        // Generate a user-friendly label from the property name
-        val label = textField?.label ?: property.name
-            .replace(capitalLetterRegex, " $1") // Add spaces before capitals
-            .trim()
-            .replaceFirstChar { it.uppercase() } // Capitalize first letter
+    private fun createControlForProperty(fieldPlan: FieldPlan): Control {
+        val controlId = fieldPlan.controlId
+        val label = fieldPlan.label
+        val isRequired = fieldPlan.required
 
         // Create appropriate control based on property type
-        return when (property.returnType.jvmErasure) {
+        return when (fieldPlan.jvmErasure) {
             String::class -> TextField(
                 id = controlId,
                 label = label,
                 placeholder = "Enter ${label.lowercase()}",
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             Int::class -> TextField(
@@ -108,7 +84,7 @@ object SimpleFormGenerator : FormGenerator {
                 placeholder = "Enter a number",
                 validationPattern = "^\\d+$",
                 validationMessage = "Please enter a valid integer",
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             Long::class -> TextField(
@@ -117,7 +93,7 @@ object SimpleFormGenerator : FormGenerator {
                 placeholder = "Enter a number",
                 validationPattern = "^\\d+$",
                 validationMessage = "Please enter a valid number",
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             Double::class, Float::class -> TextField(
@@ -126,26 +102,26 @@ object SimpleFormGenerator : FormGenerator {
                 placeholder = "Enter a decimal number",
                 validationPattern = "^\\d+(\\.\\d+)?$",
                 validationMessage = "Please enter a valid decimal number",
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             Boolean::class -> Checkbox(
                 id = controlId,
                 label = label,
                 checked = false,
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             LocalDate::class -> DatePicker(
                 id = controlId,
                 label = label,
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             LocalTime::class -> TimePicker(
                 id = controlId,
                 label = label,
-                required = !property.returnType.isMarkedNullable
+                required = isRequired
             )
 
             List::class -> {
@@ -154,7 +130,7 @@ object SimpleFormGenerator : FormGenerator {
                     id = controlId,
                     label = label,
                     placeholder = "Enter comma-separated values",
-                    required = !property.returnType.isMarkedNullable
+                    required = isRequired
                 )
             }
 
@@ -164,20 +140,94 @@ object SimpleFormGenerator : FormGenerator {
                     id = controlId,
                     label = label,
                     placeholder = "Enter value",
-                    required = !property.returnType.isMarkedNullable
+                    required = isRequired
                 )
             }
         }
     }
+
+    /**
+     * Computes the reflection metadata needed to generate a form once per [KClass],
+     * so repeated generation avoids per-call annotation and type inspection.
+     */
+    private fun <T : Any> buildFormGenerationPlan(dataClass: KClass<T>): FormGenerationPlan {
+        // Skip non-nullable constructor parameters with defaults (e.g., timestamp = Instant.now())
+        // as these are auto-populated, not user input. Nullable params with defaults (e.g., bio: String? = null)
+        // are optional user fields and should still appear on the form.
+        val autoPopulatedParams = try {
+            dataClass.constructors
+                .maxByOrNull { it.parameters.size }
+                ?.parameters
+                ?.filter { it.isOptional && !it.type.isMarkedNullable }
+                ?.mapNotNull { it.name }
+                ?.toSet()
+                ?: emptySet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+
+        val properties = getPropertiesInDeclarationOrder(dataClass)
+        val fieldPlans = ArrayList<FieldPlan>(properties.size)
+        for (property in properties) {
+            if (property.hasAnnotation<NoFormField>()) continue
+            if (property.name in autoPopulatedParams) continue
+
+            val controlId = property.findAnnotation<FormField>()?.controlId ?: property.name
+            val textField = property.findAnnotation<Text>()
+            val label = textField?.label ?: property.name
+                .replace(capitalLetterRegex, " $1") // Add spaces before capitals
+                .trim()
+                .replaceFirstChar { it.uppercase() } // Capitalize first letter
+            val returnType = property.returnType
+            fieldPlans.add(
+                FieldPlan(
+                    controlId = controlId,
+                    label = label,
+                    required = !returnType.isMarkedNullable,
+                    jvmErasure = returnType.jvmErasure,
+                )
+            )
+        }
+        return FormGenerationPlan(fieldPlans)
+    }
 }
+
+/**
+ * Cached reflection metadata for generating a form for a class.
+ */
+private class FormGenerationPlan(
+    val fieldPlans: List<FieldPlan>,
+)
+
+/**
+ * Cached reflection metadata for a single form field.
+ */
+private class FieldPlan(
+    val controlId: String,
+    val label: String,
+    val required: Boolean,
+    val jvmErasure: KClass<*>,
+)
 
 // TODO move to reflection utils
 fun <T : Any> getPropertiesInDeclarationOrder(kClass: KClass<T>): List<KProperty<*>> {
     return propertiesInDeclarationOrderCache.computeIfAbsent(kClass) { kc ->
+        // Index Kotlin properties by name once, sized to avoid rehashing
+        val memberProperties = kc.memberProperties
+        val kotlinProperties = HashMap<String, KProperty<*>>(memberProperties.size * 2)
+        for (property in memberProperties) {
+            kotlinProperties[property.name] = property
+        }
         // Get Java fields in declaration order
         val javaFields = kc.java.declaredFields
-        val kotlinProperties = kc.memberProperties.associateBy { it.name }
-        // Return Kotlin properties in the same order as Java fields
-        javaFields.mapNotNull { field -> kotlinProperties[field.name] }
+        // Return Kotlin properties in the same order as Java fields, single pass
+        val ordered = ArrayList<KProperty<*>>(javaFields.size)
+        for (field in javaFields) {
+            val property = kotlinProperties[field.name]
+            if (property != null) {
+                ordered.add(property)
+            }
+        }
+        ordered
     }
 }
