@@ -42,7 +42,7 @@ class A2AStreamingHandlerTest {
     @Test
     fun `should create stream without task registration`() {
         // When
-        val emitter = streamingHandler.createStream("stream-1")
+        val emitter = streamingHandler.createStream("stream-1", "req-1")
 
         // Then
         assertNotNull(emitter)
@@ -51,7 +51,7 @@ class A2AStreamingHandlerTest {
     @Test
     fun `should create stream with task registration`() {
         // When
-        val emitter = streamingHandler.createStream("stream-1", "task-1", "ctx-1")
+        val emitter = streamingHandler.openTaskStream("stream-1", "task-1", "ctx-1", "req-1")
 
         // Then
         assertNotNull(emitter)
@@ -60,9 +60,27 @@ class A2AStreamingHandlerTest {
     }
 
     @Test
+    fun `a second stream for a running task is refused and leaves the task unchanged`() {
+        streamingHandler.openTaskStream("stream-1", "task-1", "ctx-1", "req-1")
+        val started = TaskStatusUpdateEvent.Builder()
+            .taskId("task-1")
+            .contextId("ctx-1")
+            .status(TaskStatus(TaskState.WORKING))
+            .build()
+        streamingHandler.publishTaskEvent("task-1", started)
+
+        val second = streamingHandler.openTaskStream("stream-2", "task-1", "ctx-1", "req-1")
+
+        assertNull(second)
+        assertEquals(listOf(started), taskStateManager.getTaskEvents("task-1"))
+        assertTrue(taskStateManager.isTaskActive("task-1"))
+        assertEquals("stream-1", taskStateManager.getStreamId("task-1"))
+    }
+
+    @Test
     fun `should close stream`() {
         // Given
-        val emitter = streamingHandler.createStream("stream-1", "task-1", "ctx-1")
+        val emitter = streamingHandler.openTaskStream("stream-1", "task-1", "ctx-1", "req-1")
 
         // When
         streamingHandler.closeStream("stream-1")
@@ -82,7 +100,7 @@ class A2AStreamingHandlerTest {
         taskStateManager.recordEvent("task-1", message)
 
         // When
-        val emitter = streamingHandler.resubscribeToTask("task-1", "stream-2")
+        val emitter = streamingHandler.resubscribeToTask("task-1", "stream-2", "req-2")
 
         // Then
         assertNotNull(emitter)
@@ -93,14 +111,14 @@ class A2AStreamingHandlerTest {
     fun `should throw exception when resubscribing to non-existent task`() {
         // When/Then
         assertThrows(IllegalArgumentException::class.java) {
-            streamingHandler.resubscribeToTask("non-existent", "stream-1")
+            streamingHandler.resubscribeToTask("non-existent", "stream-1", "req-2")
         }
     }
 
     @Test
     fun `should record events when publishing for a task`() {
         // Given
-        streamingHandler.createStream("stream-1", "task-1", "ctx-1")
+        streamingHandler.openTaskStream("stream-1", "task-1", "ctx-1", "req-1")
         val statusUpdate = TaskStatusUpdateEvent.Builder()
             .taskId("task-1")
             .contextId("ctx-1")
@@ -119,7 +137,7 @@ class A2AStreamingHandlerTest {
     @Test
     fun `should handle send event without task ID`() {
         // Given
-        streamingHandler.createStream("stream-1")
+        streamingHandler.createStream("stream-1", "req-1")
         val message = Message.Builder()
             .messageId("msg-1")
             .role(Message.Role.USER)
@@ -159,7 +177,7 @@ class A2AStreamingHandlerTest {
         taskStateManager.recordEvent("task-1", completedTask)
 
         // When
-        val emitter = streamingHandler.resubscribeToTask("task-1", "stream-2")
+        val emitter = streamingHandler.resubscribeToTask("task-1", "stream-2", "req-2")
 
         // Then - emitter is created (stream will be closed asynchronously after replaying)
         assertNotNull(emitter)
@@ -176,7 +194,7 @@ class A2AStreamingHandlerTest {
         taskStateManager.recordEvent("task-1", completedTask)
         val completedAt = taskStateManager.getTaskInfo("task-1")!!.completedAt
 
-        streamingHandler.resubscribeToTask("task-1", "stream-2")
+        streamingHandler.resubscribeToTask("task-1", "stream-2", "req-2")
 
         val taskInfo = taskStateManager.getTaskInfo("task-1")!!
         assertEquals(TaskState.COMPLETED, taskInfo.currentState)
