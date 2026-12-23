@@ -45,12 +45,16 @@ fun JsonNode.propertiesNode(): JsonNode? = get("properties")
  *
  * Non-text entries are ignored.
  */
-fun JsonNode.requiredFieldNames(): Set<String> =
-    get("required")
-        ?.takeIf { it.isArray }
-        ?.mapNotNull { if (it.isString) it.asString() else null }
-        ?.toSet()
-        .orEmpty()
+fun JsonNode.requiredFieldNames(): Set<String> {
+    val required = get("required")?.takeIf { it.isArray } ?: return emptySet()
+    val names = LinkedHashSet<String>(required.size() * 2)
+    for (entry in required) {
+        if (entry.isString) {
+            names.add(entry.asString())
+        }
+    }
+    return names
+}
 
 /**
  * Return the `additionalProperties` node if present.
