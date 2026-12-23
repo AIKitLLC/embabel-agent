@@ -21,7 +21,9 @@ import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.core.AgentProcess
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
+import kotlin.reflect.KFunction
 import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.functions
@@ -34,6 +36,12 @@ import org.springframework.core.KotlinDetector
 import org.springframework.util.ClassUtils
 
 private val sharedObjectMapper: ObjectMapper = jacksonObjectMapper()
+
+// Reflection scans over annotated members are expensive and type-derived data is
+// immutable for a given type, so memoise the filtered method lists instead of
+// re-scanning on every UnfoldingTool construction.
+private val annotatedKotlinFunctionsCache = ConcurrentHashMap<KClass<*>, List<KFunction<*>>>()
+private val annotatedJavaMethodsCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Method>>()
 
 /**
  * A [ProgressiveTool] with a fixed set of inner tools that are revealed
@@ -497,8 +505,12 @@ interface UnfoldingTool : ProgressiveTool {
                 )
             }
 
-            // Find all @LlmTool methods and create Tool instances
-            val toolMethods = klass.functions.filter { it.hasAnnotation<LlmTool>() }
+            // Find all @LlmTool methods and create Tool instances.
+            // Kotlin reflection scans are expensive, so memoise the annotated method
+            // list per type instead of re-resolving it on every tool construction.
+            val toolMethods = annotatedKotlinFunctionsCache.computeIfAbsent(klass) { type ->
+                type.functions.filter { function -> function.hasAnnotation<LlmTool>() }
+            }
 
             // Find nested inner classes with @UnfoldingTools annotation
             val nestedUnfoldingTools = mutableListOf<UnfoldingTool>()
@@ -617,8 +629,11 @@ interface UnfoldingTool : ProgressiveTool {
                 )
             }
 
-            // Find all @LlmTool methods and create Tool instances
-            val toolMethods = clazz.methods.filter { it.isAnnotationPresent(LlmTool::class.java) }
+            // Find all @LlmTool methods and create Tool instances.
+            // Memoised per type: `Class.methods` copies the whole method array each call.
+            val toolMethods = annotatedJavaMethodsCache.computeIfAbsent(clazz) { type ->
+                type.methods.filter { method -> method.isAnnotationPresent(LlmTool::class.java) }
+            }
 
             // Find nested inner classes with @UnfoldingTools annotation
             val nestedUnfoldingTools = mutableListOf<UnfoldingTool>()

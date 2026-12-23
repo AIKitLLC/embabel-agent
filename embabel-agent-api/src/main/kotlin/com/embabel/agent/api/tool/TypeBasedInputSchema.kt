@@ -46,6 +46,9 @@ class TypeBasedInputSchema(
         private val memberPropertiesCache =
             ConcurrentHashMap<KClass<*>, List<KProperty1<out Any, *>>>()
         private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
+        private val methodListCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Method>>()
+        private val constructorParametersCache =
+            ConcurrentHashMap<KClass<*>, List<kotlin.reflect.KParameter>>()
 
         private fun cachedMemberProperties(kClass: KClass<*>): List<KProperty1<out Any, *>> =
             memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
@@ -89,7 +92,7 @@ class TypeBasedInputSchema(
                     ?: prop.javaGetter?.getAnnotation(JsonPropertyDescription::class.java)?.value
                     // 5. In Kotlin data classes without a use-site prefix (e.g. data class Foo(@JsonPropertyDescription(...) val bar: String)),
                     // Kotlin applies the annotation to the primary constructor parameter by default.
-                    ?: kClass.primaryConstructor?.parameters?.firstOrNull { it.name == prop.name }
+                    ?: constructorParametersCache.computeIfAbsent(kClass) { it.primaryConstructor?.parameters ?: emptyList() }.firstOrNull { it.name == prop.name }
                         ?.findAnnotation<JsonPropertyDescription>()?.value
 
             // Annotation description overrides property name; fallback to property name if absent or blank
@@ -126,7 +129,7 @@ class TypeBasedInputSchema(
 
             // 3. Check standard getter methods (e.g. getName() or isEnabled())
             try {
-                val getter = type.methods.firstOrNull {
+                val getter = methodListCache.computeIfAbsent(type) { it.methods.toList() }.firstOrNull {
                     (it.name == field.name ||
                         it.name == "get" + field.name.replaceFirstChar { c -> c.uppercase() } ||
                         it.name == "is" + field.name.replaceFirstChar { c -> c.uppercase() }) &&
@@ -166,7 +169,9 @@ class TypeBasedInputSchema(
         extractParameters()
     }
 
-    override fun toJsonSchema(): String {
+    override fun toJsonSchema(): String = cachedJsonSchema
+
+    private val cachedJsonSchema: String by lazy {
         val parameterInfos = mutableListOf<VictoolsSchemaGenerator.ParameterInfo>()
 
         try {
@@ -205,7 +210,7 @@ class TypeBasedInputSchema(
         }
 
         // Use victools to generate schema with proper generic handling
-        return VictoolsSchemaGenerator.generateToolInputSchema(parameterInfos)
+        VictoolsSchemaGenerator.generateToolInputSchema(parameterInfos)
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -232,7 +237,7 @@ class TypeBasedInputSchema(
             }
         } catch (e: Exception) {
             // Fallback for non-Kotlin classes
-            for (field in type.declaredFields) {
+            for (field in cachedDeclaredFields(type)) {
                 if (java.lang.reflect.Modifier.isStatic(field.modifiers) || field.isSynthetic) continue
                 params.add(
                     Tool.Parameter(

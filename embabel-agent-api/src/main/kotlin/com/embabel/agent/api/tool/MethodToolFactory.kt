@@ -20,6 +20,7 @@ import com.embabel.agent.api.annotation.UnfoldingTools
 import com.embabel.agent.api.tool.progressive.UnfoldingTool
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.LoggerFactory
 import org.springframework.aop.framework.AopProxyUtils
 import org.springframework.cglib.proxy.Enhancer
@@ -129,12 +130,10 @@ interface MethodToolFactory {
         }
 
         val tools = if (KotlinDetector.isKotlinReflectPresent() && KotlinDetector.isKotlinType(targetClass)) {
-            targetClass.kotlin.functions
-                .filter { it.hasAnnotation<LlmTool>() }
+            annotatedKotlinFunctions(targetClass)
                 .map { fromMethod(instance, it, objectMapper) }
         } else {
-            targetClass.declaredMethods
-                .filter { it.isAnnotationPresent(LlmTool::class.java) }
+            annotatedJavaMethods(targetClass)
                 .map { fromMethod(instance, it, objectMapper) }
         }
 
@@ -187,9 +186,9 @@ interface MethodToolFactory {
         }
         val targetClass = AopProxyUtils.ultimateTargetClass(instance)
         val hasLlmToolMethods = if (KotlinDetector.isKotlinReflectPresent() && KotlinDetector.isKotlinType(targetClass)) {
-            targetClass.kotlin.functions.any { it.hasAnnotation<LlmTool>() }
+            annotatedKotlinFunctions(targetClass).isNotEmpty()
         } else {
-            targetClass.declaredMethods.any { it.isAnnotationPresent(LlmTool::class.java) }
+            annotatedJavaMethods(targetClass).isNotEmpty()
         }
         if (hasLlmToolMethods) {
             logger.warn(
@@ -202,5 +201,22 @@ interface MethodToolFactory {
 
     companion object {
         private val logger = LoggerFactory.getLogger(MethodToolFactory::class.java)
+
+        // Reflection scans are expensive and the annotated-member metadata for a given class
+        // is immutable, so resolve it once per class instead of on every discovery call.
+        private val annotatedKotlinFunctionsCache =
+            ConcurrentHashMap<Class<*>, List<KFunction<*>>>()
+        private val annotatedJavaMethodsCache =
+            ConcurrentHashMap<Class<*>, List<Method>>()
+
+        private fun annotatedKotlinFunctions(targetClass: Class<*>): List<KFunction<*>> =
+            annotatedKotlinFunctionsCache.computeIfAbsent(targetClass) { clazz ->
+                clazz.kotlin.functions.filter { it.hasAnnotation<LlmTool>() }
+            }
+
+        private fun annotatedJavaMethods(targetClass: Class<*>): List<Method> =
+            annotatedJavaMethodsCache.computeIfAbsent(targetClass) { clazz ->
+                clazz.declaredMethods.filter { it.isAnnotationPresent(LlmTool::class.java) }
+            }
     }
 }

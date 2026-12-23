@@ -17,6 +17,7 @@ package com.embabel.agent.api.tool.agentic
 
 import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.core.AgentProcess
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
 import org.slf4j.LoggerFactory
 import java.util.function.BiPredicate
@@ -293,6 +294,11 @@ object DomainToolFactory {
 
     private val logger = LoggerFactory.getLogger(javaClass)
 
+    // Memoised per-type tool definitions: the Kotlin reflection member scan and annotation
+    // lookup is expensive and the derived metadata is immutable for a given class.
+    private val toolDefinitionsCache =
+        java.util.concurrent.ConcurrentHashMap<Class<*>, List<Tool.Definition>>()
+
     /**
      * Create placeholder tools for all @LlmTool methods on the given class.
      * These tools delegate to the actual instance when one is bound via the tracker.
@@ -333,22 +339,23 @@ object DomainToolFactory {
      * Extract tool definitions from a class without needing an instance.
      * This scans for @LlmTool annotated methods and extracts their metadata.
      */
-    private fun extractToolDefinitions(type: Class<*>): List<Tool.Definition> {
-        val annotation = com.embabel.agent.api.annotation.LlmTool::class.java
-        return type.kotlin.members
-            .filter { member ->
-                member.annotations.any { it.annotationClass.java == annotation }
-            }
-            .mapNotNull { member ->
+    private fun extractToolDefinitions(type: Class<*>): List<Tool.Definition> =
+        // Type-derived definitions are immutable, and the Kotlin reflection member scan
+        // plus annotation lookup is expensive, so memoise per type and fuse the previous
+        // filter + mapNotNull passes into a single loop.
+        toolDefinitionsCache.computeIfAbsent(type) { clazz ->
+            val annotation = com.embabel.agent.api.annotation.LlmTool::class.java
+            val definitions = mutableListOf<Tool.Definition>()
+            for (member in clazz.kotlin.members) {
                 val llmToolAnnotation = member.annotations
-                    .find { it.annotationClass.java == annotation } as? com.embabel.agent.api.annotation.LlmTool
-                    ?: return@mapNotNull null
-
-                object : Tool.Definition {
+                    .firstOrNull { it.annotationClass.java == annotation } as? com.embabel.agent.api.annotation.LlmTool
+                    ?: continue
+                definitions.add(object : Tool.Definition {
                     override val name: String = llmToolAnnotation.name.ifEmpty { member.name }
                     override val description: String = llmToolAnnotation.description
                     override val inputSchema: Tool.InputSchema = Tool.InputSchema.empty()
-                }
+                })
             }
-    }
+            definitions
+        }
 }
