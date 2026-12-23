@@ -79,6 +79,46 @@ class InMemoryPropertyFilterReflectionCacheTest {
 
             assertTrue(InMemoryPropertyFilter.matchesObject(EntityFilter.hasAnyLabel("Person"), target))
         }
+
+        @Test
+        fun `leaf filters resolve only the referenced property`() {
+            val target = SampleTarget(owner = "alice", count = 3)
+
+            assertTrue(InMemoryPropertyFilter.matchesObject(PropertyFilter.Eq("owner", "alice"), target))
+            assertTrue(InMemoryPropertyFilter.matchesObject(PropertyFilter.Eq("count", 3), target))
+            assertTrue(InMemoryPropertyFilter.matchesObject(PropertyFilter.Gt("count", 2), target))
+            assertFalse(InMemoryPropertyFilter.matchesObject(PropertyFilter.Gt("count", 5), target))
+            assertFalse(InMemoryPropertyFilter.matchesObject(PropertyFilter.Eq("missing", "alice"), target))
+        }
+
+        @Test
+        fun `compound filters resolve every referenced property`() {
+            val target = SampleTarget(owner = "alice", count = 3)
+
+            assertTrue(
+                InMemoryPropertyFilter.matchesObject(
+                    PropertyFilter.Eq("owner", "alice") and PropertyFilter.Eq("count", 3),
+                    target,
+                ),
+            )
+            assertFalse(
+                InMemoryPropertyFilter.matchesObject(
+                    PropertyFilter.Eq("owner", "alice") and PropertyFilter.Eq("count", 4),
+                    target,
+                ),
+            )
+        }
+
+        @Test
+        fun `leaf filters never invoke unrelated getters`() {
+            val target = object {
+                val owner: String get() = "alice"
+                val broken: String get() = error("boom")
+            }
+
+            assertTrue(InMemoryPropertyFilter.matchesObject(PropertyFilter.Eq("owner", "alice"), target))
+            assertFalse(InMemoryPropertyFilter.matchesObject(PropertyFilter.Eq("broken", "alice"), target))
+        }
     }
 
     @Nested
