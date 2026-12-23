@@ -75,4 +75,22 @@ class ConfinedInputResolverTest {
             assertEquals(0, runs.count(), "no run-* dir should be created for an empty output")
         }
     }
+
+    @Test
+    fun `stageArtifacts copies only regular files and returns them sorted by name`() {
+        val resolver = resolver()
+        val outputDir = Files.createTempDirectory("out-multi-")
+        Files.writeString(outputDir.resolve("b.txt"), "BB")
+        Files.writeString(outputDir.resolve("a.json"), "{\"a\":1}")
+        Files.writeString(outputDir.resolve("c.log"), "CCC")
+        // A nested directory is not a regular file and must be skipped.
+        Files.createDirectory(outputDir.resolve("nested"))
+
+        val artifacts = resolver.stageArtifacts(outputDir)
+
+        assertEquals(listOf("a.json", "b.txt", "c.log"), artifacts.map { it.name })
+        assertEquals(listOf(7L, 2L, 3L), artifacts.map { it.sizeBytes })
+        assertTrue(artifacts.all { Files.isRegularFile(it.path) })
+        assertTrue(artifacts.all { it.path.startsWith(resolver.artifactsRoot) })
+    }
 }

@@ -81,23 +81,33 @@ internal class ConfinedInputResolver(
      */
     fun stageArtifacts(outputDir: Path): List<ScriptArtifact> {
         if (!Files.isDirectory(outputDir)) return emptyList()
-        val files = Files.list(outputDir).use { stream ->
-            stream.filter { Files.isRegularFile(it) }.toList()
+        val files = ArrayList<Path>()
+        Files.newDirectoryStream(outputDir).use { stream ->
+            for (file in stream) {
+                if (Files.isRegularFile(file)) {
+                    files.add(file)
+                }
+            }
         }
         if (files.isEmpty()) return emptyList()
 
         val runDir = Files.createTempDirectory(artifactsRoot, "run-")
-        return files
-            .map { file ->
-                val dest = runDir.resolve(file.fileName)
-                Files.copy(file, dest)
+        val artifacts = ArrayList<ScriptArtifact>(files.size)
+        for (file in files) {
+            val fileName = file.fileName
+            val dest = runDir.resolve(fileName)
+            Files.copy(file, dest)
+            val name = fileName.toString()
+            artifacts.add(
                 ScriptArtifact(
-                    name = file.fileName.toString(),
+                    name = name,
                     path = dest.toAbsolutePath(),
-                    mimeType = ScriptArtifact.inferMimeType(file.fileName.toString()),
+                    mimeType = ScriptArtifact.inferMimeType(name),
                     sizeBytes = Files.size(dest),
                 )
-            }
-            .sortedBy { it.name }
+            )
+        }
+        artifacts.sortBy { it.name }
+        return artifacts
     }
 }
