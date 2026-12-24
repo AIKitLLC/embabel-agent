@@ -120,9 +120,13 @@ internal class DomainTypeInputSchema(
         domainType.properties.map { mapPropertyToParameter(it) }
     }
 
-    override fun toJsonSchema(): String {
-        return objectMapper.writeValueAsString(buildSchemaMap(parameters))
+    // Schema derived from the (immutable) domain type is built once instead of rebuilding and
+    // re-serializing the schema map on every call.
+    private val cachedJsonSchema: String by lazy {
+        objectMapper.writeValueAsString(buildSchemaMap(parameters))
     }
+
+    override fun toJsonSchema(): String = cachedJsonSchema
 
     private fun buildSchemaMap(params: List<Tool.Parameter>): Map<String, Any> {
         val properties = mutableMapOf<String, Any>()

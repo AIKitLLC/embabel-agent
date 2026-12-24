@@ -44,7 +44,20 @@ class TypeBasedInputSchema(
         private val memberPropertiesCache =
             ConcurrentHashMap<KClass<*>, List<KProperty1<out Any, *>>>()
         private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
-        private val methodListCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Method>>()
+        private val methodsByNameCache =
+            ConcurrentHashMap<Class<*>, Map<String, java.lang.reflect.Method>>()
+
+        private fun cachedNoArgMethodsByName(type: Class<*>): Map<String, java.lang.reflect.Method> =
+            methodsByNameCache.computeIfAbsent(type) { t ->
+                val methods = t.methods
+                val byName = HashMap<String, java.lang.reflect.Method>(methods.size * 2)
+                for (method in methods) {
+                    if (method.parameterCount == 0 && !byName.containsKey(method.name)) {
+                        byName[method.name] = method
+                    }
+                }
+                byName
+            }
         private val constructorParametersCache =
             ConcurrentHashMap<KClass<*>, Map<String, KParameter>>()
 
@@ -229,10 +242,10 @@ class TypeBasedInputSchema(
                 val capitalized = fieldName.replaceFirstChar { it.uppercase() }
                 val getterName = "get$capitalized"
                 val booleanGetterName = "is$capitalized"
-                val getter = methodListCache.computeIfAbsent(type) { it.methods.toList() }.firstOrNull {
-                    it.parameterCount == 0 &&
-                        (it.name == fieldName || it.name == getterName || it.name == booleanGetterName)
-                }
+                val noArgMethods = cachedNoArgMethodsByName(type)
+                val getter = noArgMethods[getterName]
+                    ?: noArgMethods[booleanGetterName]
+                    ?: noArgMethods[fieldName]
                 val getterDesc = getter?.getAnnotation(JsonPropertyDescription::class.java)?.value
                 if (!getterDesc.isNullOrEmpty()) return getterDesc
             } catch (_: Exception) {}
