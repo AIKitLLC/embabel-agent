@@ -137,6 +137,71 @@ class ToolNotFoundPolicyTest {
             assertEquals(3, AutoCorrectionPolicy.DEFAULT_MAX_RETRIES)
         }
 
+        @Test
+        fun `delimiter and case variations resolve via fast normalization path`() {
+            val variants = listOf(
+                "vector_search",
+                "vector-search",
+                "vector search",
+                "VECTORSEARCH",
+                "VectorSearch",
+                "vector.search",
+            )
+            variants.forEach { variant ->
+                val policy = AutoCorrectionPolicy()
+                val feedback = (policy.handle(variant, tools) as ToolNotFoundAction.FeedbackToModel).message
+                assertTrue(
+                    feedback.contains("Did you mean 'vectorSearch'?"),
+                    "Expected vectorSearch suggestion for '$variant' but was: $feedback",
+                )
+            }
+        }
+
+        @Test
+        fun `normalization strips every non alphanumeric character`() {
+            val noisyTools = listOf(
+                MockTool("vector__search", "Search", { Tool.Result.text("{}") }),
+                MockTool("docs-search", "Docs", { Tool.Result.text("{}") }),
+            )
+            val policy = AutoCorrectionPolicy()
+            val feedback = (policy.handle("Vector.Search!", noisyTools) as ToolNotFoundAction.FeedbackToModel).message
+            assertTrue(feedback.contains("Did you mean 'vector__search'?"))
+        }
+
+        @Test
+        fun `camelCase tokenization boundaries are unchanged`() {
+            val policy = AutoCorrectionPolicy()
+            val feedback =
+                (policy.handle("ragbotVectorSearch", tools) as ToolNotFoundAction.FeedbackToModel).message
+            assertTrue(feedback.contains("Did you mean 'vectorSearch'?"))
+        }
+
+        @Test
+        fun `token similarity matching is deterministic across invocations`() {
+            val results = (1..3).map {
+                val policy = AutoCorrectionPolicy()
+                (policy.handle("ragbot_vector_tool", tools) as ToolNotFoundAction.FeedbackToModel).message
+            }
+            assertEquals(1, results.distinct().size)
+            assertTrue(results[0].contains("Did you mean 'vectorSearch'?"))
+        }
+
+        @Test
+        fun `hot path name normalization benchmark`() {
+            val policy = AutoCorrectionPolicy(maxRetries = Int.MAX_VALUE)
+            val iterations = 20_000
+            repeat(2_000) { policy.handle("vector_search", tools) }
+            val start = System.nanoTime()
+            repeat(iterations) { policy.handle("vector_search", tools) }
+            val elapsedNs = System.nanoTime() - start
+            val feedback = (policy.handle("vector_search", tools) as ToolNotFoundAction.FeedbackToModel).message
+            assertTrue(feedback.contains("Did you mean 'vectorSearch'?"))
+            println(
+                "[PERF_BENCH] AutoCorrectionPolicy.handle fast-path normalization: iterations=$iterations " +
+                    "total_ns=$elapsedNs ns_per_call=${elapsedNs / iterations}",
+            )
+        }
+
         @Nested
         inner class CustomParametersTest {
 
