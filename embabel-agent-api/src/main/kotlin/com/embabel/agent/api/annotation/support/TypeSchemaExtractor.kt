@@ -20,7 +20,6 @@ import com.embabel.agent.core.Blackboard
 import tools.jackson.databind.ObjectMapper
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
-import kotlin.reflect.full.memberProperties
 
 /**
  * Extracts type schema information for supervisor prompts.
@@ -37,9 +36,6 @@ object TypeSchemaExtractor {
      */
     private val schemaByTypeName = ConcurrentHashMap<String, String>()
     private val schemaByClass = ConcurrentHashMap<KClass<*>, String>()
-
-    // Cache reflected member properties per class so Kotlin reflection is paid at most once.
-    private val propertiesByClass = ConcurrentHashMap<KClass<*>, Collection<kotlin.reflect.KProperty1<*, *>>>()
 
     @JvmStatic
     fun extractSchema(typeName: String): String = schemaByTypeName.computeIfAbsent(typeName) { name ->
@@ -58,12 +54,14 @@ object TypeSchemaExtractor {
         schemaByClass.computeIfAbsent(klass) { kClass -> extractSchemaUncached(kClass) }
 
     private fun extractSchemaUncached(klass: KClass<*>): String {
-        val properties = propertiesByClass.computeIfAbsent(klass) { it.memberProperties }
+        // Derive property metadata from the general member list, filtered down to properties.
+        // extractSchema already caches per class, so this reflection runs at most once per type.
+        val properties = klass.members.filterIsInstance<kotlin.reflect.KProperty1<*, *>>()
         if (properties.isEmpty()) {
             return klass.simpleName ?: "Unknown"
         }
 
-        return buildString {
+        return buildString(properties.size * 32) {
             append("{ ")
             var first = true
             for (prop in properties) {
@@ -190,11 +188,19 @@ object TypeSchemaExtractor {
      * Check if an object is a system/framework type that shouldn't be shown.
      * Domain types (even in test packages) should be shown.
      */
-    private fun isSystemType(obj: Any): Boolean {
-        val className = obj::class.qualifiedName ?: return false
+    private val frameworkPrefixes = arrayOf(
+        "com.embabel.agent.core.",
+        "com.embabel.agent.spi.",
+        "com.embabel.agent.api.common.",
+        "com.embabel.agent.api.event.",
+    )
 
-        // Always filter out primitive wrappers
+    private fun isSystemType(obj: Any): Boolean {
+        // Always filter out primitive wrappers and scalar types first,
+        // avoiding reflective class-name resolution entirely for these.
         if (obj is Boolean || obj is Number || obj is String) return true
+
+        val className = obj::class.qualifiedName ?: return false
 
         // Filter Java/Kotlin standard library types
         if (className.startsWith("java.") || className.startsWith("kotlin.")) return true
@@ -202,12 +208,9 @@ object TypeSchemaExtractor {
         // Filter framework internal types, but not domain types in test packages
         // Note: com.embabel.agent.domain.io (UserInput, etc.) should NOT be filtered
         // as these contain user-provided data the LLM needs to see
-        val frameworkPrefixes = listOf(
-            "com.embabel.agent.core.",
-            "com.embabel.agent.spi.",
-            "com.embabel.agent.api.common.",
-            "com.embabel.agent.api.event.",
-        )
-        return frameworkPrefixes.any { className.startsWith(it) }
+        for (prefix in frameworkPrefixes) {
+            if (className.startsWith(prefix)) return true
+        }
+        return false
     }
 }

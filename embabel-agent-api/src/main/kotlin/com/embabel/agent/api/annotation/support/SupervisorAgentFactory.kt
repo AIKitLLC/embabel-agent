@@ -315,11 +315,16 @@ class SupervisorAction(
     }
 
     private fun canExecuteGoalAction(processContext: ProcessContext): Boolean {
-        // Check both map values and objects list for available inputs
+        // Single-pass collection of available values (map values + objects), deduplicating
+        // while preserving order without allocating intermediate lists.
         val blackboard = processContext.blackboard
-        val mapValues = blackboard.expressionEvaluationModel().values.filterNotNull()
-        val objectValues = blackboard.objects
-        val allValues = (mapValues + objectValues).distinct()
+        val allValues = LinkedHashSet<Any>()
+        for (value in blackboard.expressionEvaluationModel().values) {
+            if (value != null) {
+                allValues.add(value)
+            }
+        }
+        allValues.addAll(blackboard.objects)
 
         // Check if all inputs for the goal action are available on the blackboard
         return goalAction.inputs.all { input ->
@@ -353,8 +358,9 @@ class SupervisorAction(
         )
 
         // Goal type info
-        val goalTypeName = goalAction.outputs.firstOrNull()?.type?.substringAfterLast(".") ?: "goal"
-        val goalSchema = goalAction.outputs.firstOrNull()?.let {
+        val firstGoalOutput = goalAction.outputs.firstOrNull()
+        val goalTypeName = firstGoalOutput?.type?.substringAfterLast(".") ?: "goal"
+        val goalSchema = firstGoalOutput?.let {
             TypeSchemaExtractor.extractSchema(it.type)
         } ?: ""
 

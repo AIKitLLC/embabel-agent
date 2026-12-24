@@ -58,15 +58,25 @@ internal class CurriedActionTool(
     private val parameterNameToBinding: Map<String, IoBinding> by lazy { computeParameterNameMapping() }
 
     private fun computeRequiredInputs(): Set<IoBinding> {
-        // Check both map values and objects list for available inputs
-        val mapValues = blackboard.expressionEvaluationModel().values.filterNotNull()
-        val objectValues = blackboard.objects
-        val allValues = (mapValues + objectValues).distinct()
+        // Single-pass collection of available values (map values + objects), deduplicating
+        // while preserving order without allocating intermediate lists.
+        val allValues = LinkedHashSet<Any>()
+        for (value in blackboard.expressionEvaluationModel().values) {
+            if (value != null) {
+                allValues.add(value)
+            }
+        }
+        allValues.addAll(blackboard.objects)
 
-        return action.inputs.filter { input ->
+        val required = LinkedHashSet<IoBinding>()
+        for (input in action.inputs) {
             // Check if a value of this type exists on the blackboard
-            val existsOnBlackboard = allValues.any { value ->
-                Companion.isCompatibleType(value, input.type)
+            var existsOnBlackboard = false
+            for (value in allValues) {
+                if (Companion.isCompatibleType(value, input.type)) {
+                    existsOnBlackboard = true
+                    break
+                }
             }
             if (existsOnBlackboard) {
                 logger.debug(
@@ -75,9 +85,11 @@ internal class CurriedActionTool(
                     input.name,
                     input.type
                 )
+            } else {
+                required.add(input)
             }
-            !existsOnBlackboard
-        }.toSet()
+        }
+        return required
     }
 
 
@@ -131,12 +143,15 @@ internal class CurriedActionTool(
     }
 
     private fun buildInputSchema(): Tool.InputSchema {
-        val parameters = parameterNameToBinding.map { (paramName, input) ->
-            Tool.Parameter(
-                name = paramName,
-                type = mapToToolParameterType(input.type),
-                description = "Input of type ${input.type}",
-                required = true,
+        val parameters = ArrayList<Tool.Parameter>(parameterNameToBinding.size)
+        for ((paramName, input) in parameterNameToBinding) {
+            parameters.add(
+                Tool.Parameter(
+                    name = paramName,
+                    type = mapToToolParameterType(input.type),
+                    description = "Input of type ${input.type}",
+                    required = true,
+                )
             )
         }
         return Tool.InputSchema.of(*parameters.toTypedArray())
@@ -234,10 +249,15 @@ internal class CurriedActionTool(
             return value
         }
 
-        // Try to convert using ObjectMapper
+        // Try to convert using ObjectMapper, reusing cached class lookups
         return try {
-            val targetClass = Class.forName(targetType)
-            objectMapper.convertValue(value, targetClass)
+            val targetClass = resolveClass(targetType)
+            if (targetClass == null) {
+                logger.warn("Could not convert {} to {}, using as-is", value, targetType)
+                value
+            } else {
+                objectMapper.convertValue(value, targetClass)
+            }
         } catch (e: Exception) {
             logger.warn("Could not convert {} to {}, using as-is", value, targetType)
             value
@@ -245,6 +265,28 @@ internal class CurriedActionTool(
     }
 
     companion object {
+
+        private val MISSING_CLASS = Any()
+        private val classCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+        /**
+         * Resolve a class by name, caching both successful loads and missing names
+         * so repeated compatibility checks don't re-run Class.forName.
+         */
+        private fun resolveClass(name: String): Class<*>? {
+            val cached = classCache[name]
+            if (cached != null) {
+                return if (cached === MISSING_CLASS) null else cached as Class<*>
+            }
+            return try {
+                val loaded = Class.forName(name)
+                classCache[name] = loaded
+                loaded
+            } catch (e: ClassNotFoundException) {
+                classCache[name] = MISSING_CLASS
+                null
+            }
+        }
 
         /**
          * Create curried tools for all actions based on current blackboard state.
@@ -260,12 +302,15 @@ internal class CurriedActionTool(
             blackboard: Blackboard,
             objectMapper: ObjectMapper,
         ): List<Tool> {
-            return actions.map { action ->
-                CurriedActionTool(action, blackboard, objectMapper)
-            }.sortedBy { tool ->
-                // Put tools with fewer required inputs first (more "ready" to run)
-                (tool as CurriedActionTool).requiredInputs.size
+            // Build tools in a single pass, then sort in place.
+            // The stable sort preserves action order for tools with the same required-input count.
+            val tools = ArrayList<Tool>(actions.size)
+            for (action in actions) {
+                tools.add(CurriedActionTool(action, blackboard, objectMapper))
             }
+            // Put tools with fewer required inputs first (more "ready" to run)
+            tools.sortBy { tool -> (tool as CurriedActionTool).requiredInputs.size }
+            return tools
         }
 
         /**
@@ -285,10 +330,10 @@ internal class CurriedActionTool(
             expectedType: String,
         ): Boolean {
             val valueClass = value::class.java
-            return try {
-                val expectedClass = Class.forName(expectedType)
+            val expectedClass = resolveClass(expectedType)
+            return if (expectedClass != null) {
                 expectedClass.isAssignableFrom(valueClass)
-            } catch (e: ClassNotFoundException) {
+            } else {
                 valueClass.name == expectedType
             }
         }
