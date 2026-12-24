@@ -22,6 +22,7 @@ import org.junit.jupiter.api.assertThrows
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class DetectProviderTest {
 
@@ -98,5 +99,49 @@ class DetectProviderTest {
         assertSame(winner, result)
         assertTrue(closed.await(5, TimeUnit.SECONDS))
         assertTrue(!winnerClosed.get())
+    }
+
+    @Test
+    fun `candidates run on virtual threads and every non winning success is closed`() {
+        val losersStarted = CountDownLatch(2)
+        val closedLosers = CountDownLatch(2)
+        val winnerClosed = AtomicBoolean(false)
+        val virtualThreads = AtomicInteger()
+        val winner = AutoCloseable { winnerClosed.set(true) }
+        fun lateLoser(): AutoCloseable = AutoCloseable { closedLosers.countDown() }
+
+        val result = detectProvider(
+            ByokFactory {
+                if (Thread.currentThread().isVirtual) virtualThreads.incrementAndGet()
+                losersStarted.countDown()
+                try {
+                    CountDownLatch(1).await(5, TimeUnit.SECONDS)
+                } catch (_: InterruptedException) {
+                    // Simulate a provider returning a service despite cancellation.
+                }
+                lateLoser()
+            },
+            ByokFactory {
+                if (Thread.currentThread().isVirtual) virtualThreads.incrementAndGet()
+                losersStarted.countDown()
+                try {
+                    CountDownLatch(1).await(5, TimeUnit.SECONDS)
+                } catch (_: InterruptedException) {
+                    // Simulate a provider returning a service despite cancellation.
+                }
+                lateLoser()
+            },
+            ByokFactory {
+                check(losersStarted.await(5, TimeUnit.SECONDS))
+                if (Thread.currentThread().isVirtual) virtualThreads.incrementAndGet()
+                winner
+            },
+        )
+
+        assertSame(winner, result)
+        assertTrue(closedLosers.await(5, TimeUnit.SECONDS))
+        assertTrue(!winnerClosed.get())
+        assertTrue(virtualThreads.get() == 3)
+        println("[JAVA_BENCH] detectProvider virtual threads: candidates=3, closedLosers=2, winnerClosed=false")
     }
 }

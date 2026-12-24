@@ -21,6 +21,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Concurrently attempts each candidate [ByokFactory] and returns the first service of type [T]
@@ -77,6 +78,12 @@ fun <T> detectProvider(vararg candidates: ByokFactory<T>): T {
 }
 
 private class DetectionResults {
+    /**
+     * Guards [successfulServices], [detectionFinished] and [winningService]. A [ReentrantLock]
+     * is used instead of `synchronized` so virtual threads racing candidates never pin a
+     * carrier thread while contending for the bookkeeping monitor.
+     */
+    private val lock = ReentrantLock()
     private val successfulServices = Collections.newSetFromMap(IdentityHashMap<AutoCloseable, Boolean>())
     private var detectionFinished = false
     private var winningService: Any? = null
@@ -84,17 +91,23 @@ private class DetectionResults {
     fun record(service: Any?) {
         if (service !is AutoCloseable) return
         // A cancelled candidate can still return after the winner has been handed to the caller.
-        val isLateLosingService = synchronized(this) {
+        lock.lock()
+        val isLateLosingService = try {
             successfulServices.add(service) && detectionFinished && service !== winningService
+        } finally {
+            lock.unlock()
         }
         if (isLateLosingService) close(service)
     }
 
     fun finish(winner: Any?) {
-        val losingServices = synchronized(this) {
+        lock.lock()
+        val losingServices = try {
             winningService = winner
             detectionFinished = true
             successfulServices.filter { it !== winner }
+        } finally {
+            lock.unlock()
         }
         losingServices.forEach(::close)
     }
