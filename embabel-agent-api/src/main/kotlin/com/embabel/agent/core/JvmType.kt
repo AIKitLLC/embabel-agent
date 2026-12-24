@@ -22,6 +22,7 @@ import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.slf4j.LoggerFactory
+import org.springframework.util.ReflectionUtils
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -163,19 +164,23 @@ data class JvmType @JsonCreator constructor(
     @get:JsonIgnore
     override val ownProperties: List<PropertyDefinition>
         get() = ownPropertiesCache.getOrPut(clazz) {
-            val fieldProperties = clazz.declaredFields
-                .filter { field -> !shouldExcludeField(field) }
-                .mapNotNull { field -> propertyFromField(field) }
+            val fields = cachedFieldMetadata(clazz)
+            val methods = cachedMethodMetadata(clazz)
+            val propertiesByName = LinkedHashMap<String, PropertyDefinition>(fields.size + methods.size)
 
-            // Also extract properties from getter methods (important for interfaces)
-            val methodProperties = clazz.declaredMethods
-                .filter { method -> isGetter(method) && !shouldExcludeMethod(method) }
-                .mapNotNull { method -> propertyFromMethod(method) }
-
-            // Combine, with field properties taking precedence (by name)
-            val propertiesByName = mutableMapOf<String, PropertyDefinition>()
-            methodProperties.forEach { propertiesByName[it.name] = it }
-            fieldProperties.forEach { propertiesByName[it.name] = it }
+            // Extract properties from getter methods first (important for interfaces),
+            // then from fields, so field properties take precedence by name.
+            for (method in methods) {
+                if (isGetter(method) && !shouldExcludeMethod(method)) {
+                    val property = propertyFromMethod(method) ?: continue
+                    propertiesByName[property.name] = property
+                }
+            }
+            for (field in fields) {
+                if (shouldExcludeField(field)) continue
+                val property = propertyFromField(field) ?: continue
+                propertiesByName[property.name] = property
+            }
 
             sortProperties(propertiesByName.values.toList())
         }
@@ -431,6 +436,42 @@ data class JvmType @JsonCreator constructor(
         // Thread-safe cache for ownProperties reflection results, keyed by class
         private val ownPropertiesCache = ConcurrentHashMap<Class<*>, List<PropertyDefinition>>()
 
+        // Thread-safe caches for raw reflection metadata, keyed by class. Spring's
+        // ReflectionUtils already memoizes the underlying member lookups; we additionally
+        // keep an immutable list snapshot so the hot path never re-walks reflective members
+        // or re-copies the returned arrays.
+        private val fieldMetadataCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Field>>()
+        private val methodMetadataCache = ConcurrentHashMap<Class<*>, List<java.lang.reflect.Method>>()
+
+        private fun cachedFieldMetadata(type: Class<*>): List<java.lang.reflect.Field> =
+            fieldMetadataCache.computeIfAbsent(type) { collectOwnFields(it) }
+
+        private fun cachedMethodMetadata(type: Class<*>): List<java.lang.reflect.Method> =
+            methodMetadataCache.computeIfAbsent(type) { collectOwnMethods(it) }
+
+        // Spring's ReflectionUtils memoizes the raw reflective member arrays. Walking them
+        // with a declaring-class filter yields exactly this class's own members in
+        // declaration order, so the per-class snapshot is built once and reused thereafter.
+        private fun collectOwnFields(type: Class<*>): List<java.lang.reflect.Field> {
+            val fields = ArrayList<java.lang.reflect.Field>()
+            ReflectionUtils.doWithFields(
+                type,
+                ReflectionUtils.FieldCallback { field -> fields.add(field) },
+                ReflectionUtils.FieldFilter { field -> field.declaringClass == type },
+            )
+            return fields
+        }
+
+        private fun collectOwnMethods(type: Class<*>): List<java.lang.reflect.Method> {
+            val members = ArrayList<java.lang.reflect.Method>()
+            ReflectionUtils.doWithMethods(
+                type,
+                ReflectionUtils.MethodCallback { method -> members.add(method) },
+                ReflectionUtils.MethodFilter { method -> method.declaringClass == type },
+            )
+            return members
+        }
+
         // Framework package prefix derived from JvmType's own package (e.g., "com.embabel")
         private val frameworkPackagePrefix: String = JvmType::class.java.packageName
             .substringBeforeLast(".").substringBeforeLast(".")
@@ -453,6 +494,8 @@ data class JvmType @JsonCreator constructor(
             logger.info("Clearing JvmType children cache ({} entries)", childrenCache.size)
             childrenCache.clear()
             ownPropertiesCache.clear()
+            fieldMetadataCache.clear()
+            methodMetadataCache.clear()
         }
 
         /**
