@@ -15,8 +15,8 @@
  */
 package com.embabel.agent.api.common
 
+import com.embabel.agent.api.common.support.FieldReflectionCache
 import java.lang.reflect.Field
-import java.lang.reflect.Modifier
 
 /**
  * Tag interface to indicate that an implementing type should be built from the context from its bound fields.
@@ -41,9 +41,7 @@ interface SomeOf {
         fun eligibleFields(
             outputClass: Class<*>,
         ): Set<Field> {
-            return outputClass.declaredFields
-                .filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }
-                .toSet()
+            return FieldReflectionCache.eligibleFields(outputClass)
         }
     }
 }
