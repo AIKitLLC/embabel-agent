@@ -172,14 +172,34 @@ object InMemoryPropertyFilter {
         return compiled
     }
 
+    /**
+     * Evaluate [pattern] as a [PropertyFilter.Like] expression against [actual].
+     *
+     * Patterns free of regular expression metacharacters are evaluated as plain
+     * substring searches, avoiding both pattern compilation and [Regex] matcher
+     * allocation on the hot path. Patterns containing metacharacters are compiled
+     * once and cached in [regexCache] (invalid patterns as [invalidPattern]).
+     */
     private fun matchesRegex(actual: Any?, pattern: String): Boolean {
-        if (actual == null) return false
-        return try {
-            val regex = compiledRegex(pattern) ?: return false
-            regex.containsMatchIn(asString(actual) ?: return false)
-        } catch (e: Exception) {
-            // Invalid regex pattern
-            false
+        val text = asString(actual) ?: return false
+        if (isLiteralPattern(pattern)) return text.contains(pattern)
+        val regex = compiledRegex(pattern) ?: return false
+        return regex.containsMatchIn(text)
+    }
+
+    /**
+     * True when [pattern] contains no regular expression metacharacters, so a
+     * [Regex] match is equivalent to a plain substring search.
+     */
+    private fun isLiteralPattern(pattern: String): Boolean {
+        var i = 0
+        val length = pattern.length
+        while (i < length) {
+            when (pattern[i]) {
+                '\\', '.', '^', '$', '|', '?', '*', '+', '(', ')', '[', ']', '{', '}' -> return false
+            }
+            i++
         }
+        return true
     }
 }
