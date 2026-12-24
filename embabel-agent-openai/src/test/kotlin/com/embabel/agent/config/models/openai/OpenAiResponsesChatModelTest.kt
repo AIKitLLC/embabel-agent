@@ -26,7 +26,8 @@ import com.embabel.agent.spi.support.springai.SpringAiLlmService
 import com.embabel.agent.spi.support.streaming.InternalStreamingApi
 import com.embabel.agent.spi.support.streaming.StreamingCapabilityDetector
 import com.embabel.common.ai.model.LlmOptions
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import com.openai.client.OpenAIClient
 import com.openai.client.OpenAIClientImpl
 import com.openai.core.ClientOptions
@@ -976,7 +977,7 @@ class OpenAiResponsesChatModelTest {
             type.getConstructor(
                 OpenAIClient::class.java, OpenAiChatOptions::class.java,
                 ObservationRegistry::class.java, ObjectMapper::class.java,
-            ).newInstance(client, options, ObservationRegistry.NOOP, ObjectMapper())
+            ).newInstance(client, options, ObservationRegistry.NOOP, JsonMapper.builder().build())
             val withDefaults = type.getConstructor(
                 OpenAIClient::class.java, OpenAiChatOptions::class.java,
                 ObservationRegistry::class.java, ObjectMapper::class.java,

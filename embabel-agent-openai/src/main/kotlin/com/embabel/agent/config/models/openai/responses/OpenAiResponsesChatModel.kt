@@ -18,7 +18,8 @@ package com.embabel.agent.config.models.openai.responses
 import com.embabel.agent.api.models.OpenAiModels
 import com.embabel.agent.config.models.openai.responses.request.OpenAiResponsesRequestMapper
 import com.embabel.agent.config.models.openai.responses.response.OpenAiResponsesResponseMapper
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import com.openai.client.OpenAIClient
 import io.micrometer.observation.ObservationRegistry
 import org.springframework.ai.chat.model.ChatModel
@@ -65,7 +66,7 @@ class OpenAiResponsesChatModel(
         client: OpenAIClient,
         defaultOptions: OpenAiChatOptions,
         observationRegistry: ObservationRegistry = ObservationRegistry.NOOP,
-        objectMapper: ObjectMapper = ObjectMapper(),
+        objectMapper: ObjectMapper = JsonMapper.builder().build(),
     ) : this(client, defaultOptions, observationRegistry, objectMapper, OpenAiModels.PROVIDER)
 
     /**

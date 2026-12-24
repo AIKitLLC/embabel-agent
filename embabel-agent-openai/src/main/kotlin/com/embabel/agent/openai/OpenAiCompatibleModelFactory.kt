@@ -41,7 +41,7 @@ import com.embabel.common.byok.firstOfType
 import com.embabel.common.byok.requireUsableApiKey
 import com.embabel.common.byok.validatedEmbeddingService
 import com.embabel.common.util.ObjectProviders
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import com.openai.client.OpenAIClient
 import com.openai.client.OpenAIClientAsync
 import com.openai.client.OpenAIClientAsyncImpl
@@ -188,7 +188,7 @@ open class OpenAiCompatibleModelFactory(
                 provider.equals(GoogleGenAiModels.PROVIDER, ignoreCase = true)
             ) GeminiNativeUsageReader else OpenAiNativeUsageReader
 
-        private val RESPONSES_OBJECT_MAPPER = ObjectMapper()
+        private val RESPONSES_OBJECT_MAPPER = JsonMapper.builder().build()
         private const val OPENAI_API_HOST = "api.openai.com"
         private val OPEN_AI = ProviderEndpoint(OpenAiModels.PROVIDER, null)
         private val DEEP_SEEK = ProviderEndpoint(DeepSeekModels.PROVIDER, "https://api.deepseek.com")

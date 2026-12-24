@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import org.springframework.ai.chat.messages.AssistantMessage
 import org.springframework.ai.chat.messages.ToolResponseMessage
 import org.springframework.ai.chat.messages.UserMessage
@@ -102,7 +102,7 @@ class Gpt6ByokIT {
         assertNotNull((typed as OpenAiChatOptions).responseFormat, "$model must get native structured output from the catalog")
         val json = service.chatModel.call(Prompt(listOf(UserMessage("Name the colour of a ripe tomato.")), typed))
             .result.output.text.orEmpty()
-        assertEquals("red", ObjectMapper().readTree(json)["colour"].asText().lowercase(), "$model answered: $json")
+        assertEquals("red", JsonMapper.builder().build().readTree(json)["colour"].asString().lowercase(), "$model answered: $json")
     }
 
     private companion object {
