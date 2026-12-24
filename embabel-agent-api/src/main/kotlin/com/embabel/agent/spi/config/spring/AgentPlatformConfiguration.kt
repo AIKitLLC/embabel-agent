@@ -130,14 +130,12 @@ class AgentPlatformConfiguration(
     @ConditionalOnMissingBean(ColorPalette::class)
     fun defaultColorPalette(): ColorPalette = DefaultColorPalette()
 
-    @Bean
+    // The ObjectMapper is deliberately NOT registered as a Spring bean as a defensive mechanism to avoid
+    // ObjectMapper conflicts and simplify provision of own ObjectMapper beans for Embabel.
+    // Instead we expose the EmbabelObjectMapper wrapper and consumers call unwrap() at the point of use.
+    @Bean(name = ["embabelJacksonObjectMapper"])
     @ConditionalOnMissingBean
-    fun embabelJacksonObjectMapper(): EmbabelObjectMapperHolder {
-        // The ObjectMapper is deliberately NOT registered as a Spring bean as a defensive mechanism to avoid
-        // ObjectMapper conflicts and simplify provision of own ObjectMapper beans for Embabel.
-        // Instead we expose the EmbabelObjectMapper wrapper and consumers call unwrap() at the point of use.
-        return EmbabelObjectMapperHolder.createDefault()
-    }
+    fun embabelJacksonMapperHolder(): EmbabelObjectMapperHolder = EmbabelObjectMapperDefaults.holder
 
     @Bean
     fun ranker(
