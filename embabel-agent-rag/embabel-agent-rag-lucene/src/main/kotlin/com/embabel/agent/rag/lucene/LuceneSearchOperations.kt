@@ -72,6 +72,7 @@ import org.apache.lucene.store.FSDirectory
 import java.io.Closeable
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 import javax.annotation.concurrent.ThreadSafe
 
 
@@ -140,6 +141,13 @@ class LuceneSearchOperations @JvmOverloads constructor(
     private var chunksLoaded = false
 
     /**
+     * Guards one-time chunk loading, reader refresh/invalidation, and index-wide mutations.
+     * A [ReentrantLock] is used instead of a `synchronized` monitor so blocking index I/O does
+     * not pin carrier threads when running on virtual threads.
+     */
+    private val indexLock = ReentrantLock()
+
+    /**
      * Load the elements stored in an existing disk index into memory, once, on first use.
      * Every lookup, search, delete and write that uses the in-memory elements calls this first.
      *
@@ -156,7 +164,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
      */
     private fun ensureChunksLoaded() {
         if (chunksLoaded || indexPath == null) return
-        synchronized(this) {
+        indexLock.lock()
+        try {
             // Check again now that we hold the lock. Another thread may have finished the load
             // while we waited. Loading a second time would replace elements saved since the
             // first load with their older copies from the index.
@@ -166,6 +175,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
                 loadExistingChunks()
             }
             chunksLoaded = true
+        } finally {
+            indexLock.unlock()
         }
     }
 
@@ -910,7 +921,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
      * searches to run against a closed reader or silently find nothing.
      */
     private fun refreshReaderIfNeeded() {
-        synchronized(this) {
+        indexLock.lock()
+        try {
             directoryReader?.close()
             directoryReader = null
             directoryReader = try {
@@ -918,13 +930,18 @@ class LuceneSearchOperations @JvmOverloads constructor(
             } catch (_: IndexNotFoundException) {
                 null
             }
+        } finally {
+            indexLock.unlock()
         }
     }
 
     private fun invalidateReader() {
-        synchronized(this) {
+        indexLock.lock()
+        try {
             directoryReader?.close()
             directoryReader = null
+        } finally {
+            indexLock.unlock()
         }
     }
 
@@ -965,7 +982,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
     override fun deleteRootAndDescendants(uri: String): DocumentDeletionResult? {
         ensureChunksLoaded()
         logger.info("Deleting document with URI: {}", uri)
-        synchronized(this) {
+        indexLock.lock()
+        try {
             // Find the root document with this URI
             val root = contentElementStorage.values.find {
                 it.uri == uri && it.labels().any { label ->
@@ -1035,18 +1053,23 @@ class LuceneSearchOperations @JvmOverloads constructor(
 
             logger.info("Deleted {} elements for document with URI: {}", toDelete.size, uri)
             return result
+        } finally {
+            indexLock.unlock()
         }
     }
 
     override fun findContentRootByUri(uri: String): ContentRoot? {
         ensureChunksLoaded()
         logger.debug("Finding root document with URI: {}", uri)
-        return synchronized(this) {
-            contentElementStorage.values.find {
+        indexLock.lock()
+        try {
+            return contentElementStorage.values.find {
                 it.uri == uri && it.labels().any { label ->
                     label.contains("Document") || label.contains("ContentRoot")
                 }
             } as? ContentRoot
+        } finally {
+            indexLock.unlock()
         }
     }
 
@@ -1058,7 +1081,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
         ensureChunksLoaded()
         val count = contentElementStorage.size
         logger.info("Clearing all indexed content from Lucene RAG service")
-        synchronized(this) {
+        indexLock.lock()
+        try {
             // Clear chunk storage
             contentElementStorage.clear()
 
@@ -1068,6 +1092,8 @@ class LuceneSearchOperations @JvmOverloads constructor(
 
             // Invalidate reader
             invalidateReader()
+        } finally {
+            indexLock.unlock()
         }
         logger.info("Cleared {} chunks from Lucene RAG service", count)
         return count
