@@ -155,11 +155,7 @@ object InMemoryPropertyFilter {
         return lowered
     }
 
-    private fun compiledRegex(pattern: String): Regex? {
-        val cached = regexCache[pattern]
-        if (cached != null) {
-            return if (cached === invalidPattern) null else cached as Regex
-        }
+    private fun compileAndCacheRegex(pattern: String): Regex? {
         val compiled = try {
             Regex(pattern)
         } catch (e: Exception) {
@@ -175,15 +171,22 @@ object InMemoryPropertyFilter {
     /**
      * Evaluate [pattern] as a [PropertyFilter.Like] expression against [actual].
      *
-     * Patterns free of regular expression metacharacters are evaluated as plain
-     * substring searches, avoiding both pattern compilation and [Regex] matcher
-     * allocation on the hot path. Patterns containing metacharacters are compiled
-     * once and cached in [regexCache] (invalid patterns as [invalidPattern]).
+     * The compiled-regex cache is consulted first so repeated regex patterns skip
+     * both recompilation and the per-call literal scan. On a cache miss, patterns
+     * free of regular expression metacharacters are evaluated as plain substring
+     * searches, avoiding both pattern compilation and [Regex] matcher allocation
+     * on the hot path. Patterns containing metacharacters are compiled once and
+     * cached in [regexCache] (invalid patterns as [invalidPattern]).
      */
     private fun matchesRegex(actual: Any?, pattern: String): Boolean {
         val text = asString(actual) ?: return false
+        val cached = regexCache[pattern]
+        if (cached != null) {
+            if (cached === invalidPattern) return false
+            return (cached as Regex).containsMatchIn(text)
+        }
         if (isLiteralPattern(pattern)) return text.contains(pattern)
-        val regex = compiledRegex(pattern) ?: return false
+        val regex = compileAndCacheRegex(pattern) ?: return false
         return regex.containsMatchIn(text)
     }
 

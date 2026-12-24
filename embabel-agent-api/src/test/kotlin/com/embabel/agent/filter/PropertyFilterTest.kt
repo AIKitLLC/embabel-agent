@@ -78,6 +78,27 @@ class PropertyFilterTest {
         }
 
         @Test
+        fun `Like filter reuses the same compiled Regex instance across repeated evaluations`() {
+            val pattern = "reuse-check-pattern-[0-9]+"
+            val filter = PropertyFilter.Like("name", pattern)
+            val properties = mapOf("name" to "reuse-check-pattern-99")
+
+            repeat(3) {
+                assertTrue(InMemoryPropertyFilter.matches(filter, properties))
+            }
+            val first = regexCacheEntries()[pattern]
+            assertTrue(first is Regex, "Expected compiled Regex to be cached for pattern")
+
+            assertTrue(InMemoryPropertyFilter.matches(filter, mapOf("name" to "reuse-check-pattern-1")))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to "no-match")))
+            assertSame(
+                first,
+                regexCacheEntries()[pattern],
+                "Compiled Regex must be reused rather than recompiled on each evaluation",
+            )
+        }
+
+        @Test
         fun `Like filter with empty pattern matches any non-null value`() {
             val filter = PropertyFilter.Like("name", "")
 
