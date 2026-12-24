@@ -24,6 +24,18 @@ package com.embabel.agent.filter
  */
 object InMemoryPropertyFilter {
 
+    private const val MAX_REGEX_CACHE_SIZE = 1024
+
+    /** Sentinel stored in [regexCache] for patterns that fail to compile. */
+    private val invalidPattern = Any()
+
+    /**
+     * Cache of compiled [Regex] instances keyed by pattern string, so repeated
+     * [PropertyFilter.Like] evaluations do not recompile the same pattern.
+     * Bounded to [MAX_REGEX_CACHE_SIZE] entries to prevent unbounded memory growth.
+     */
+    private val regexCache = java.util.concurrent.ConcurrentHashMap<String, Any>(64)
+
     /**
      * Test if a property map matches the filter.
      */
@@ -83,10 +95,27 @@ object InMemoryPropertyFilter {
         return comparison(actualNum.compareTo(expected.toDouble()))
     }
 
+    private fun compiledRegex(pattern: String): Regex? {
+        val cached = regexCache[pattern]
+        if (cached != null) {
+            return if (cached === invalidPattern) null else cached as Regex
+        }
+        val compiled = try {
+            Regex(pattern)
+        } catch (e: Exception) {
+            null
+        }
+        if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
+            regexCache.clear()
+        }
+        regexCache[pattern] = compiled ?: invalidPattern
+        return compiled
+    }
+
     private fun matchesRegex(actual: Any?, pattern: String): Boolean {
         if (actual == null) return false
         return try {
-            val regex = Regex(pattern)
+            val regex = compiledRegex(pattern) ?: return false
             regex.containsMatchIn(actual.toString())
         } catch (e: Exception) {
             // Invalid regex pattern
