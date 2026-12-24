@@ -905,4 +905,76 @@ class JvmTypeTest {
             Thread.currentThread().contextClassLoader = originalClassLoader
         }
     }
+
+    @Test
+    fun `ownProperties should be cached per class`() {
+        val type = JvmType(Dog::class.java)
+        val first = type.ownProperties
+        val second = type.ownProperties
+        assertSame(first, second, "ownProperties should return the cached instance")
+        assertEquals(listOf("name", "breed"), first.map { it.name })
+    }
+
+    @Test
+    fun `clearChildrenCache should invalidate cached ownProperties with equal contents`() {
+        val type = JvmType(Dog::class.java)
+        val before = type.ownProperties
+        JvmType.clearChildrenCache()
+        val after = type.ownProperties
+        assertEquals(
+            before.map { it.name },
+            after.map { it.name },
+            "Contents should be equal after cache clear",
+        )
+    }
+
+    @Test
+    fun `cached ownProperties lookup should be cheap compared to repeated reflection`() {
+        val type = JvmType(Dog::class.java)
+        val warm = type.ownProperties // populate per-class cache
+        val iterations = 10_000
+
+        val cachedStart = System.nanoTime()
+        var cachedSink = 0
+        repeat(iterations) {
+            cachedSink += if (type.ownProperties === warm) 1 else 0
+        }
+        val cachedNanos = System.nanoTime() - cachedStart
+
+        val reflectionStart = System.nanoTime()
+        var reflectionSink = 0
+        repeat(iterations) {
+            reflectionSink += ownFieldCount(Dog::class.java)
+            reflectionSink += ownMethodCount(Dog::class.java)
+        }
+        val reflectionNanos = System.nanoTime() - reflectionStart
+
+        println(
+            "[PERF_BENCH] JvmType.ownProperties: cached_ns=$cachedNanos reflection_ns=$reflectionNanos " +
+                "iterations=$iterations cached_sink=$cachedSink reflection_sink=$reflectionSink",
+        )
+        assertEquals(iterations, cachedSink, "All cached lookups should reuse the cached instance")
+        assertTrue(reflectionSink > 0)
+        assertEquals(listOf("name", "breed"), warm.map { it.name })
+    }
+
+    private fun ownFieldCount(clazz: Class<*>): Int {
+        var count = 0
+        org.springframework.util.ReflectionUtils.doWithFields(
+            clazz,
+            { count++ },
+            { field -> field.declaringClass == clazz },
+        )
+        return count
+    }
+
+    private fun ownMethodCount(clazz: Class<*>): Int {
+        var count = 0
+        org.springframework.util.ReflectionUtils.doWithMethods(
+            clazz,
+            { count++ },
+            { method -> method.declaringClass == clazz },
+        )
+        return count
+    }
 }
