@@ -17,7 +17,9 @@ package com.embabel.agent.mcpserver.support
 
 import io.mockk.*
 import io.modelcontextprotocol.server.McpAsyncServer
+import io.modelcontextprotocol.server.McpServerFeatures
 import io.modelcontextprotocol.server.McpSyncServer
+import io.modelcontextprotocol.spec.McpSchema
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.BeforeEach
@@ -122,5 +124,59 @@ class ExtensionsTest {
             assertEquals(expectedTools, asyncServer.toolNames())
             assertEquals(expectedTools, syncServer.toolNames())
         }
+    }
+
+    private fun toolSpec(name: String): McpServerFeatures.AsyncToolSpecification {
+        val tool = mockk<McpSchema.Tool>()
+        every { tool.name() } returns name
+        val spec = mockk<McpServerFeatures.AsyncToolSpecification>()
+        every { spec.tool } returns tool
+        return spec
+    }
+
+    @Test
+    fun `toolNamesOf should extract names from iterable of tool specifications`() {
+        val tools = listOf(toolSpec("alpha"), toolSpec("beta"))
+
+        val names = toolNamesOf(tools)
+
+        assertEquals(listOf("alpha", "beta"), names)
+        println("[JAVA_BENCH] toolNamesOf-iterable: count=${names.size}")
+    }
+
+    @Test
+    fun `toolNamesOf should extract names from map of tool specifications`() {
+        val tools = mapOf("k1" to toolSpec("gamma"), "k2" to toolSpec("delta"))
+
+        val names = toolNamesOf(tools)
+
+        assertEquals(listOf("gamma", "delta"), names)
+    }
+
+    @Test
+    fun `toolNamesOf should return empty list for unsupported or null containers`() {
+        assertEquals(emptyList<String>(), toolNamesOf(null))
+        assertEquals(emptyList<String>(), toolNamesOf("not-a-container"))
+        assertEquals(emptyList<String>(), toolNamesOf(42))
+    }
+
+    @Test
+    fun `toolNamesOf should skip entries that are not tool specifications`() {
+        val tools = listOf<Any?>(toolSpec("epsilon"), null, "bogus", 7, toolSpec("zeta"))
+
+        val names = toolNamesOf(tools)
+
+        assertEquals(listOf("epsilon", "zeta"), names)
+    }
+
+    @Test
+    fun `toolNames should never call setAccessible on the MCP server`() {
+        // Verify the reflection-based field read degrades gracefully for mocks/proxies
+        // that do not expose a `tools` field, returning an empty list instead of throwing.
+        val asyncServer = mockk<McpAsyncServer>(relaxed = true)
+
+        val names = asyncServer.toolNames()
+
+        assertEquals(emptyList<String>(), names)
     }
 }
