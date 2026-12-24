@@ -28,6 +28,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class SpringCacheAgentCacheProviderTest {
 
@@ -202,6 +206,62 @@ class SpringCacheAgentCacheProviderTest {
                         requiredCapabilities = setOf(CacheCapability.SECONDARY_INDEX),
                     )
                 )
+            )
+        }
+    }
+
+    @Nested
+    inner class Concurrency {
+
+        @Test
+        fun `virtual threads can perform concurrent replace without pinning`() {
+            val region = region("vt-replace")
+            region.put("k", value("v", version = 0L))
+            val threads = 64
+            val winners = AtomicInteger()
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            try {
+                val start = CountDownLatch(1)
+                val futures = (0 until threads).map { i ->
+                    executor.submit {
+                        start.await()
+                        if (region.replace("k", expectedVersion = 0L, value = value("v-$i", version = 1L))) {
+                            winners.incrementAndGet()
+                        }
+                    }
+                }
+                start.countDown()
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                executor.close()
+            }
+            assertEquals(1, winners.get(), "exactly one compare-and-set on version 0 must win")
+            assertEquals(1L, region.get("k")?.version)
+            println("[JAVA_BENCH] vt-replace: $threads virtual threads competed, winners=${winners.get()}")
+        }
+
+        @Test
+        fun `virtual threads can add index members concurrently`() {
+            val index = region("vt-index").index("by-parent")!!
+            val members = 64
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            try {
+                val start = CountDownLatch(1)
+                val futures = (0 until members).map { i ->
+                    executor.submit {
+                        start.await()
+                        index.add("p", "c-$i")
+                    }
+                }
+                start.countDown()
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                executor.close()
+            }
+            assertEquals(
+                (0 until members).map { "c-$it" }.toSet(),
+                index.members("p"),
+                "all concurrent index additions must be retained",
             )
         }
     }
