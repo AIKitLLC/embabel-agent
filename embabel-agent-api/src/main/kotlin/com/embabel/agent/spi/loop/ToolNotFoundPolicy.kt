@@ -104,12 +104,63 @@ class AutoCorrectionPolicy(
      *   "ragbot_vectorSearch" → ["ragbot", "vector", "search"]
      *   "my-tool-v2"          → ["my", "tool", "v2"]
      */
-    private fun tokenize(name: String): Set<String> =
-        name
-            .split(Regex("(?<=[a-z])(?=[A-Z])|[^a-zA-Z0-9]+")) // Split on: camelCase boundaries (lowercase before uppercase) OR non-alphanumeric (_, -, space, tab, etc.)
-            .map { it.lowercase() }
-            .filter { it.isNotEmpty() && it.length >= minTokenLength }
-            .toSet()
+    private fun tokenize(name: String): Set<String> {
+        val tokens = LinkedHashSet<String>()
+        val buffer = StringBuilder(name.length)
+        var previous = '\u0000'
+        for (i in 0 until name.length) {
+            val c = name[i]
+            if ((c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9')) {
+                // camelCase boundary (lowercase before uppercase) OR non-alphanumeric separator
+                if (c in 'A'..'Z' && previous in 'a'..'z') {
+                    emitToken(buffer, tokens)
+                }
+                buffer.append(if (c in 'A'..'Z') c + 32 else c)
+            } else {
+                emitToken(buffer, tokens)
+            }
+            previous = c
+        }
+        emitToken(buffer, tokens)
+        return tokens
+    }
+
+    /**
+     * Emits the buffered token when it is non-empty and at least [minTokenLength] characters long.
+     */
+    private fun emitToken(buffer: StringBuilder, tokens: MutableSet<String>) {
+        if (buffer.isNotEmpty() && buffer.length >= minTokenLength) {
+            tokens.add(buffer.toString())
+        }
+        buffer.setLength(0)
+    }
+
+    /**
+     * Normalizes a tool name for the exact-match fast path: lowercase and strip every
+     * character outside [a-z0-9]. Avoids compiling a regex on every call.
+     */
+    private fun normalizeToolName(name: String): String {
+        val lower = name.lowercase()
+        var needsFiltering = false
+        for (i in 0 until lower.length) {
+            val c = lower[i]
+            if (c !in 'a'..'z' && c !in '0'..'9') {
+                needsFiltering = true
+                break
+            }
+        }
+        if (!needsFiltering) {
+            return lower
+        }
+        val buffer = StringBuilder(lower.length)
+        for (i in 0 until lower.length) {
+            val c = lower[i]
+            if (c in 'a'..'z' || c in '0'..'9') {
+                buffer.append(c)
+            }
+        }
+        return buffer.toString()
+    }
 
     /**
      * Computes Jaccard similarity between two token sets.
@@ -118,8 +169,18 @@ class AutoCorrectionPolicy(
      * Returns value between 0.0 (no common tokens) and 1.0 (identical token sets).
      */
     private fun jaccardSimilarity(tokens1: Set<String>, tokens2: Set<String>): Double {
-        val intersection = tokens1.intersect(tokens2).size
-        val union = tokens1.union(tokens2).size
+        if (tokens1.isEmpty() || tokens2.isEmpty()) {
+            return 0.0
+        }
+        val small = if (tokens1.size <= tokens2.size) tokens1 else tokens2
+        val large = if (tokens1.size <= tokens2.size) tokens2 else tokens1
+        var intersection = 0
+        for (token in small) {
+            if (token in large) {
+                intersection++
+            }
+        }
+        val union = tokens1.size + tokens2.size - intersection
         return if (union == 0) 0.0 else intersection.toDouble() / union
     }
 
@@ -132,41 +193,51 @@ class AutoCorrectionPolicy(
     private fun findMatchesUsingTokenSimilarity(requestedName: String, availableTools: List<Tool>): List<Tool> {
         val requestedLower = requestedName.lowercase()
         val requestedTokens = tokenize(requestedName)
-
-        return if (requestedTokens.isEmpty()) {
-            emptyList()
-        } else {
-            availableTools
-                .filter { tokenize(it.definition.name).isNotEmpty() }
-                .map { tool ->
-                    val toolTokens = tokenize(tool.definition.name)
-                    val toolNameLower = tool.definition.name.lowercase()
-
-                    // Strategy 1: Jaccard token similarity
-                    val tokenSimilarity = jaccardSimilarity(requestedTokens, toolTokens)
-
-                    // Strategy 2: Substring containment (fallback for cases like VECTORSEARCH → vectorSearch)
-                    val substringMatch = toolNameLower in requestedLower || requestedLower in toolNameLower
-
-                    // Combine: add bounded bonus for substring match without overriding Jaccard ranking
-                    val combinedSimilarity = if (substringMatch) minOf(1.0, tokenSimilarity + SUBSTRING_BONUS) else tokenSimilarity
-
-                    tool to combinedSimilarity
-                }
-                .filter { (_, similarity) -> similarity >= minTokenSimilarity }
-                .sortedByDescending { (_, similarity) -> similarity }
-                .let { sorted ->
-                    // If top match is significantly better (>2x second match), return only the top
-                    val topMatch = sorted.firstOrNull()
-                    val secondMatch = sorted.getOrNull(1)
-                    if (topMatch != null && secondMatch != null && topMatch.second >= 2 * secondMatch.second) {
-                        sorted.take(1)
-                    } else {
-                        sorted.take(3)
-                    }
-                }
-                .map { (tool, _) -> tool }
+        if (requestedTokens.isEmpty()) {
+            return emptyList()
         }
+
+        // Single pass: tokenize each tool name once instead of once per pipeline stage
+        val candidates = ArrayList<Pair<Tool, Double>>(availableTools.size)
+        for (tool in availableTools) {
+            val toolName = tool.definition.name
+            val toolTokens = tokenize(toolName)
+            if (toolTokens.isEmpty()) {
+                continue
+            }
+            val toolNameLower = toolName.lowercase()
+
+            // Strategy 1: Jaccard token similarity
+            val tokenSimilarity = jaccardSimilarity(requestedTokens, toolTokens)
+
+            // Strategy 2: Substring containment (fallback for cases like VECTORSEARCH → vectorSearch)
+            val substringMatch = toolNameLower in requestedLower || requestedLower in toolNameLower
+
+            // Combine: add bounded bonus for substring match without overriding Jaccard ranking
+            val combinedSimilarity =
+                if (substringMatch) minOf(1.0, tokenSimilarity + SUBSTRING_BONUS) else tokenSimilarity
+
+            if (combinedSimilarity >= minTokenSimilarity) {
+                candidates.add(tool to combinedSimilarity)
+            }
+        }
+        if (candidates.isEmpty()) {
+            return emptyList()
+        }
+
+        // Stable sort keeps original tool order for equal similarities
+        candidates.sortByDescending { it.second }
+
+        // If top match is significantly better (>2x second match), return only the top
+        val topMatch = candidates[0]
+        val secondMatch = candidates.getOrNull(1)
+        val limit = if (secondMatch != null && topMatch.second >= 2 * secondMatch.second) 1 else 3
+        val size = minOf(limit, candidates.size)
+        val result = ArrayList<Tool>(size)
+        for (i in 0 until size) {
+            result.add(candidates[i].first)
+        }
+        return result
     }
 
     override fun handle(requestedName: String, availableTools: List<Tool>): ToolNotFoundAction {
@@ -178,9 +249,9 @@ class AutoCorrectionPolicy(
 
         // Performance optimization: try simple normalization first (fast path for common cases)
         // Handles delimiter variations: vector_search, vector-search, vector search → vectorsearch
-        val normalizedRequest = requestedName.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val normalizedRequest = normalizeToolName(requestedName)
         val simpleMatches = availableTools.filter { tool ->
-            tool.definition.name.lowercase().replace(Regex("[^a-z0-9]"), "") == normalizedRequest
+            normalizeToolName(tool.definition.name) == normalizedRequest
         }
 
         // If simple normalization found matches, use them; otherwise fall back to token-based matching
@@ -193,12 +264,12 @@ class AutoCorrectionPolicy(
             matches.size > 1 -> " Possible matches: ${matches.map { "'${it.definition.name}'" }}."
             else -> ""
         }
-        val message = """
-            Tool '$requestedName' does not exist.$suggestion
-            Available tools: $availableNames.
-            Use the exact tool name from this list.
-            Do not combine or prefix tool names — tool names found in source code or search results are not callable.
-        """.trimIndent().replace("\n", " ")
+        val message = buildString {
+            append("Tool '").append(requestedName).append("' does not exist.").append(suggestion)
+            append(" Available tools: ").append(availableNames).append(".")
+            append(" Use the exact tool name from this list.")
+            append(" Do not combine or prefix tool names — tool names found in source code or search results are not callable.")
+        }
         return ToolNotFoundAction.FeedbackToModel(message)
     }
 
