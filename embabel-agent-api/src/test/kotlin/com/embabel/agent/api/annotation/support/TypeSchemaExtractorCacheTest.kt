@@ -16,6 +16,7 @@
 package com.embabel.agent.api.annotation.support
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -49,5 +50,55 @@ class TypeSchemaExtractorCacheTest {
     @Test
     fun `extractSchema returns simple name when class is unknown`() {
         assertEquals("DoesNotExist", TypeSchemaExtractor.extractSchema("com.example.DoesNotExist"))
+    }
+
+    data class RichSample(
+        val label: String,
+        val note: String?,
+        val counts: Map<String, Int>,
+    )
+
+    @Test
+    fun `extractSchema preserves kotlin type rendering for nullable and generic properties`() {
+        val schema = TypeSchemaExtractor.extractSchema(RichSample::class)
+
+        assertTrue(schema.contains("label: String"), "Expected label type in $schema")
+        assertTrue(schema.contains("note: String?"), "Expected nullable type in $schema")
+        assertTrue(schema.contains("Map<String, Int>"), "Expected generic type in $schema")
+    }
+
+    @Test
+    fun `repeated schema extraction is served from the per-class cache`() {
+        val expected = TypeSchemaExtractor.extractSchema(Sample::class)
+        repeat(1_000) { TypeSchemaExtractor.extractSchema(Sample::class) }
+
+        val iterations = 10_000
+        val start = System.nanoTime()
+        repeat(iterations) { TypeSchemaExtractor.extractSchema(Sample::class) }
+        val elapsed = System.nanoTime() - start
+        println(
+            "[PERF_BENCH] cached_extractSchema: iterations=$iterations elapsed_ns=$elapsed " +
+                "ns_per_call=${elapsed / iterations}"
+        )
+
+        assertSame(expected, TypeSchemaExtractor.extractSchema(Sample::class))
+    }
+
+    @Test
+    fun `CurriedActionTool isCompatibleType caches class lookups and preserves fallback`() {
+        val list = ArrayList<String>()
+        assertTrue(CurriedActionTool.isCompatibleType(list, "java.util.List"))
+        assertFalse(CurriedActionTool.isCompatibleType(list, "java.lang.String"))
+        assertTrue(CurriedActionTool.isCompatibleType("text", "java.lang.CharSequence"))
+        assertFalse(CurriedActionTool.isCompatibleType("text", "com.example.DoesNotExist"))
+
+        val iterations = 10_000
+        val start = System.nanoTime()
+        repeat(iterations) {
+            assertTrue(CurriedActionTool.isCompatibleType(list, "java.util.List"))
+            assertFalse(CurriedActionTool.isCompatibleType(list, "com.example.DoesNotExist"))
+        }
+        val elapsed = System.nanoTime() - start
+        println("[PERF_BENCH] isCompatibleType_cached: iterations=$iterations elapsed_ns=$elapsed")
     }
 }
