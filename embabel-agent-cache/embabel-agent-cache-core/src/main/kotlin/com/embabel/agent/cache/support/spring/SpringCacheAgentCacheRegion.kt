@@ -21,6 +21,7 @@ import com.embabel.agent.cache.CacheCapability
 import com.embabel.agent.cache.CachedValue
 import org.springframework.cache.Cache
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * [AgentCacheRegion] over a single Spring [Cache].
@@ -40,7 +41,7 @@ internal class SpringCacheAgentCacheRegion(
      * Per-key locks making read-modify-write correct within this JVM. Cross-node
      * races remain possible; see the provider documentation.
      */
-    private val locks = ConcurrentHashMap<String, Any>()
+    private val locks = ConcurrentHashMap<String, ReentrantLock>()
 
     override fun get(key: String): CachedValue? =
         cache.get(key, CachedValue::class.java)
@@ -53,15 +54,20 @@ internal class SpringCacheAgentCacheRegion(
         key: String,
         expectedVersion: Long?,
         value: CachedValue,
-    ): Boolean =
-        synchronized(locks.computeIfAbsent(key) { Any() }) {
+    ): Boolean {
+        val lock = locks.computeIfAbsent(key) { ReentrantLock() }
+        lock.lock()
+        return try {
             if (get(key)?.version != expectedVersion) {
                 false
             } else {
                 put(key, value)
                 true
             }
+        } finally {
+            lock.unlock()
         }
+    }
 
     override fun remove(key: String) {
         cache.evict(key)
@@ -98,13 +104,17 @@ internal class SpringCacheAgentCacheRegion(
             change: (Set<String>) -> Set<String>,
         ) {
             val key = entryKey(indexKey)
-            synchronized(locks.computeIfAbsent(key) { Any() }) {
+            val lock = locks.computeIfAbsent(key) { ReentrantLock() }
+            lock.lock()
+            try {
                 val updated = change(members(indexKey))
                 if (updated.isEmpty()) {
                     cache.evict(key)
                 } else {
                     cache.put(key, IndexEntry(updated))
                 }
+            } finally {
+                lock.unlock()
             }
         }
 
