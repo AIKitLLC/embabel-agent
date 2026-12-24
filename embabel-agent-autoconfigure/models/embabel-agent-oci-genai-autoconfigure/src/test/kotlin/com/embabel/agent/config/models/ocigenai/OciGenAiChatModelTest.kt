@@ -131,6 +131,36 @@ class OciGenAiChatModelTest {
         assertSame(firstMapper, secondMapper)
     }
 
+    @Test
+    fun `cohere v2 assistant tool call arguments round trip through the shared Jackson 3 mapper`() {
+        fun parse(arguments: String): Any? {
+            val toolCall = SpringAssistantMessage.ToolCall("call-1", "function", "lookup", arguments)
+            val message = SpringAssistantMessage.builder()
+                .content("")
+                .toolCalls(listOf(toolCall))
+                .build()
+            val converted = chatModel().toCohereV2Messages(message).single() as CohereAssistantMessageV2
+            return converted.toolCalls.single().function
+        }
+
+        val parsed = parse("""{"query":"hello","nested":{"count":2}}""")
+        assertTrue(parsed is Map<*, *>)
+        val parsedMap = parsed as Map<*, *>
+        assertEquals("hello", parsedMap["query"])
+        assertEquals(mapOf("count" to 2), parsedMap["nested"])
+
+        // Warmup then deterministic timing probe (no wall-clock assertions).
+        repeat(20) { parse("""{"warmup":true}""") }
+        val iterations = 200
+        val started = System.nanoTime()
+        repeat(iterations) { index ->
+            val result = parse("""{"query":"q$index","nested":{"count":$index}}""") as Map<*, *>
+            assertEquals("q$index", result["query"])
+        }
+        val elapsedMillis = (System.nanoTime() - started) / 1_000_000
+        println("[JAVA_BENCH] jackson3-oci-genai-tool-args: $iterations iterations in ${elapsedMillis}ms")
+    }
+
     private fun chatModel() = OciGenAiChatModel(
         client = mockk<GenerativeAiInference>(),
         defaultOptions = options(OciGenAiApiFormat.GENERIC),

@@ -29,7 +29,8 @@ import com.embabel.common.ai.model.PerTokenPricingModel
 import com.embabel.common.ai.model.PricingModel
 import com.embabel.common.ai.model.SpringAiEmbeddingService
 import com.embabel.common.util.ExcludeFromJacocoGeneratedReport
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import com.oracle.bmc.Region
 import com.oracle.bmc.auth.AbstractAuthenticationDetailsProvider
 import com.oracle.bmc.auth.ConfigFileAuthenticationDetailsProvider
@@ -377,7 +378,7 @@ class OciGenAiModelsConfig(
          * Shared fallback Jackson mapper used only when Spring does not supply an ObjectMapper bean.
          * Created once and reused across all OCI GenAI models to avoid per-model mapper allocation.
          */
-        private val fallbackObjectMapper: ObjectMapper by lazy { ObjectMapper() }
+        private val fallbackObjectMapper: ObjectMapper by lazy { JsonMapper.builder().build() }
     }
 }
 
