@@ -57,6 +57,36 @@ class PropertyFilterTest {
         }
 
         @Test
+        fun `Like filter evaluates metacharacter-free patterns as literal substring search without caching a Regex`() {
+            val pattern = "literal-fast-path-pattern"
+            val filter = PropertyFilter.Like("name", pattern)
+
+            assertTrue(
+                InMemoryPropertyFilter.matches(
+                    filter,
+                    mapOf("name" to "prefix-literal-fast-path-pattern-suffix"),
+                ),
+            )
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to "literal-fast-path")))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to null)))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("other" to pattern)))
+
+            assertNull(
+                regexCacheEntries()[pattern],
+                "Literal patterns must not require a compiled Regex",
+            )
+        }
+
+        @Test
+        fun `Like filter with empty pattern matches any non-null value`() {
+            val filter = PropertyFilter.Like("name", "")
+
+            assertTrue(InMemoryPropertyFilter.matches(filter, mapOf("name" to "anything")))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to null)))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("other" to "anything")))
+        }
+
+        @Test
         fun `case-insensitive filters cache lowercased operands and stay correct across repeated calls`() {
             val containsFilter = PropertyFilter.ContainsIgnoreCase("name", "Alice")
             val eqFilter = PropertyFilter.EqIgnoreCase("status", "Active")
