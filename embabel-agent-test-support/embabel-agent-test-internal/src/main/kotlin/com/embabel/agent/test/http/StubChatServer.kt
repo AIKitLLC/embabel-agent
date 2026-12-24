@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Shared by the hermetic provider autoconfiguration tests so none of them re-implements server
  * setup and teardown. The bodies themselves are provider-specific and stay in each module.
  *
- * Handlers run on a dedicated executor so [close] can interrupt an in-flight delayed reply.
+ * Handlers run on a dedicated virtual-thread-per-task executor so [close] can interrupt an in-flight delayed reply.
  * Use with try-with-resources: `try (var server = StubChatServer.replyingWith(BODY)) { ... }`.
  *
  * [replyingInSequence] scripts one [Reply] per request, the last one repeating, so a test can drive
@@ -42,7 +42,7 @@ class StubChatServer private constructor(
     data class Reply(val status: Int, val body: String)
 
     private val requests = AtomicInteger()
-    private val executor = Executors.newCachedThreadPool()
+    private val executor = Executors.newVirtualThreadPerTaskExecutor()
     private val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
 
     init {
