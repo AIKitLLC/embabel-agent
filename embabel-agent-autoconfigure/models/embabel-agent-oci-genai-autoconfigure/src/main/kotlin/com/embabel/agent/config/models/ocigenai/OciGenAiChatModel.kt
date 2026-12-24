@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 package com.embabel.agent.config.models.ocigenai
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.json.JsonMapper
 import com.oracle.bmc.generativeaiinference.GenerativeAiInference
 import com.oracle.bmc.generativeaiinference.model.BaseChatResponse
 import com.oracle.bmc.generativeaiinference.model.BaseChatRequest
@@ -420,6 +421,6 @@ class OciGenAiChatModel(
     )
 
     companion object {
-        private val defaultObjectMapper: ObjectMapper = ObjectMapper()
+        private val defaultObjectMapper: ObjectMapper = JsonMapper.builder().build()
     }
 }
