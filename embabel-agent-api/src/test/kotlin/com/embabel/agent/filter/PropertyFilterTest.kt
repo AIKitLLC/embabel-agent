@@ -22,6 +22,49 @@ import org.junit.jupiter.api.Test
 class PropertyFilterTest {
 
     @Nested
+    inner class RegexCacheTests {
+
+        @Test
+        fun `Like filter compiles and caches the regex for a pattern`() {
+            val pattern = "cache-test-pattern-[0-9]+"
+            val filter = PropertyFilter.Like("name", pattern)
+
+            assertTrue(InMemoryPropertyFilter.matches(filter, mapOf("name" to "cache-test-pattern-42")))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to "no-match")))
+            assertTrue(InMemoryPropertyFilter.matches(filter, mapOf("name" to "cache-test-pattern-7")))
+
+            val cache = regexCacheEntries()
+            assertTrue(cache[pattern] is Regex, "Expected compiled Regex to be cached for pattern")
+        }
+
+        @Test
+        fun `Like filter caches invalid patterns and always returns false`() {
+            val pattern = "[unclosed-bracket"
+            val filter = PropertyFilter.Like("name", pattern)
+
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to "anything")))
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("name" to "anything else")))
+
+            val cache = regexCacheEntries()
+            assertNotNull(cache[pattern], "Expected invalid pattern to be cached as a sentinel")
+            assertFalse(cache[pattern] is Regex)
+        }
+
+        @Test
+        fun `Like filter does not match when property is missing`() {
+            val filter = PropertyFilter.Like("name", ".*")
+            assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("other" to "value")))
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun regexCacheEntries(): Map<String, Any> {
+            val field = InMemoryPropertyFilter::class.java.getDeclaredField("regexCache")
+            field.isAccessible = true
+            return field.get(InMemoryPropertyFilter) as Map<String, Any>
+        }
+    }
+
+    @Nested
     inner class InMemoryMatchingTests {
 
         @Test
