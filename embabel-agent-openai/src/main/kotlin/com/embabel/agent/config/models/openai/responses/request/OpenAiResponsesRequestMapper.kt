@@ -15,8 +15,8 @@
  */
 package com.embabel.agent.config.models.openai.responses.request
 
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 import com.openai.core.JsonValue
 import com.openai.models.Reasoning
 import com.openai.models.ReasoningEffort

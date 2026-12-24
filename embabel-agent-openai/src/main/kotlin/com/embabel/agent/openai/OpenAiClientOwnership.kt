@@ -22,6 +22,7 @@ import com.openai.client.OpenAIClient
 import com.openai.client.OpenAIClientAsync
 import org.slf4j.Logger
 import com.embabel.agent.openai.OpenAiCompatibleEmbeddingModel
+import java.util.concurrent.locks.ReentrantLock
 
 internal class OpenAiClientOwnership(
     sync: OpenAIClient,
@@ -29,16 +30,22 @@ internal class OpenAiClientOwnership(
     logger: Logger,
 ) : AutoCloseable {
 
+    private val lock = ReentrantLock()
+
     private var clientCleanup: Runnable? = Runnable {
         closeClient(logger) { sync.close() }
         closeClient(logger) { async.close() }
     }
 
-    @Synchronized
     override fun close() {
-        val cleanup = clientCleanup
-        clientCleanup = null
-        cleanup?.run()
+        lock.lock()
+        try {
+            val cleanup = clientCleanup
+            clientCleanup = null
+            cleanup?.run()
+        } finally {
+            lock.unlock()
+        }
     }
 
     fun buildChatService(build: () -> LlmService<*>): LlmService<*> =
@@ -51,17 +58,21 @@ internal class OpenAiClientOwnership(
             ((service as SpringAiEmbeddingService).model as OpenAiCompatibleEmbeddingModel).registerCleanup(cleanup)
         }
 
-    @Synchronized
     private fun <T> transferClients(build: () -> T, registerCleanup: (T, Runnable) -> Unit): T {
-        val cleanup = checkNotNull(clientCleanup) { "OpenAI clients are no longer owned by this factory" }
+        lock.lock()
         try {
-            return build().also { service ->
-                registerCleanup(service, cleanup)
-                clientCleanup = null
+            val cleanup = checkNotNull(clientCleanup) { "OpenAI clients are no longer owned by this factory" }
+            try {
+                return build().also { service ->
+                    registerCleanup(service, cleanup)
+                    clientCleanup = null
+                }
+            } catch (failure: Throwable) {
+                close()
+                throw failure
             }
-        } catch (failure: Throwable) {
-            close()
-            throw failure
+        } finally {
+            lock.unlock()
         }
     }
 }
