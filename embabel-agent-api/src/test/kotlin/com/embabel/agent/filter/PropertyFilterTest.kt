@@ -56,6 +56,40 @@ class PropertyFilterTest {
             assertFalse(InMemoryPropertyFilter.matches(filter, mapOf("other" to "value")))
         }
 
+        @Test
+        fun `case-insensitive filters cache lowercased operands and stay correct across repeated calls`() {
+            val containsFilter = PropertyFilter.ContainsIgnoreCase("name", "Alice")
+            val eqFilter = PropertyFilter.EqIgnoreCase("status", "Active")
+            val properties = mapOf("name" to "Meet ALICE today", "status" to "ACTIVE")
+
+            repeat(3) {
+                assertTrue(InMemoryPropertyFilter.matches(containsFilter, properties))
+                assertTrue(InMemoryPropertyFilter.matches(eqFilter, properties))
+            }
+            assertFalse(InMemoryPropertyFilter.matches(containsFilter, mapOf("name" to "Bob")))
+            assertFalse(InMemoryPropertyFilter.matches(eqFilter, mapOf("status" to "inactive")))
+            assertFalse(InMemoryPropertyFilter.matches(containsFilter, mapOf("name" to null)))
+            assertFalse(InMemoryPropertyFilter.matches(eqFilter, mapOf("status" to null)))
+            assertTrue(InMemoryPropertyFilter.matches(containsFilter, mapOf("name" to 12345)) == false)
+        }
+
+        @Test
+        fun `numeric comparisons handle numbers and numeric strings consistently`() {
+            val properties = mapOf("n" to 5, "s" to "7.5", "bad" to "not-a-number", "nil" to null)
+
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Gt("n", 4), properties))
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Gt("n", 5), properties))
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Gte("n", 5), properties))
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Lt("n", 6), properties))
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Lt("n", 5), properties))
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Lte("n", 5), properties))
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Gt("s", 7), properties))
+            assertTrue(InMemoryPropertyFilter.matches(PropertyFilter.Lte("s", 7.5), properties))
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Gt("bad", 1), properties))
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Gt("nil", 1), properties))
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Gt("missing", 1), properties))
+        }
+
         @Suppress("UNCHECKED_CAST")
         private fun regexCacheEntries(): Map<String, Any> {
             val field = InMemoryPropertyFilter::class.java.getDeclaredField("regexCache")
