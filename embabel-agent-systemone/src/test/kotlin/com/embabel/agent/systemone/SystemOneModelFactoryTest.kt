@@ -84,6 +84,7 @@ import java.net.http.HttpTimeoutException
 import java.time.Duration
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
@@ -987,6 +988,13 @@ class SystemOneModelFactoryTest {
                 release.await(5, TimeUnit.SECONDS)
                 exchange.close()
             }
+            server.createContext("/ok/v1/systemone") { exchange ->
+                exchange.requestBody.readAllBytes()
+                val bytes = noulBody.encodeToByteArray()
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
             server.start()
         }
 
@@ -1031,6 +1039,22 @@ class SystemOneModelFactoryTest {
 
             assertEquals(FailureReason.UNAVAILABLE, ask(factory(port = port)).requestFailure)
             assertTrue(warnings().single().contains("cause=connection"), warnings().single())
+        }
+
+        @Test
+        fun `the JDK HttpClient fallback serves concurrent virtual thread callers`() {
+            val concurrency = 8
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            val outcomes = try {
+                (1..concurrency)
+                    .map { executor.submit<FailureReason?> { ask(factory(path = "/ok")).requestFailure } }
+                    .map { it.get(10, TimeUnit.SECONDS) }
+            } finally {
+                executor.shutdownNow()
+            }
+
+            assertTrue(outcomes.all { it == null }, outcomes.toString())
+            println("[JAVA_BENCH] systemone-httpclient-fallback: concurrent-vt=$concurrency all-succeeded=true")
         }
     }
 }
