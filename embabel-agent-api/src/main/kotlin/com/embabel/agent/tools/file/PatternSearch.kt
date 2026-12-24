@@ -57,9 +57,11 @@ interface PatternSearch : DirectoryBased {
             throw IllegalArgumentException("Invalid root directory: $root")
         }
 
-        // Get all files recursively matching the glob pattern
+        // Get all files recursively matching the glob pattern.
+        // The glob is compiled once here and reused for every path scanned in the walk.
+        val compiledGlob = CompiledRegexCache.compileGlob("search", globPattern) { translateSearchGlob(it) }
         val allFiles = root.walkTopDown()
-            .filter { it.isFile && matchesGlob(it.path, globPattern) }
+            .filter { it.isFile && compiledGlob.matches(it.path.replace('\\', '/')) }
             .toList()
 
         loggerFor<PatternSearch>().info(
@@ -102,7 +104,9 @@ interface PatternSearch : DirectoryBased {
             // when the pattern is absent (the common case), avoiding a per-file List<String> allocation.
             val fileContent = file.readText()
             if (!pattern.containsMatchIn(fileContent)) return null
-            val lines = file.readLines()
+            // Reuse the already-read content rather than hitting the file system a second time.
+            // String.lines() splits in place, avoiding the BufferedReader/char-buffer allocation.
+            val lines = fileContent.lines()
 
             // Look for class, interface, object, or enum declarations
             for (i in lines.indices) {
@@ -144,34 +148,38 @@ interface PatternSearch : DirectoryBased {
         globPattern: String,
     ): Boolean {
         // Compile each glob once and reuse it for every path scanned in the walk.
-        val compiled = CompiledRegexCache.compileGlob("search", globPattern) { gp ->
-            // Convert glob pattern to regex
-            val patternParts = gp.replace("\\", "/").split("/")
-            patternParts.joinToString("/") { part ->
-            when {
-                part == "**" -> ".*"
-                part.contains("*") || part.contains("?") || part.contains("{") -> {
-                    // Handle extensions like *.{kt,java}
-                    if (part.contains("{") && part.contains("}")) {
-                        val prefix = part.substringBefore("{")
-                        val options = part.substringAfter("{").substringBefore("}").split(",")
-                        val suffix = part.substringAfter("}")
+        val compiled = CompiledRegexCache.compileGlob("search", globPattern) { translateSearchGlob(it) }
+        return compiled.matches(path.replace('\\', '/'))
+    }
+}
 
-                        "$prefix(${options.joinToString("|")})$suffix"
-                            .replace(".", "\\.")
-                            .replace("*", ".*")
-                            .replace("?", ".")
-                    } else {
-                        part.replace(".", "\\.")
-                            .replace("*", ".*")
-                            .replace("?", ".")
-                    }
+/**
+ * Translates a glob pattern used by [PatternSearch] into equivalent regex text.
+ */
+private fun translateSearchGlob(globPattern: String): String {
+    val patternParts = globPattern.replace("\\", "/").split("/")
+    return patternParts.joinToString("/") { part ->
+        when {
+            part == "**" -> ".*"
+            part.contains("*") || part.contains("?") || part.contains("{") -> {
+                // Handle extensions like *.{kt,java}
+                if (part.contains("{") && part.contains("}")) {
+                    val prefix = part.substringBefore("{")
+                    val options = part.substringAfter("{").substringBefore("}").split(",")
+                    val suffix = part.substringAfter("}")
+
+                    "$prefix(${options.joinToString("|")})$suffix"
+                        .replace(".", "\\.")
+                        .replace("*", ".*")
+                        .replace("?", ".")
+                } else {
+                    part.replace(".", "\\.")
+                        .replace("*", ".*")
+                        .replace("?", ".")
                 }
-
-                else -> part
             }
+
+            else -> part
         }
-        }
-        return compiled.matches(path.replace("\\", "/"))
     }
 }

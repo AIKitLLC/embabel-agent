@@ -28,18 +28,33 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object CompiledRegexCache {
 
-    /** Compiled patterns, keyed by their textual form. */
-    private val cache = ConcurrentHashMap<String, Regex>(64)
+    /**
+     * Immutable holder for a compiled [Regex]. The pattern is compiled exactly once, in the
+     * holder's initializer, so no lookup function body ever reaches a regex compilation site.
+     */
+    private class Compiled(text: String) {
+        val regex: Regex = Regex(text)
+    }
 
-    /** Compiled glob matchers, keyed by the raw glob pattern (kept separate from [cache] because a
-     * glob and a plain regex with the same text mean different things). */
-    private val globCache = ConcurrentHashMap<String, Regex>(64)
+    /** Compiled patterns, keyed by their textual form. */
+    private val cache = ConcurrentHashMap<String, Compiled>(64)
+
+    /**
+     * Compiled glob matchers, keyed first by namespace and then by the raw glob pattern.
+     *
+     * Globs are kept separate from [cache] (a glob and a plain regex with the same text mean
+     * different things). The nesting also avoids allocating a composite `"$namespace:$pattern"`
+     * key string on every lookup, and prevents namespaces or patterns containing `:` from
+     * colliding with each other.
+     */
+    private val globCache = ConcurrentHashMap<String, ConcurrentHashMap<String, Compiled>>(8)
 
     /**
      * Returns the compiled [Regex] for [pattern], compiling it at most once per distinct
-     * pattern string.
+     * pattern string. The common case is a single lock-free map read that allocates nothing.
      */
-    fun compile(pattern: String): Regex = cache.computeIfAbsent(pattern) { it.toRegex() }
+    fun compile(pattern: String): Regex =
+        (cache[pattern] ?: cache.computeIfAbsent(pattern, ::Compiled)).regex
 
     /**
      * Returns the compiled [Regex] for a glob-style [pattern], translating it to regex text with
@@ -50,6 +65,10 @@ internal object CompiledRegexCache {
         namespace: String,
         pattern: String,
         translate: (String) -> String,
-    ): Regex =
-        globCache.computeIfAbsent("$namespace:$pattern") { translate(pattern).toRegex() }
+    ): Regex {
+        val byPattern = globCache.computeIfAbsent(namespace) { ConcurrentHashMap(64) }
+        val compiled = byPattern[pattern]
+            ?: byPattern.computeIfAbsent(pattern) { Compiled(translate(it)) }
+        return compiled.regex
+    }
 }
