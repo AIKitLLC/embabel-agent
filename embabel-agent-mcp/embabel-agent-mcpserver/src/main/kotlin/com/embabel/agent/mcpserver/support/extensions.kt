@@ -19,26 +19,49 @@ import io.modelcontextprotocol.server.McpAsyncServer
 import io.modelcontextprotocol.server.McpServerFeatures
 import io.modelcontextprotocol.server.McpSyncServer
 import org.slf4j.LoggerFactory
+import java.lang.invoke.MethodHandles
 
 private val logger = LoggerFactory.getLogger(McpAsyncServer::class.java)
 
+private const val TOOLS_FIELD_NAME = "tools"
+
 /**
- * Sneakily get the names of the tools registered with the given MCP async server.
+ * Get the names of the tools registered with the given MCP async server.
  *
- * This uses reflection to access the private `tools` field of the MCP async server.
- * If this fails, an empty list is returned and a warning is logged.
+ * The MCP SDK keeps registered tool specifications in a private `tools` field and only exposes
+ * an asynchronous `listTools()` stream, so the field is read via a [MethodHandles] private
+ * lookup. Unlike `AccessibleObject.setAccessible(true)`, private lookups stay legal under strong
+ * encapsulation (JEP 500 / JDK 26+) and never mutate the field.
+ *
+ * If the field cannot be read, an empty list is returned and a warning is logged.
  */
 fun McpAsyncServer.toolNames(): List<String> {
     try {
-        val toolsField = this::class.java.getDeclaredField("tools")
-        toolsField.setAccessible(true)
-        val tools = toolsField.get(this) as List<McpServerFeatures.AsyncToolSpecification>
-        return tools.map { it.tool.name() }
+        val lookup = MethodHandles.privateLookupIn(javaClass, MethodHandles.lookup())
+        val toolsField = javaClass.getDeclaredField(TOOLS_FIELD_NAME)
+        val getter = lookup.unreflectGetter(toolsField)
+        return toolNamesOf(getter.invokeWithArguments(this))
     } catch (t: Throwable) {
-        logger.warn("Failed to sneakily get tools from MCP async server: {}", t.message, t)
+        logger.warn("Failed to get tools from MCP async server: {}", t.message, t)
     }
     return emptyList()
 }
+
+/**
+ * Extracts registered tool names from the raw contents of the MCP async server `tools` field,
+ * which may be either an [Iterable] or a [Map] of
+ * [McpServerFeatures.AsyncToolSpecification] instances.
+ *
+ * Exposed for deterministic verification without needing a live MCP server instance.
+ */
+fun toolNamesOf(tools: Any?): List<String> = when (tools) {
+    is Iterable<*> -> tools.mapNotNull { toolNameOf(it) }
+    is Map<*, *> -> tools.values.mapNotNull { toolNameOf(it) }
+    else -> emptyList()
+}
+
+private fun toolNameOf(specification: Any?): String? =
+    (specification as? McpServerFeatures.AsyncToolSpecification)?.tool?.name()
 
 /**
  * Retrieves the names of tools registered with this MCP sync server.
