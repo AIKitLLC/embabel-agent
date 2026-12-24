@@ -33,6 +33,7 @@ internal object FieldReflectionCache {
     private val bindableFieldsByClass = ConcurrentHashMap<Class<*>, List<Field>>()
     private val declaredNamesByClass = ConcurrentHashMap<Class<*>, Set<String>>()
     private val aggregationBindingsByClass = ConcurrentHashMap<Class<*>, Set<IoBinding>>()
+    private val eligibleFieldsByClass = ConcurrentHashMap<Class<*>, Set<Field>>()
 
     /**
      * Non-synthetic, non-static declared fields of the given class, made accessible.
@@ -49,6 +50,17 @@ internal object FieldReflectionCache {
                 }
             }
             bindable
+        }
+
+    /**
+     * Non-synthetic, non-static declared fields of the given class, in declaration order.
+     *
+     * Derived from [bindableFields] so the per-class reflection scan happens only once.
+     * The returned set is an immutable snapshot that is safe to share between threads.
+     */
+    fun eligibleFields(clazz: Class<*>): Set<Field> =
+        eligibleFieldsByClass.computeIfAbsent(clazz) { c ->
+            java.util.Collections.unmodifiableSet(LinkedHashSet(bindableFields(c)))
         }
 
     /**
