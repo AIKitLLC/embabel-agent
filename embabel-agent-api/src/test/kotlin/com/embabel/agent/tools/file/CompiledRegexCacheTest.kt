@@ -67,4 +67,25 @@ class CompiledRegexCacheTest {
         val second = CompiledRegexCache.compileGlob("reuse", "src/**/*.kt", translate)
         assertSame(first, second)
     }
+
+    @Test
+    fun `cached lookup avoids recompiling the regex on every call`() {
+        val pattern = "class\\s+\\w+"
+        val cached = CompiledRegexCache.compile(pattern)
+        repeat(1_000) { cached.containsMatchIn("class Foo") }
+
+        val recompileStart = System.nanoTime()
+        repeat(10_000) { Regex(pattern).containsMatchIn("class Foo") }
+        val recompileNs = System.nanoTime() - recompileStart
+
+        val cachedStart = System.nanoTime()
+        repeat(10_000) { CompiledRegexCache.compile(pattern).containsMatchIn("class Foo") }
+        val cachedNs = System.nanoTime() - cachedStart
+
+        println(
+            "[PERF_BENCH] CompiledRegexCache.compile: recompile_ns=$recompileNs " +
+                "cached_ns=$cachedNs speedup=${recompileNs.toDouble() / maxOf(1L, cachedNs)}x",
+        )
+        assertSame(cached, CompiledRegexCache.compile(pattern))
+    }
 }
