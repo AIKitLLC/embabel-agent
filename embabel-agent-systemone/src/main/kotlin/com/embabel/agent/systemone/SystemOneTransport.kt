@@ -24,12 +24,12 @@ import org.springframework.http.MediaType
 import org.springframework.http.client.ClientHttpRequestExecution
 import org.springframework.http.client.ClientHttpRequestInterceptor
 import org.springframework.http.client.ClientHttpResponse
-import org.springframework.http.client.SimpleClientHttpRequestFactory
+import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.ResourceAccessException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import java.io.IOException
-import java.net.HttpURLConnection
+import java.net.http.HttpClient
 import java.net.SocketTimeoutException
 import java.net.http.HttpTimeoutException
 import java.nio.channels.ClosedByInterruptException
@@ -273,14 +273,14 @@ internal class SystemOneTransport(
      *
      * @return the request factory
      */
-    private fun fallback() = object : SimpleClientHttpRequestFactory() {
-        override fun prepareConnection(connection: HttpURLConnection, httpMethod: String) {
-            super.prepareConnection(connection, httpMethod)
-            connection.instanceFollowRedirects = false
+    private fun fallback(): JdkClientHttpRequestFactory {
+        val client = HttpClient.newBuilder()
+            .connectTimeout(endpoint.connectTimeout)
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()
+        return JdkClientHttpRequestFactory(client).apply {
+            setReadTimeout(endpoint.readTimeout)
         }
-    }.apply {
-        setConnectTimeout(endpoint.connectTimeout)
-        setReadTimeout(endpoint.readTimeout)
     }
 
     companion object {
