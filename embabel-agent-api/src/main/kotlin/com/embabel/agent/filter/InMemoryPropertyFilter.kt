@@ -26,8 +26,23 @@ object InMemoryPropertyFilter {
 
     private const val MAX_REGEX_CACHE_SIZE = 1024
 
+    private const val MAX_LOWER_CASE_CACHE_SIZE = 256
+
+    /** Numeric comparison operator codes, avoiding per-call lambda allocation. */
+    private const val CMP_GT = 1
+    private const val CMP_GTE = 2
+    private const val CMP_LT = 3
+    private const val CMP_LTE = 4
+
     /** Sentinel stored in [regexCache] for patterns that fail to compile. */
     private val invalidPattern = Any()
+
+    /**
+     * Cache of lowercased filter operands, so repeated case-insensitive
+     * comparisons do not re-lowercase the same operand on every evaluation.
+     * Bounded to [MAX_LOWER_CASE_CACHE_SIZE] entries to prevent unbounded memory growth.
+     */
+    private val lowerCaseCache = java.util.concurrent.ConcurrentHashMap<String, String>(64)
 
     /**
      * Cache of compiled [Regex] instances keyed by pattern string, so repeated
@@ -42,27 +57,29 @@ object InMemoryPropertyFilter {
     fun matches(filter: PropertyFilter, properties: Map<String, Any?>): Boolean = when (filter) {
         is PropertyFilter.Eq -> properties[filter.key] == filter.value
         is PropertyFilter.Ne -> properties[filter.key] != filter.value
-        is PropertyFilter.Gt -> compareNumbers(properties[filter.key], filter.value) { it > 0 }
-        is PropertyFilter.Gte -> compareNumbers(properties[filter.key], filter.value) { it >= 0 }
-        is PropertyFilter.Lt -> compareNumbers(properties[filter.key], filter.value) { it < 0 }
-        is PropertyFilter.Lte -> compareNumbers(properties[filter.key], filter.value) { it <= 0 }
+        is PropertyFilter.Gt -> compareNumbers(properties[filter.key], filter.value, CMP_GT)
+        is PropertyFilter.Gte -> compareNumbers(properties[filter.key], filter.value, CMP_GTE)
+        is PropertyFilter.Lt -> compareNumbers(properties[filter.key], filter.value, CMP_LT)
+        is PropertyFilter.Lte -> compareNumbers(properties[filter.key], filter.value, CMP_LTE)
         is PropertyFilter.In -> properties[filter.key] in filter.values
         is PropertyFilter.Nin -> properties[filter.key] !in filter.values
-        is PropertyFilter.Contains -> properties[filter.key]?.toString()?.contains(filter.value) == true
-        is PropertyFilter.ContainsIgnoreCase ->
-            properties[filter.key]?.toString()?.lowercase()?.contains(filter.value.lowercase()) == true
+        is PropertyFilter.Contains -> asString(properties[filter.key])?.contains(filter.value) == true
+        is PropertyFilter.ContainsIgnoreCase -> {
+            val actual = asString(properties[filter.key])?.lowercase()
+            actual != null && actual.contains(lowerCaseCached(filter.value))
+        }
         is PropertyFilter.EqIgnoreCase ->
-            properties[filter.key]?.toString()?.lowercase() == filter.value.lowercase()
-        is PropertyFilter.StartsWith -> properties[filter.key]?.toString()?.startsWith(filter.value) == true
-        is PropertyFilter.EndsWith -> properties[filter.key]?.toString()?.endsWith(filter.value) == true
+            asString(properties[filter.key])?.lowercase() == lowerCaseCached(filter.value)
+        is PropertyFilter.StartsWith -> asString(properties[filter.key])?.startsWith(filter.value) == true
+        is PropertyFilter.EndsWith -> asString(properties[filter.key])?.endsWith(filter.value) == true
         is PropertyFilter.Like -> matchesRegex(properties[filter.key], filter.pattern)
         is PropertyFilter.HasElement -> when (val actual = properties[filter.key]) {
             is Collection<*> -> filter.value in actual
             is Array<*> -> filter.value in actual
             else -> false
         }
-        is PropertyFilter.And -> filter.filters.all { matches(it, properties) }
-        is PropertyFilter.Or -> filter.filters.any { matches(it, properties) }
+        is PropertyFilter.And -> allMatch(filter.filters, properties)
+        is PropertyFilter.Or -> anyMatch(filter.filters, properties)
         is PropertyFilter.Not -> !matches(filter.filter, properties)
         is ObjectFilter -> false // Extension point subtypes require their own evaluator
     }
@@ -81,10 +98,36 @@ object InMemoryPropertyFilter {
     fun matchesProperties(filter: PropertyFilter, properties: Map<String, Any?>): Boolean =
         matches(filter, properties)
 
+    private fun asString(actual: Any?): String? = when (actual) {
+        null -> null
+        is String -> actual
+        else -> actual.toString()
+    }
+
+    private fun allMatch(filters: List<PropertyFilter>, properties: Map<String, Any?>): Boolean {
+        var i = 0
+        val size = filters.size
+        while (i < size) {
+            if (!matches(filters[i], properties)) return false
+            i++
+        }
+        return true
+    }
+
+    private fun anyMatch(filters: List<PropertyFilter>, properties: Map<String, Any?>): Boolean {
+        var i = 0
+        val size = filters.size
+        while (i < size) {
+            if (matches(filters[i], properties)) return true
+            i++
+        }
+        return false
+    }
+
     private fun compareNumbers(
         actual: Any?,
         expected: Number,
-        comparison: (Int) -> Boolean,
+        operatorCode: Int,
     ): Boolean {
         if (actual == null) return false
         val actualNum = when (actual) {
@@ -92,7 +135,24 @@ object InMemoryPropertyFilter {
             is String -> actual.toDoubleOrNull() ?: return false
             else -> return false
         }
-        return comparison(actualNum.compareTo(expected.toDouble()))
+        val cmp = actualNum.compareTo(expected.toDouble())
+        return when (operatorCode) {
+            CMP_GT -> cmp > 0
+            CMP_GTE -> cmp >= 0
+            CMP_LT -> cmp < 0
+            else -> cmp <= 0
+        }
+    }
+
+    private fun lowerCaseCached(value: String): String {
+        val cached = lowerCaseCache[value]
+        if (cached != null) return cached
+        val lowered = value.lowercase()
+        if (lowerCaseCache.size >= MAX_LOWER_CASE_CACHE_SIZE) {
+            lowerCaseCache.clear()
+        }
+        lowerCaseCache[value] = lowered
+        return lowered
     }
 
     private fun compiledRegex(pattern: String): Regex? {
@@ -116,7 +176,7 @@ object InMemoryPropertyFilter {
         if (actual == null) return false
         return try {
             val regex = compiledRegex(pattern) ?: return false
-            regex.containsMatchIn(actual.toString())
+            regex.containsMatchIn(asString(actual) ?: return false)
         } catch (e: Exception) {
             // Invalid regex pattern
             false
