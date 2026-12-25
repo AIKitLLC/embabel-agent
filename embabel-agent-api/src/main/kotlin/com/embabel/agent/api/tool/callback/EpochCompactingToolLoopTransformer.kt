@@ -25,6 +25,7 @@ import com.embabel.common.ai.model.TokenCountEstimator
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Observable compaction metrics reported by [EpochCompactingToolLoopTransformer].
@@ -226,7 +227,7 @@ class EpochCompactingToolLoopTransformer @JvmOverloads constructor(
 
     private val defaultSummarizer = DeterministicCompactionSummarizer(maxSummaryChars = maxSummaryChars)
     private val statsRef = AtomicReference(CompactionStats())
-    private val compactionLock = Any()
+    private val compactionLock = ReentrantLock()
 
     /**
      * Current immutable snapshot of compaction statistics.
@@ -238,8 +239,11 @@ class EpochCompactingToolLoopTransformer @JvmOverloads constructor(
      * Reset observable compaction statistics back to epoch 0 defaults.
      */
     fun resetStats() {
-        synchronized(compactionLock) {
+        compactionLock.lock()
+        try {
             statsRef.set(CompactionStats())
+        } finally {
+            compactionLock.unlock()
         }
     }
 
@@ -286,20 +290,19 @@ class EpochCompactingToolLoopTransformer @JvmOverloads constructor(
             return history
         }
 
-        val nextEpoch: Int
-        val summaryText: String
         val compactableChars = compactable.sumOf(::estimateMessageChars)
 
-        synchronized(compactionLock) {
+        compactionLock.lock()
+        try {
             val current = statsRef.get()
-            nextEpoch = current.currentEpoch + 1
+            val nextEpoch = current.currentEpoch + 1
             val request = CompactionRequest(
                 epoch = nextEpoch,
                 messagesToCompact = messagesToCompact,
                 previousSummary = previousCheckpoint?.content,
                 iteration = iteration,
             )
-            summaryText = summarizeWithFallback(request)
+            val summaryText = summarizeWithFallback(request)
             val checkpoint = UserMessage(
                 content = summaryText,
                 name = CHECKPOINT_MESSAGE_NAME,
@@ -332,6 +335,8 @@ class EpochCompactingToolLoopTransformer @JvmOverloads constructor(
                 add(checkpoint)
                 addAll(protectedTail)
             }
+        } finally {
+            compactionLock.unlock()
         }
     }
 

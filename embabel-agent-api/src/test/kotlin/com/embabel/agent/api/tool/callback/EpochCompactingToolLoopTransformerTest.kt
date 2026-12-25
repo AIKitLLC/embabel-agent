@@ -38,6 +38,9 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import tools.jackson.module.kotlin.jacksonObjectMapper
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Verifies KV-prefix stability, tool-call pairing preservation, summarizer fallback, and stats accounting for [EpochCompactingToolLoopTransformer].
@@ -611,6 +614,46 @@ class EpochCompactingToolLoopTransformerTest {
     }
 
     @Nested
+    inner class ConcurrentCompactionWithVirtualThreadsTest {
+
+        @Test
+        fun `concurrent compaction via virtual threads preserves epoch and stats accounting`() {
+            val transformer = EpochCompactingToolLoopTransformer(
+                watermarkTokens = 10,
+                protectedRecentMessages = 1,
+                maxSummaryChars = 40,
+                tokenCountEstimator = charEstimator,
+            )
+            val history = listOf(
+                SystemMessage("sys"),
+                UserMessage("a".repeat(50)),
+                AssistantMessage("b".repeat(10)),
+            )
+            val concurrency = 64
+
+            val results = runConcurrently(concurrency) { index ->
+                transformer.transformBeforeLlmCall(beforeContext(history, iteration = index))
+            }
+
+            results.forEach { result ->
+                assertEquals(3, result.size)
+                assertTrue(result[0] is SystemMessage)
+                val checkpoint = result[1] as UserMessage
+                assertTrue(checkpoint.content.isNotBlank())
+                assertTrue(result[2] is AssistantMessage)
+            }
+            assertEquals(concurrency, transformer.stats.compactionsTriggered)
+            assertEquals(concurrency, transformer.stats.messagesCompacted)
+            assertEquals(concurrency, transformer.stats.currentEpoch)
+            assertTrue(transformer.stats.charsSaved > 0L)
+            println(
+                "[JAVA_BENCH] epochCompaction.virtualThreads: concurrency=$concurrency, " +
+                    "compactions=${transformer.stats.compactionsTriggered}, epoch=${transformer.stats.currentEpoch}"
+            )
+        }
+    }
+
+    @Nested
     inner class DefaultToolLoopIntegrationTest {
 
         @Test
@@ -700,6 +743,16 @@ class EpochCompactingToolLoopTransformerTest {
                     }
                 }
             }
+        }
+    }
+
+    private fun <T> runConcurrently(n: Int, task: (Int) -> T): List<T> {
+        val executor = Executors.newVirtualThreadPerTaskExecutor()
+        return try {
+            val futures = (0 until n).map { i -> executor.submit(Callable { task(i) }) }
+            futures.map { it.get(30, TimeUnit.SECONDS) }
+        } finally {
+            executor.close()
         }
     }
 

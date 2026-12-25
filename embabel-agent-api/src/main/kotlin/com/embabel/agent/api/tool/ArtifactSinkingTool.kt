@@ -17,6 +17,7 @@ package com.embabel.agent.api.tool
 
 import com.embabel.agent.core.AgentProcess
 import org.slf4j.LoggerFactory
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Destination for captured artifacts from tool results.
@@ -44,15 +45,25 @@ object BlackboardSink : ArtifactSink {
 class ListSink(
     private val target: MutableList<Any> = mutableListOf(),
 ) : ArtifactSink {
-    private val lock = Any()
+    private val lock = ReentrantLock()
 
     override fun accept(artifact: Any) {
-        synchronized(lock) {
+        lock.lock()
+        try {
             target.add(artifact)
+        } finally {
+            lock.unlock()
         }
     }
 
-    fun items(): List<Any> = synchronized(lock) { target.toList() }
+    fun items(): List<Any> {
+        lock.lock()
+        try {
+            return target.toList()
+        } finally {
+            lock.unlock()
+        }
+    }
 }
 
 /**

@@ -528,7 +528,7 @@ class ArtifactSinkingToolTest {
             val collector = ArtifactCollector()
             val threadCount = 8
             val itemsPerThread = 250
-            val executor = Executors.newFixedThreadPool(threadCount)
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
             val ready = CountDownLatch(threadCount)
             val start = CountDownLatch(1)
 
