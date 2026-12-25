@@ -26,6 +26,7 @@ import org.springframework.aop.framework.AopProxyUtils
 import org.springframework.cglib.proxy.Enhancer
 import org.springframework.core.KotlinDetector
 import org.springframework.util.ClassUtils
+import org.springframework.util.ReflectionUtils
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import kotlin.reflect.KFunction
@@ -214,9 +215,21 @@ interface MethodToolFactory {
                 clazz.kotlin.functions.filter { it.hasAnnotation<LlmTool>() }
             }
 
+        // Spring's ReflectionUtils memoizes the raw reflective member arrays, so the
+        // annotation scan runs once per class and never re-materialises the declared
+        // method array on subsequent discovery calls. Declaration order is preserved.
         private fun annotatedJavaMethods(targetClass: Class<*>): List<Method> =
             annotatedJavaMethodsCache.computeIfAbsent(targetClass) { clazz ->
-                clazz.declaredMethods.filter { it.isAnnotationPresent(LlmTool::class.java) }
+                val annotated = ArrayList<Method>()
+                ReflectionUtils.doWithMethods(
+                    clazz,
+                    ReflectionUtils.MethodCallback { method -> annotated.add(method) },
+                    ReflectionUtils.MethodFilter { method ->
+                        method.declaringClass == clazz &&
+                            method.isAnnotationPresent(LlmTool::class.java)
+                    },
+                )
+                annotated
             }
     }
 }

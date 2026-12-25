@@ -16,11 +16,11 @@
 package com.embabel.agent.api.tool
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription
+import org.springframework.util.ReflectionUtils
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty1
 import kotlin.reflect.full.findAnnotation
-import kotlin.reflect.full.memberProperties
 import kotlin.reflect.full.primaryConstructor
 import kotlin.reflect.jvm.javaField
 import kotlin.reflect.jvm.javaGetter
@@ -42,7 +42,7 @@ class TypeBasedInputSchema(
         // Reflection metadata is expensive and type-derived data is immutable for a given
         // KClass/Class, so cache it once per type instead of re-resolving on every schema build.
         private val memberPropertiesCache =
-            ConcurrentHashMap<KClass<*>, List<KProperty1<out Any, *>>>()
+            ConcurrentHashMap<KClass<*>, List<KProperty1<*, *>>>()
         private val declaredFieldsCache = ConcurrentHashMap<Class<*>, List<Field>>()
         private val methodsByNameCache =
             ConcurrentHashMap<Class<*>, Map<String, java.lang.reflect.Method>>()
@@ -68,11 +68,38 @@ class TypeBasedInputSchema(
         private val parameterInfosCache =
             ConcurrentHashMap<Class<*>, List<VictoolsSchemaGenerator.ParameterInfo>>()
 
-        private fun cachedMemberProperties(kClass: KClass<*>): List<KProperty1<out Any, *>> =
-            memberPropertiesCache.computeIfAbsent(kClass) { it.memberProperties.toList() }
+        // Equivalent to KClass.memberProperties (all non-extension properties declared in this
+        // class and its supertypes) but derived from the already-resolved member set, so the
+        // expensive full memberProperties view is never materialised or re-copied.
+        private fun cachedMemberProperties(kClass: KClass<*>): List<KProperty1<*, *>> =
+            memberPropertiesCache.computeIfAbsent(kClass) { k ->
+                val properties = ArrayList<KProperty1<*, *>>()
+                for (member in k.members) {
+                    if (member !is KProperty1<*, *>) continue
+                    val parameters = member.parameters
+                    if (parameters.isNotEmpty() &&
+                        parameters[0].kind == KParameter.Kind.EXTENSION_RECEIVER
+                    ) {
+                        continue
+                    }
+                    properties.add(member)
+                }
+                properties
+            }
 
+        // Equivalent to Class.declaredFields: only this class's own fields, in declaration
+        // order. Spring's ReflectionUtils memoizes the raw reflective member arrays, so the
+        // reflective array is resolved once per class instead of on every schema build.
         private fun cachedDeclaredFields(type: Class<*>): List<Field> =
-            declaredFieldsCache.computeIfAbsent(type) { it.declaredFields.toList() }
+            declaredFieldsCache.computeIfAbsent(type) { t ->
+                val fields = ArrayList<Field>()
+                ReflectionUtils.doWithFields(
+                    t,
+                    ReflectionUtils.FieldCallback { field -> fields.add(field) },
+                    ReflectionUtils.FieldFilter { field -> field.declaringClass == t },
+                )
+                fields
+            }
 
         private fun constructorParameterNamed(kClass: KClass<*>, name: String): KParameter? =
             constructorParametersCache.computeIfAbsent(kClass) { k ->
