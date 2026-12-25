@@ -15,8 +15,8 @@
  */
 package com.embabel.agent.api.tool
 
-import java.util.Collections
 import java.util.LinkedHashMap
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * Memoisation helper for "is this the first time we've done X in the current
@@ -66,7 +66,7 @@ class LoopMemo @JvmOverloads constructor(
     private val maxTracked: Int = DEFAULT_MAX_TRACKED,
 ) {
 
-    private val seen: MutableSet<String> = boundedLruSet(maxTracked)
+    private val seen: BoundedLruSet<String> = BoundedLruSet(maxTracked)
 
     /**
      * Returns `true` the first time [context]'s [ToolCallContext.loopId] is
@@ -87,19 +87,41 @@ class LoopMemo @JvmOverloads constructor(
 }
 
 /**
- * Thread-safe bounded LRU [MutableSet] backed by a [LinkedHashMap] with
- * [LinkedHashMap.removeEldestEntry] eviction. Used by [LoopMemo] for
- * loop-id tracking; could be lifted to public if other tools want the same
- * pattern, but for now it's the implementation detail of one helper.
+ * Thread-safe bounded LRU set backed by a [LinkedHashMap] with
+ * insertion-order eviction. Used by [LoopMemo] for loop-id tracking.
  *
- * Synchronized at the set level — single-op atomicity is enough since we
- * never iterate, only `add`.
+ * Guarded by a [ReentrantLock] rather than a monitor-based wrapper so that
+ * concurrent virtual threads never pin a carrier thread. Only `add` is
+ * exposed, so single-operation atomicity is sufficient.
  */
-private fun <T> boundedLruSet(maxSize: Int): MutableSet<T> =
-    Collections.synchronizedSet(
-        Collections.newSetFromMap(
-            object : LinkedHashMap<T, Boolean>(64, 0.75f, false) {
-                override fun removeEldestEntry(eldest: Map.Entry<T, Boolean>?): Boolean = size > maxSize
+private class BoundedLruSet<T>(
+    private val maxSize: Int,
+) {
+    private val lock = ReentrantLock()
+    private val entries = LinkedHashMap<T, Boolean>(64, 0.75f, false)
+
+    /**
+     * Adds [element], returning `true` if it was not already present.
+     * When the set exceeds [maxSize], the eldest insertion is evicted,
+     * matching the exact upper bound of the previous implementation.
+     */
+    fun add(element: T): Boolean {
+        lock.lock()
+        try {
+            if (entries.containsKey(element)) {
+                return false
             }
-        )
-    )
+            entries[element] = true
+            if (entries.size > maxSize) {
+                val iterator = entries.keys.iterator()
+                if (iterator.hasNext()) {
+                    iterator.next()
+                    iterator.remove()
+                }
+            }
+            return true
+        } finally {
+            lock.unlock()
+        }
+    }
+}
