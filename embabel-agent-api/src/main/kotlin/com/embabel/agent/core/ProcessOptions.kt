@@ -141,24 +141,28 @@ data class ProcessControl @JvmOverloads constructor(
  * @param tokens the maximum number of tokens the agent can use before termination. This can be useful in the case of
  * local models where the cost is not directly measurable, but we don't want excessive work.
  */
-class Budget @JvmOverloads constructor(
-    val cost: Double = omittedCost(),
-    val actions: Int = DEFAULT_ACTION_LIMIT,
-    val tokens: Int = DEFAULT_TOKEN_LIMIT,
-) {
-
+class Budget private constructor(
+    val cost: Double,
+    val actions: Int,
+    val tokens: Int,
     /**
      * True when the caller set [cost]: then a model without a price stops the run, because its spend cannot be
      * checked against the limit. Under the default limit such a model is logged and the cost reported as incomplete.
      */
-    val costLimitSet: Boolean = !costOmitted.get()
+    val costLimitSet: Boolean,
+) {
 
-    init {
-        costOmitted.remove()
-    }
-
-    private constructor(cost: Double, actions: Int, tokens: Int, costLimitSet: Boolean) :
-        this(if (costLimitSet) cost else omittedCost(cost), actions, tokens)
+    @JvmOverloads
+    constructor(
+        cost: Double = Double.NaN,
+        actions: Int = DEFAULT_ACTION_LIMIT,
+        tokens: Int = DEFAULT_TOKEN_LIMIT,
+    ) : this(
+        cost = if (cost.isNaN()) DEFAULT_COST_LIMIT else cost,
+        actions = actions,
+        tokens = tokens,
+        costLimitSet = !cost.isNaN(),
+    )
 
     fun earlyTerminationPolicy(): EarlyTerminationPolicy {
         return EarlyTerminationPolicy.firstOf(
@@ -208,15 +212,9 @@ class Budget @JvmOverloads constructor(
 
         const val DEFAULT_TOKEN_LIMIT = 1000000
 
-        // Set while a Budget is built without a cost. The cost's default expression runs only when the caller
-        // leaves cost out, including from Java overloads and Kotlin code compiled against 1.5, so this records
-        // how the budget was built rather than inferring it from the value.
-        private val costOmitted: ThreadLocal<Boolean> = ThreadLocal.withInitial { false }
-
-        private fun omittedCost(cost: Double = DEFAULT_COST_LIMIT): Double {
-            costOmitted.set(true)
-            return cost
-        }
+        // A NaN default marks an omitted cost. Default expressions run only when the caller leaves cost out,
+        // including from Java overloads and Kotlin code compiled against 1.5, so this records how the budget
+        // was built without thread-local state.
 
         @JvmField
         val DEFAULT = Budget()

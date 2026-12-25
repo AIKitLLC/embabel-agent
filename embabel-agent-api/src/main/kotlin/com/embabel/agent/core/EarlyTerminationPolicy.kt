@@ -20,6 +20,8 @@ import com.embabel.agent.core.EarlyTerminationPolicy.Companion.maxActions
 import com.embabel.agent.core.support.AbstractAgentProcess
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Event triggered when an agent process is terminated early by a policy.
@@ -223,10 +225,11 @@ internal data object ProcessBudgetEarlyTerminationPolicy : EarlyTerminationPolic
 
 // For AgentProcess implementations without a tracker of their own.
 private val warnedByForeignProcess = java.util.WeakHashMap<AgentProcess, MutableSet<String>>()
+private val warnedByForeignProcessLock = ReentrantLock()
 
 private fun unpricedModelsWarnedBy(agentProcess: AgentProcess): MutableSet<String> =
     (agentProcess as? AbstractAgentProcess)?.unpricedModelTracker?.warnedModels
-        ?: synchronized(warnedByForeignProcess) {
+        ?: warnedByForeignProcessLock.withLock {
             warnedByForeignProcess.getOrPut(agentProcess) { java.util.concurrent.ConcurrentHashMap.newKeySet() }
         }
 
