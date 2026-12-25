@@ -16,7 +16,7 @@
 package com.embabel.agent.config.models.openai.responses
 
 import com.embabel.agent.api.models.OpenAiModels
-import com.embabel.agent.config.models.openai.responses.request.OpenAiResponsesRequestMapper
+import com.embabel.agent.config.models.openai.responses.request.mapper.OpenAiResponsesRequestMapper
 import com.embabel.agent.config.models.openai.responses.response.OpenAiResponsesResponseMapper
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.json.JsonMapper
