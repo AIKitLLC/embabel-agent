@@ -34,6 +34,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.springframework.ai.chat.model.ChatModel
 import org.slf4j.LoggerFactory
 import org.springframework.ai.embedding.EmbeddingModel
@@ -558,6 +562,59 @@ class ConfigurableModelProviderTest {
             boot(catalogLuna, SpringAiLlmService(DEFAULT_MODEL, OpenAiModels.PROVIDER, mockk<ChatModel>()))
 
             assertEquals(emptyList<String>(), warnings())
+        }
+    }
+
+    /**
+     * The credential cache locks and the model-selection context are read on virtual threads:
+     * cache access must stay a non-pinning in-memory section, and the context must not leak past
+     * the scope that set it.
+     */
+    @Nested
+    inner class VirtualThreadSafety {
+
+        @Test
+        fun `concurrent resolution from many virtual threads returns the same registered service`() {
+            val llm = SpringAiLlmService(DEFAULT_MODEL, OpenAiModels.PROVIDER, mockk<ChatModel>())
+            val mp = providerWith(
+                llms = listOf(llm),
+                properties = ConfigurableModelProviderProperties(defaultLlm = DEFAULT_MODEL),
+            )
+            val start = CountDownLatch(1)
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            try {
+                val futures = (1..64).map {
+                    executor.submit<LlmService<*>> {
+                        start.await()
+                        mp.getLlm(ByNameModelSelectionCriteria(DEFAULT_MODEL))
+                    }
+                }
+                start.countDown()
+                val resolved = futures.map { it.get(10, TimeUnit.SECONDS) }
+                assertTrue(resolved.all { it === llm })
+                println("[JAVA_BENCH] virtual-thread llm resolution: ${resolved.size} concurrent resolves returned the same service")
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+
+        @Test
+        fun `model selection context does not leak after a virtual-thread scope exits`() {
+            val context = ModelSelectionContext(
+                userId = "u1",
+                credential = ProviderCredential("openai", "sk-test"),
+            )
+            val completed = AtomicInteger()
+            val thread = Thread.ofVirtual().name("model-selection-context-test").start {
+                ModelSelectionContextHolder.with(context) {
+                    assertEquals(context, ModelSelectionContextHolder.get())
+                }
+                assertEquals(ModelSelectionContext.EMPTY, ModelSelectionContextHolder.get())
+                completed.incrementAndGet()
+            }
+            thread.join(10_000)
+            assertFalse(thread.isAlive)
+            assertEquals(1, completed.get())
         }
     }
 }

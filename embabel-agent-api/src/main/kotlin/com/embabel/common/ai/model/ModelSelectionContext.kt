@@ -76,16 +76,20 @@ data class ModelSelectionContext(
  */
 object ModelSelectionContextHolder {
 
-    private val current = ThreadLocal.withInitial { ModelSelectionContext.EMPTY }
+    private val current = ThreadLocal<ModelSelectionContext>()
 
     /**
      * The context for the current thread, or [ModelSelectionContext.EMPTY] if none was set.
      */
     @JvmStatic
-    fun get(): ModelSelectionContext = current.get()
+    fun get(): ModelSelectionContext = current.get() ?: ModelSelectionContext.EMPTY
 
     /**
      * Run [block] with [context] active, restoring the previous context afterwards.
+     *
+     * When no outer context was set the thread-local entry is removed rather than
+     * restored to [ModelSelectionContext.EMPTY], so pooled and virtual threads never
+     * retain a value beyond the scope that installed it.
      */
     @JvmStatic
     fun <T> with(context: ModelSelectionContext, block: () -> T): T {
@@ -94,7 +98,11 @@ object ModelSelectionContextHolder {
         try {
             return block()
         } finally {
-            current.set(previous)
+            if (previous == null) {
+                current.remove()
+            } else {
+                current.set(previous)
+            }
         }
     }
 }

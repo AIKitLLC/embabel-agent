@@ -23,8 +23,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.validation.annotation.Validated
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.ReentrantLock
 import com.embabel.common.ai.model.local.LateArrivingModels
 import com.embabel.common.ai.model.local.LocalModelCatalog
 import com.embabel.common.ai.model.local.LocalModelDiscoveryProperties
@@ -230,20 +230,39 @@ class ConfigurableModelProvider @JvmOverloads constructor(
      * Bounded, and least-recently-used entries are dropped: an unbounded map here would retain a
      * service for every key the deployment has ever seen.
      */
+    private val credentialLlmServicesLock = ReentrantLock()
+
     private val credentialLlmServices: MutableMap<CredentialModelKey, LlmService<*>> =
         object : LinkedHashMap<CredentialModelKey, LlmService<*>>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: Map.Entry<CredentialModelKey, LlmService<*>>) =
                 size > properties.credentialServiceCacheSize
-        }.let { Collections.synchronizedMap(it) }
+        }
 
+    // Guarded by credentialLlmServicesLock, including the check when caching a completed build.
     private var credentialLlmServicesClosed = false
 
+    /**
+     * Run [block] while holding [lock].
+     *
+     * A [ReentrantLock] rather than a monitor so that a cache hit on a virtual thread cannot pin
+     * its carrier thread. The sections guarded here are in-memory map work only: no I/O, no call
+     * into a factory, so the lock is never held across a blocking operation.
+     */
+    private fun <T> withCacheLock(lock: ReentrantLock, block: () -> T): T {
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+        }
+    }
+
     override fun close() {
-        val services = synchronized(credentialLlmServices) {
+        val services = withCacheLock(credentialLlmServicesLock) {
             credentialLlmServicesClosed = true
             credentialLlmServices.values.toList().also { credentialLlmServices.clear() }
         }
-        val embeddingServices = synchronized(credentialEmbeddingServices) {
+        val embeddingServices = withCacheLock(credentialEmbeddingServicesLock) {
             credentialEmbeddingServicesClosed = true
             credentialEmbeddingServices.values.toList().also { credentialEmbeddingServices.clear() }
         }
@@ -293,13 +312,15 @@ class ConfigurableModelProvider @JvmOverloads constructor(
      * reason: one entry per (provider, key, model) the deployment has served, and an unbounded map
      * would retain one for every key it has ever seen.
      */
+    private val credentialEmbeddingServicesLock = ReentrantLock()
+
     private val credentialEmbeddingServices: MutableMap<CredentialModelKey, EmbeddingService> =
         object : LinkedHashMap<CredentialModelKey, EmbeddingService>(16, 0.75f, true) {
             override fun removeEldestEntry(eldest: Map.Entry<CredentialModelKey, EmbeddingService>) =
                 size > properties.credentialServiceCacheSize
-        }.let { Collections.synchronizedMap(it) }
+        }
 
-    // Guarded by credentialEmbeddingServices, including the check when caching a completed build.
+    // Guarded by credentialEmbeddingServicesLock, including the check when caching a completed build.
     private var credentialEmbeddingServicesClosed = false
 
     /**
@@ -580,14 +601,14 @@ class ConfigurableModelProvider @JvmOverloads constructor(
      */
     private fun credentialEmbeddingService(credential: ProviderCredential, model: String): EmbeddingService? {
         val key = CredentialModelKey.of(credential, model)
-        return synchronized(credentialEmbeddingServices) {
+        return withCacheLock(credentialEmbeddingServicesLock) {
             check(!credentialEmbeddingServicesClosed) { "Credential embedding services are closed" }
             credentialEmbeddingServices[key]
         }
             ?: credentialEmbeddingServiceFactories
                 .firstNotNullOfOrNull { it.createEmbeddingService(credential, model) }
                 ?.let { built ->
-                    val cachedService = synchronized(credentialEmbeddingServices) {
+                    val cachedService = withCacheLock(credentialEmbeddingServicesLock) {
                         if (credentialEmbeddingServicesClosed) null
                         else credentialEmbeddingServices.getOrPut(key) { built }
                     }
@@ -1141,14 +1162,14 @@ class ConfigurableModelProvider @JvmOverloads constructor(
         // Build outside the lock because a factory can validate the key over the network.
         // If another request already cached a service, close the unused build.
         val key = CredentialModelKey.of(credential, model)
-        val llmService = synchronized(credentialLlmServices) {
+        val llmService = withCacheLock(credentialLlmServicesLock) {
             check(!credentialLlmServicesClosed) { "Credential LLM services are closed" }
             credentialLlmServices[key]
         }
             ?: credentialLlmServiceFactories
                 .firstNotNullOfOrNull { it.createLlmService(credential, model) }
                 ?.let { built ->
-                    val chosen = synchronized(credentialLlmServices) {
+                    val chosen = withCacheLock(credentialLlmServicesLock) {
                         if (credentialLlmServicesClosed) null
                         else credentialLlmServices.getOrPut(key) { built }
                     }
