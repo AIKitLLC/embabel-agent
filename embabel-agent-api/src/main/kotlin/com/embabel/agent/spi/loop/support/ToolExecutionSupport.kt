@@ -118,8 +118,6 @@ internal fun applyToolInjection(
         .map { toolDecorator?.invoke(it) ?: it }
         .filter { it.definition.name !in existingNames }
         .distinctBy { it.definition.name }
-        // Sort additions deterministically while appending after existing tools so the KV-prefix stays intact.
-        .sortedBy { it.definition.name }
         .toList()
     if (injection.toolsToAdd.isNotEmpty() && additions.isEmpty()) {
         logger?.debug(
@@ -128,7 +126,8 @@ internal fun applyToolInjection(
             toolCall.name,
         )
     }
-    availableTools.addAll(additions)
+    // Sort additions deterministically while appending after existing tools so the KV-prefix stays intact.
+    availableTools.addAll(additions.sortedBy { it.definition.name })
     injectedTools?.addAll(additions)
     if (additions.isNotEmpty()) {
         logger?.info(
