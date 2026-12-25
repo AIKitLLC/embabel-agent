@@ -26,6 +26,20 @@ import tools.jackson.databind.JsonNode
 
 typealias JsonResponseText = com.embabel.common.ai.converters.text.JsonResponseText
 
+typealias JsonSchemaProvider = com.embabel.common.ai.converters.output.JsonSchemaProvider
+
+typealias RequiredFieldNormalization = com.embabel.common.ai.converters.output.RequiredFieldNormalization
+
+typealias JacksonOutputConverter<T> = com.embabel.common.ai.converters.output.JacksonOutputConverter<T>
+
+typealias FilteringJacksonOutputConverter<T> = com.embabel.common.ai.converters.output.FilteringJacksonOutputConverter<T>
+
+typealias SchemaGeneratorCustomizer = com.embabel.common.ai.converters.output.SchemaGeneratorCustomizer
+
+typealias EnumAsOneOf = com.embabel.common.ai.converters.output.EnumAsOneOf
+
+typealias EnumConstantDescriptionProvider = com.embabel.common.ai.converters.output.EnumConstantDescriptionProvider
+
 fun parseJsonSchema(schema: String): JsonNode? = nodeParseJsonSchema(schema)
 
 fun JsonNode.schemaType(): String? = this.nodeSchemaType()

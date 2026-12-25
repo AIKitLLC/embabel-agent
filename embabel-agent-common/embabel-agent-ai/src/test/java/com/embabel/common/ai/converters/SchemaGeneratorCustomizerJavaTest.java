@@ -15,7 +15,7 @@
  */
 package com.embabel.common.ai.converters;
 
-import com.embabel.common.ai.converters.SchemaGeneratorCustomizer;
+import com.embabel.common.ai.converters.output.SchemaGeneratorCustomizer;
 import com.github.victools.jsonschema.generator.CustomDefinition;
 import com.github.victools.jsonschema.generator.OptionPreset;
 import com.github.victools.jsonschema.generator.SchemaGenerator;

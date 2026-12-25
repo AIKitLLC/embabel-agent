@@ -19,6 +19,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.embabel.common.ai.converters.output.FilteringJacksonOutputConverter
 
 class FilteringJacksonOutputConverterTest {
 

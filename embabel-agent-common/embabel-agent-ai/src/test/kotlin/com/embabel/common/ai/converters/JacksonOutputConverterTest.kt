@@ -43,10 +43,13 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import com.embabel.common.ai.converters.text.fixMalformedEscapedQuotes
 import com.embabel.common.ai.converters.SchemaGeneratorCustomizer
-import com.embabel.common.ai.converters.EnumAsOneOf
-import com.embabel.common.ai.converters.EnumConstantDescriptionProvider
+import com.embabel.common.ai.converters.output.EnumAsOneOf
+import com.embabel.common.ai.converters.output.EnumConstantDescriptionProvider
 import com.embabel.common.ai.converters.schema.node.requiredFieldNames
 import com.embabel.common.ai.converters.schema.node.itemsNode
+import com.embabel.common.ai.converters.output.RequiredFieldNormalization
+import com.embabel.common.ai.converters.output.JacksonOutputConverter
+import com.embabel.common.ai.converters.output.FilteringJacksonOutputConverter
 
 class JacksonOutputConverterTest {
 

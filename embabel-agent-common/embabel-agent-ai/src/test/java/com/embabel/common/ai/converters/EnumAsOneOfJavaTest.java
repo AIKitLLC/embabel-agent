@@ -15,8 +15,10 @@
  */
 package com.embabel.common.ai.converters;
 
-import com.embabel.common.ai.converters.EnumAsOneOf;
-import com.embabel.common.ai.converters.EnumConstantDescriptionProvider;
+import com.embabel.common.ai.converters.output.EnumAsOneOf;
+import com.embabel.common.ai.converters.output.EnumConstantDescriptionProvider;
+import com.embabel.common.ai.converters.output.FilteringJacksonOutputConverter;
+import com.embabel.common.ai.converters.output.RequiredFieldNormalization;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;

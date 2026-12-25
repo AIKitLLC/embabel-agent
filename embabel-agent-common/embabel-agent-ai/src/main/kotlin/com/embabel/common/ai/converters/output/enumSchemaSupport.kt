@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.converters
+package com.embabel.common.ai.converters.output
 import com.fasterxml.classmate.ResolvedType
 import com.fasterxml.jackson.annotation.JsonPropertyDescription
 import com.github.victools.jsonschema.generator.CustomDefinition

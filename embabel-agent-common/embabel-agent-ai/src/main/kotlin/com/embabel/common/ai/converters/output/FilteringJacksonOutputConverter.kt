@@ -13,14 +13,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.converters
-
+package com.embabel.common.ai.converters.output
 import tools.jackson.databind.ObjectMapper
 import com.github.victools.jsonschema.generator.SchemaGeneratorConfigBuilder
 import org.springframework.core.ParameterizedTypeReference
 import java.lang.reflect.Field
 import java.lang.reflect.Type
 import java.util.function.Predicate
+import com.embabel.common.ai.converters.output.RequiredFieldNormalization
+import com.embabel.common.ai.converters.output.JacksonOutputConverter
 
 /**
  * Extension of [JacksonOutputConverter] that allows for filtering of properties of the generated object via a predicate.
