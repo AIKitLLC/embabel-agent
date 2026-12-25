@@ -23,7 +23,6 @@ import com.embabel.common.ai.model.ServiceSelectionException.Reason
 import io.micrometer.observation.ObservationRegistry
 import org.jetbrains.annotations.ApiStatus
 import org.slf4j.LoggerFactory
-import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 
@@ -243,7 +242,7 @@ class DecisionServiceRegistry private constructor(
                 }
             }
             val registry = DecisionServiceRegistry(
-                services = Collections.unmodifiableMap(LinkedHashMap(services)),
+                services = services.toMap(),
                 snapshots = java.util.List.copyOf(services.values.map { it.metadata() }),
                 decisionFamily = decisionFamily.withDefault(candidateNames),
                 classificationFamily = classificationFamily.withDefault(candidateNames),
@@ -279,7 +278,7 @@ class DecisionServiceRegistry private constructor(
                     )
                 }
             }
-            return Collections.unmodifiableMap(capabilities)
+            return capabilities.toMap()
         }
 
         /**
@@ -375,7 +374,7 @@ class DecisionServiceRegistry private constructor(
                 type = type,
                 eligible = java.util.List.copyOf(eligible),
                 providerModels = providerModels,
-                roles = Collections.unmodifiableMap(roles),
+                roles = roles.toMap(),
                 explicitDefault = explicitDefault,
                 defaultState = DefaultState.Unresolved(Reason.NO_DEFAULT),
             )
