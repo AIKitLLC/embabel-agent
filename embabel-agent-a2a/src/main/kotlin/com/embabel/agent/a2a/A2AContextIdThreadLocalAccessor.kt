@@ -18,6 +18,7 @@ package com.embabel.agent.a2a
 import io.micrometer.context.ThreadLocalAccessor
 import io.opentelemetry.context.Context
 import java.util.ArrayDeque
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Carries the A2A session contextId across thread hops made through Micrometer context propagation.
@@ -59,11 +60,11 @@ class A2AContextIdThreadLocalAccessor : ThreadLocalAccessor<String> {
     override fun getValue(): String? = currentContextId()
 
     override fun setValue(value: String) {
-        propagated.get().push(value)
+        stack().push(value)
     }
 
     override fun setValue() {
-        propagated.get().push(NONE)
+        stack().push(NONE)
     }
 
     override fun restore(previousValue: String) = pop()
@@ -78,7 +79,16 @@ class A2AContextIdThreadLocalAccessor : ThreadLocalAccessor<String> {
         /** Marks "the caller had no contextId"; [ArrayDeque] does not accept null. */
         private const val NONE = ""
 
-        private val propagated: ThreadLocal<ArrayDeque<String>> = ThreadLocal.withInitial { ArrayDeque() }
+        /**
+         * Per-thread stacks keyed by the owning thread. Entries exist only while a contextId is
+         * pushed on that thread and are removed as soon as the stack drains, so a pooled thread
+         * never keeps a contextId from an earlier task.
+         */
+        private val propagated = ConcurrentHashMap<Thread, ArrayDeque<String>>()
+
+        /** Lazily creates the current thread's stack; its entry is removed again once it drains. */
+        private fun stack(): ArrayDeque<String> =
+            propagated.computeIfAbsent(Thread.currentThread()) { ArrayDeque() }
 
         /**
          * The A2A contextId for the current thread.
@@ -89,7 +99,7 @@ class A2AContextIdThreadLocalAccessor : ThreadLocalAccessor<String> {
          */
         fun currentContextId(): String? =
             Context.current().get(A2A_CONTEXT_ID_KEY)
-                ?: propagated.get().peekFirst()?.takeIf { it != NONE }
+                ?: propagated[Thread.currentThread()]?.peekFirst()?.takeIf { it != NONE }
 
         /**
          * Called by the A2A request handler before running the agent; always paired with [pop] in `finally`.
@@ -98,12 +108,13 @@ class A2AContextIdThreadLocalAccessor : ThreadLocalAccessor<String> {
          * whenever a span starts, the bridge replaces the OTel Context and keeps only the span and baggage,
          * so any other value stored there is lost.
          */
-        internal fun push(contextId: String) = propagated.get().push(contextId)
+        internal fun push(contextId: String) = stack().push(contextId)
 
         internal fun pop() {
-            val stack = propagated.get()
+            val thread = Thread.currentThread()
+            val stack = propagated[thread] ?: return
             stack.pollFirst()
-            if (stack.isEmpty()) propagated.remove()
+            if (stack.isEmpty()) propagated.remove(thread, stack)
         }
     }
 }
