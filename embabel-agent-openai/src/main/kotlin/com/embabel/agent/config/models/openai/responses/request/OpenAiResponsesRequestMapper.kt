@@ -71,6 +71,8 @@ internal object OpenAiResponsesRequestMapper {
             builder.replaceAdditionalHeaders(name, value)
         }
         previousResponseIdOf(options, defaultOptions)?.let(builder::previousResponseId)
+        promptCacheKeyOf(options, defaultOptions)?.let(builder::promptCacheKey)
+        promptCacheRetentionOf(options, defaultOptions)?.let(builder::promptCacheRetention)
         val requestStore = (options as? OpenAiChatOptions)?.extraBody?.get(OpenAiResponsesOptions.STORE)
         val store = (requestStore?.takeIf { it is Boolean }
             ?: defaultOptions.extraBody?.get(OpenAiResponsesOptions.STORE)) as? Boolean
@@ -96,6 +98,35 @@ internal object OpenAiResponsesRequestMapper {
             ?: defaultOptions.extraBody?.get(OpenAiResponsesOptions.PREVIOUS_RESPONSE_ID))
             ?.toString()
             ?.takeIf { it.isNotBlank() }
+
+    /**
+     * Returns the prompt cache routing key, preferring request options over configured defaults
+     * and ignoring blank values.
+     */
+    private fun promptCacheKeyOf(options: ChatOptions?, defaultOptions: OpenAiChatOptions): String? =
+        (options as? OpenAiChatOptions)?.promptCacheKey?.takeIf { it.isNotBlank() }
+            ?: defaultOptions.promptCacheKey?.takeIf { it.isNotBlank() }
+
+    /**
+     * Returns the prompt cache retention policy, preferring request options over configured defaults
+     * and ignoring blank values.
+     */
+    private fun promptCacheRetentionOf(
+        options: ChatOptions?,
+        defaultOptions: OpenAiChatOptions,
+    ): ResponseCreateParams.PromptCacheRetention? =
+        toPromptCacheRetention(
+            (options as? OpenAiChatOptions)?.extraBody?.get(OpenAiResponsesOptions.PROMPT_CACHE_RETENTION)
+        ) ?: toPromptCacheRetention(defaultOptions.extraBody?.get(OpenAiResponsesOptions.PROMPT_CACHE_RETENTION))
+
+    private fun toPromptCacheRetention(raw: Any?): ResponseCreateParams.PromptCacheRetention? =
+        when (raw) {
+            null -> null
+            is ResponseCreateParams.PromptCacheRetention -> raw
+            else -> raw.toString().trim().takeIf { it.isNotEmpty() }?.let {
+                ResponseCreateParams.PromptCacheRetention.of(it)
+            }
+        }
 
     /**
      * Since #1857 the provider converters stamp the configured model themselves, so a request built

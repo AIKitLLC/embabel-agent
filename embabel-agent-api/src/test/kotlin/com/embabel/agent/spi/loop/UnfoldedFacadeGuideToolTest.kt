@@ -333,15 +333,12 @@ class UnfoldedFacadeGuideToolTest {
     }
 
     /**
-     * A gap in the loop, left for a later fix.
-     *
-     * The loop drops a new tool whose name is already in the tool list.
-     * It does not check new tools against each other.
+     * The loop deduplicates new tools both against existing tools and against each other.
      * Here the facade has an inner tool `audit_log`, and another strategy in the chain
-     * adds its own `audit_log` in the same step. Both are sent.
+     * adds its own `audit_log` in the same step. Only one `audit_log` is sent.
      */
     @Test
-    fun `without a guide, two new tools with the same name are also both sent`() {
+    fun `without a guide, two new tools with the same name are deduplicated`() {
         val facadeWithAuditLog = UnfoldingTool.of(
             name = "reference_docs",
             description = "Search the user's documents",
@@ -371,7 +368,7 @@ class UnfoldedFacadeGuideToolTest {
         )
 
         // Call 1 is the first call after the unfold.
-        assertEquals(2, sender.toolsSent[1].count { it == "audit_log" }, sender.toolsSent[1].toString())
+        assertEquals(1, sender.toolsSent[1].count { it == "audit_log" }, sender.toolsSent[1].toString())
     }
 
     // --- Costs of the guide -------------------------------------------------------

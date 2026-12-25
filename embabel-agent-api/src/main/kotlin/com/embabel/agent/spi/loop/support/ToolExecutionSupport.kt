@@ -23,8 +23,11 @@ import com.embabel.agent.api.tool.callback.ToolCallInspector
 import com.embabel.agent.spi.loop.ToolCallResult
 import com.embabel.agent.spi.loop.ToolInjectionContext
 import com.embabel.agent.spi.loop.ToolInjectionStrategy
+import com.embabel.chat.AssistantMessageWithToolCalls
 import com.embabel.chat.Message
+import com.embabel.chat.MessageRole
 import com.embabel.chat.ToolCall
+import com.embabel.chat.ToolResultMessage
 import org.slf4j.Logger
 import tools.jackson.databind.ObjectMapper
 
@@ -111,8 +114,11 @@ internal fun applyToolInjection(
 
     val existingNames = availableTools.map { it.definition.name }.toSet()
     val additions = injection.toolsToAdd
+        .asSequence()
         .map { toolDecorator?.invoke(it) ?: it }
         .filter { it.definition.name !in existingNames }
+        .distinctBy { it.definition.name }
+        .toList()
     if (injection.toolsToAdd.isNotEmpty() && additions.isEmpty()) {
         logger?.debug(
             "All {} tools already present after {}, skipping",
@@ -120,7 +126,8 @@ internal fun applyToolInjection(
             toolCall.name,
         )
     }
-    availableTools.addAll(additions)
+    // Sort additions deterministically while appending after existing tools so the KV-prefix stays intact.
+    availableTools.addAll(additions.sortedBy { it.definition.name })
     injectedTools?.addAll(additions)
     if (additions.isNotEmpty()) {
         logger?.info(
@@ -144,5 +151,160 @@ private fun deserializeToolResult(
     } catch (e: Exception) {
         logger?.debug("Could not deserialize tool result as JSON: {}", e.message)
         null
+    }
+}
+
+/**
+ * Deduplicates tools by [Tool.Definition.name] (preserving the first occurrence) and sorts them
+ * canonically by name so identical tool sets always serialize in identical order for KV-prefix caching.
+ */
+internal fun canonicalizeTools(tools: List<Tool>): MutableList<Tool> =
+    tools.distinctBy { it.definition.name }
+        .sortedBy { it.definition.name }
+        .toMutableList()
+
+internal data class ToolDefinitionSnapshot(
+    val name: String,
+    val description: String,
+    val inputSchemaJson: String,
+) {
+    companion object {
+        fun from(tool: Tool): ToolDefinitionSnapshot = ToolDefinitionSnapshot(
+            name = tool.definition.name,
+            description = tool.definition.description,
+            inputSchemaJson = tool.definition.inputSchema.toJsonSchema(),
+        )
+    }
+}
+
+internal data class MessagePrefixSnapshot(
+    val role: MessageRole,
+    val content: String,
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+    val toolName: String? = null,
+) {
+    companion object {
+        fun from(message: Message): MessagePrefixSnapshot = MessagePrefixSnapshot(
+            role = message.role,
+            content = message.content,
+            toolCalls = (message as? AssistantMessageWithToolCalls)?.toolCalls ?: emptyList(),
+            toolCallId = (message as? ToolResultMessage)?.toolCallId,
+            toolName = (message as? ToolResultMessage)?.toolName,
+        )
+    }
+}
+
+/**
+ * Guards KV-prefix stability across iterations of a tool loop.
+ *
+ * - Enforces that surviving tools keep their exact prior prefix order (with any newly injected
+ *   tools placed strictly after them in canonical order).
+ * - Detects and warns if a surviving tool's definition/schema mutates mid-loop.
+ * - Detects message-prefix breaks between iterations (distinguishing expected transformer
+ *   compaction from unexpected history mutation).
+ */
+internal class PrefixStabilityGuard(
+    private val logger: Logger,
+) {
+    private var previousTools: List<ToolDefinitionSnapshot> = emptyList()
+    private var previousMessages: List<MessagePrefixSnapshot> = emptyList()
+
+    var toolPrefixRepairs: Int = 0
+        private set
+    var toolSchemaMutations: Int = 0
+        private set
+    var unexpectedMessagePrefixBreaks: Int = 0
+        private set
+
+    fun guardToolPrefix(
+        availableTools: MutableList<Tool>,
+        removedNamesSinceLastCall: Set<String>,
+    ) {
+        if (previousTools.isEmpty()) return
+
+        val expectedSurvivingNames = previousTools
+            .map { it.name }
+            .filter { it !in removedNamesSinceLastCall }
+        val expectedSurvivingSet = expectedSurvivingNames.toSet()
+
+        val currentByName = linkedMapOf<String, Tool>()
+        for (tool in availableTools) {
+            currentByName.putIfAbsent(tool.definition.name, tool)
+        }
+
+        val currentNames = availableTools.map { it.definition.name }
+        val actualSurvivingNames = currentNames.filter { it in expectedSurvivingSet }
+        val expectedPrefixLength = expectedSurvivingNames.size
+        val survivingArePrefix = currentNames.size >= expectedPrefixLength &&
+            currentNames.subList(0, expectedPrefixLength) == expectedSurvivingNames
+
+        if (!survivingArePrefix && actualSurvivingNames.toSet() == expectedSurvivingSet) {
+            toolPrefixRepairs++
+            logger.warn(
+                "Tool prefix order changed mid-loop without removal (expected prefix {}, was {}); restoring prefix order to preserve KV cache",
+                expectedSurvivingNames,
+                currentNames,
+            )
+            val reordered = mutableListOf<Tool>()
+            for (name in expectedSurvivingNames) {
+                currentByName[name]?.let { reordered.add(it) }
+            }
+            availableTools
+                .asSequence()
+                .filter { it.definition.name !in expectedSurvivingSet }
+                .distinctBy { it.definition.name }
+                .sortedBy { it.definition.name }
+                .forEach { reordered.add(it) }
+            availableTools.clear()
+            availableTools.addAll(reordered)
+        }
+    }
+
+    fun recordAndVerifyBeforeCall(
+        messages: List<Message>,
+        tools: List<Tool>,
+        hasTransformers: Boolean,
+    ) {
+        val currentSnapshots = tools.map { ToolDefinitionSnapshot.from(it) }
+
+        if (previousTools.isNotEmpty()) {
+            val previousByName = previousTools.associateBy { it.name }
+            for (snapshot in currentSnapshots) {
+                val prev = previousByName[snapshot.name] ?: continue
+                if (prev != snapshot) {
+                    toolSchemaMutations++
+                    logger.warn(
+                        "Tool '{}' definition or input schema changed mid-loop, which invalidates provider KV prefix cache",
+                        snapshot.name,
+                    )
+                }
+            }
+        }
+
+        val messageSnapshots = messages.map { MessagePrefixSnapshot.from(it) }
+        if (previousMessages.isNotEmpty()) {
+            val prefixIntact = messageSnapshots.size >= previousMessages.size &&
+                previousMessages.indices.all { i -> messageSnapshots[i] == previousMessages[i] }
+            if (!prefixIntact) {
+                if (hasTransformers) {
+                    logger.debug(
+                        "Message prefix changed before LLM call (previous={}, current={}) via ToolLoopTransformer",
+                        previousMessages.size,
+                        messageSnapshots.size,
+                    )
+                } else {
+                    unexpectedMessagePrefixBreaks++
+                    logger.warn(
+                        "Message prefix changed mid-loop without ToolLoopTransformer (previous={}, current={}); KV cache invalidated",
+                        previousMessages.size,
+                        messageSnapshots.size,
+                    )
+                }
+            }
+        }
+
+        previousTools = currentSnapshots
+        previousMessages = messageSnapshots
     }
 }

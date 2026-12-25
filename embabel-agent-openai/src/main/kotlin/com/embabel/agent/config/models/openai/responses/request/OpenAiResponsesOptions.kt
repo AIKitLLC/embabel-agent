@@ -24,4 +24,7 @@ object OpenAiResponsesOptions {
 
     /** Boolean key in [OpenAiChatOptions.extraBody] controlling response storage. */
     const val STORE = "store"
+
+    /** String key in [OpenAiChatOptions.extraBody] controlling `prompt_cache_retention` (`in_memory` or `24h`). */
+    const val PROMPT_CACHE_RETENTION = "prompt_cache_retention"
 }

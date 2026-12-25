@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 package com.embabel.agent.openai.converters
+import com.embabel.agent.openai.applyOpenAiPromptCaching
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.OptionsConverter
 import com.embabel.common.util.loggerFor
@@ -153,6 +154,8 @@ class CapabilityAwareOpenAiOptionsConverter(
         if (capabilities.supportsFrequencyPenalty) {
             builder.frequencyPenalty(options.frequencyPenalty)
         }
+
+        applyOpenAiPromptCaching(builder, options)
 
         return builder.build()
     }

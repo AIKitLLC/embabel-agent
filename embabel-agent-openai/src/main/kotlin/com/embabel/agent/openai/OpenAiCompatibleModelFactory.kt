@@ -1014,5 +1014,6 @@ object OpenAiChatOptionsConverter : OptionsConverter {
             .presencePenalty(options.presencePenalty)
             .frequencyPenalty(options.frequencyPenalty)
             //.streamUsage(true)  additional feature note
+            .apply { applyOpenAiPromptCaching(this, options) }
             .build()
 }

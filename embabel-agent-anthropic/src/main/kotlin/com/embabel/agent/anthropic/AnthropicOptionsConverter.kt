@@ -22,9 +22,12 @@ import com.anthropic.models.messages.ThinkingConfigParam
 import com.embabel.chat.MessageRole
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.OptionsConverter
+import com.embabel.common.ai.model.PromptCacheRetention
 import com.embabel.common.ai.model.ReasoningEffort
+import com.embabel.common.ai.model.getPromptCache
 import org.springframework.ai.anthropic.AnthropicCacheOptions
 import org.springframework.ai.anthropic.AnthropicCacheStrategy
+import org.springframework.ai.anthropic.AnthropicCacheTtl
 import org.springframework.ai.anthropic.AnthropicChatOptions
 import org.springframework.ai.chat.prompt.ChatOptions
 import org.springframework.ai.chat.messages.MessageType
@@ -128,22 +131,36 @@ object AnthropicOptionsConverter : OptionsConverter {
                 }
             }
 
-        // Apply Anthropic caching if configured
-        options.getAnthropicCaching()?.let { caching ->
+        // Apply Anthropic caching if configured (provider-specific config takes precedence over portable)
+        resolveCachingConfig(options)?.let { caching ->
             val strategy = resolveStrategy(caching)
             logger.debug("Applying Anthropic caching: config={}, strategy={}", caching, strategy)
 
             val cacheOptionsBuilder = AnthropicCacheOptions.builder()
                 .strategy(strategy)
+                .multiBlockSystemCaching(caching.multiBlockSystemCaching)
+                .cacheToolResults(caching.cacheToolResults)
+
+            caching.defaultTtl?.let { defaultTtl ->
+                MessageType.entries.forEach { messageType ->
+                    cacheOptionsBuilder.messageTypeTtl(messageType, defaultTtl)
+                }
+            }
 
             // Apply message type minimum content lengths
             caching.messageTypeMinContentLengths.forEach { (role, minLength) ->
                 cacheOptionsBuilder.messageTypeMinContentLength(toMessageType(role), minLength)
             }
+            caching.toolResultMinContentLength?.let { minLength ->
+                cacheOptionsBuilder.messageTypeMinContentLength(MessageType.TOOL, minLength)
+            }
 
-            // Apply message type TTLs
+            // Apply message type TTLs (overriding defaultTtl if set)
             caching.messageTypeTtls.forEach { (role, ttl) ->
                 cacheOptionsBuilder.messageTypeTtl(toMessageType(role), ttl)
+            }
+            caching.toolResultTtl?.let { ttl ->
+                cacheOptionsBuilder.messageTypeTtl(MessageType.TOOL, ttl)
             }
 
             builder.cacheOptions(cacheOptionsBuilder.build())
@@ -207,11 +224,22 @@ object AnthropicOptionsConverter : OptionsConverter {
         return if (budget > 0) budget else null
     }
 
+    private fun resolveCachingConfig(options: LlmOptions): AnthropicCachingConfig? {
+        options.getAnthropicCaching()?.let { return it }
+        val portable = options.getPromptCache()?.takeIf { it.enabled } ?: return null
+        val ttl = when (portable.retention) {
+            PromptCacheRetention.DEFAULT -> null
+            PromptCacheRetention.IN_MEMORY -> AnthropicCacheTtl.FIVE_MINUTES
+            PromptCacheRetention.EXTENDED -> AnthropicCacheTtl.ONE_HOUR
+        }
+        return AnthropicCachingConfig.auto(ttl)
+    }
+
     /**
      * Resolve Anthropic cache strategy from caching configuration.
      *
      * Strategy selection follows this priority:
-     * 1. CONVERSATION_HISTORY - if conversation caching enabled
+     * 1. CONVERSATION_HISTORY - if conversation caching or tool-result caching is enabled
      * 2. SYSTEM_AND_TOOLS - if both system and tools enabled
      * 3. SYSTEM_ONLY - if only system enabled
      * 4. TOOLS_ONLY - if only tools enabled
@@ -219,7 +247,7 @@ object AnthropicOptionsConverter : OptionsConverter {
      */
     private fun resolveStrategy(config: AnthropicCachingConfig): AnthropicCacheStrategy {
         return when {
-            config.conversationHistory -> AnthropicCacheStrategy.CONVERSATION_HISTORY
+            config.conversationHistory || config.cacheToolResults -> AnthropicCacheStrategy.CONVERSATION_HISTORY
             config.systemPrompt && config.tools -> AnthropicCacheStrategy.SYSTEM_AND_TOOLS
             config.systemPrompt -> AnthropicCacheStrategy.SYSTEM_ONLY
             config.tools -> AnthropicCacheStrategy.TOOLS_ONLY
