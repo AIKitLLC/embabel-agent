@@ -18,6 +18,7 @@ package com.embabel.agent.anthropic
 import com.embabel.chat.MessageRole
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.spi.InternalExtensionApi
+import kotlin.jvm.internal.DefaultConstructorMarker
 import org.springframework.ai.anthropic.AnthropicCacheTtl
 
 /**
@@ -72,6 +73,83 @@ data class AnthropicCachingConfig(
     var toolResultMinContentLength: Int? = null,
     var toolResultTtl: AnthropicCacheTtl? = null,
 ) {
+    /**
+     * Source and binary compatibility: the five-argument constructor callers written before the
+     * auto-breakpoint and tool-result caching fields link to.
+     */
+    constructor(
+        systemPrompt: Boolean,
+        tools: Boolean,
+        conversationHistory: Boolean,
+        messageTypeMinContentLengths: MutableMap<MessageRole, Int>,
+        messageTypeTtls: MutableMap<MessageRole, AnthropicCacheTtl>,
+    ) : this(
+        systemPrompt = systemPrompt,
+        tools = tools,
+        conversationHistory = conversationHistory,
+        messageTypeMinContentLengths = messageTypeMinContentLengths,
+        messageTypeTtls = messageTypeTtls,
+        cacheToolResults = false,
+        multiBlockSystemCaching = false,
+        defaultTtl = null,
+        toolResultMinContentLength = null,
+        toolResultTtl = null,
+    )
+
+    /**
+     * Binary compatibility: the synthetic `$default` constructor Kotlin callers compiled before
+     * the extended caching fields link to when leaving arguments out.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    @Deprecated("Binary compatibility only", level = DeprecationLevel.HIDDEN)
+    constructor(
+        systemPrompt: Boolean,
+        tools: Boolean,
+        conversationHistory: Boolean,
+        messageTypeMinContentLengths: MutableMap<MessageRole, Int>?,
+        messageTypeTtls: MutableMap<MessageRole, AnthropicCacheTtl>?,
+        mask: Int,
+        marker: DefaultConstructorMarker?,
+    ) : this(
+        systemPrompt = if (mask and (1 shl 0) != 0) false else systemPrompt,
+        tools = if (mask and (1 shl 1) != 0) false else tools,
+        conversationHistory = if (mask and (1 shl 2) != 0) false else conversationHistory,
+        messageTypeMinContentLengths = if (mask and (1 shl 3) != 0 || messageTypeMinContentLengths == null) {
+            mutableMapOf()
+        } else {
+            messageTypeMinContentLengths
+        },
+        messageTypeTtls = if (mask and (1 shl 4) != 0 || messageTypeTtls == null) {
+            mutableMapOf()
+        } else {
+            messageTypeTtls
+        },
+    )
+
+    /**
+     * Source and binary compatibility: the five-argument `copy` that Java and positional Kotlin
+     * callers written before the extended caching fields call, preserving the newer fields.
+     */
+    @Deprecated("Use the copy that takes the extended caching fields, or named arguments")
+    fun copy(
+        systemPrompt: Boolean,
+        tools: Boolean,
+        conversationHistory: Boolean,
+        messageTypeMinContentLengths: MutableMap<MessageRole, Int>,
+        messageTypeTtls: MutableMap<MessageRole, AnthropicCacheTtl>,
+    ): AnthropicCachingConfig = copy(
+        systemPrompt = systemPrompt,
+        tools = tools,
+        conversationHistory = conversationHistory,
+        messageTypeMinContentLengths = messageTypeMinContentLengths,
+        messageTypeTtls = messageTypeTtls,
+        cacheToolResults = cacheToolResults,
+        multiBlockSystemCaching = multiBlockSystemCaching,
+        defaultTtl = defaultTtl,
+        toolResultMinContentLength = toolResultMinContentLength,
+        toolResultTtl = toolResultTtl,
+    )
+
     /**
      * Set minimum content length for a message type to be eligible for caching.
      */
@@ -131,6 +209,48 @@ data class AnthropicCachingConfig(
     }
 
     companion object {
+        /**
+         * Binary compatibility: the `copy$default` that Kotlin callers compiled before the extended
+         * caching fields link to. Bit `i` of [mask] set means argument `i` was omitted, so [self]'s
+         * value is kept.
+         */
+        @Suppress("UNUSED_PARAMETER")
+        @JvmStatic
+        @JvmName("copy\$default")
+        @Deprecated("Binary compatibility only", level = DeprecationLevel.HIDDEN)
+        fun copyDefault(
+            self: AnthropicCachingConfig,
+            systemPrompt: Boolean,
+            tools: Boolean,
+            conversationHistory: Boolean,
+            messageTypeMinContentLengths: MutableMap<MessageRole, Int>?,
+            messageTypeTtls: MutableMap<MessageRole, AnthropicCacheTtl>?,
+            mask: Int,
+            marker: Any?,
+        ): AnthropicCachingConfig {
+            fun omitted(i: Int) = mask and (1 shl i) != 0
+            return self.copy(
+                systemPrompt = if (omitted(0)) self.systemPrompt else systemPrompt,
+                tools = if (omitted(1)) self.tools else tools,
+                conversationHistory = if (omitted(2)) self.conversationHistory else conversationHistory,
+                messageTypeMinContentLengths = if (omitted(3)) {
+                    self.messageTypeMinContentLengths
+                } else {
+                    messageTypeMinContentLengths ?: mutableMapOf()
+                },
+                messageTypeTtls = if (omitted(4)) {
+                    self.messageTypeTtls
+                } else {
+                    messageTypeTtls ?: mutableMapOf()
+                },
+                cacheToolResults = self.cacheToolResults,
+                multiBlockSystemCaching = self.multiBlockSystemCaching,
+                defaultTtl = self.defaultTtl,
+                toolResultMinContentLength = self.toolResultMinContentLength,
+                toolResultTtl = self.toolResultTtl,
+            )
+        }
+
         /**
          * Recommended agentic/tool-loop auto-breakpoint preset: caches system prompt,
          * tool definitions, conversation history, tool results, and multi-block system prefixes.

@@ -30,6 +30,7 @@ import com.embabel.common.ai.model.withPromptCacheRetention
 import com.embabel.common.ai.model.withPromptCaching
 import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertDoesNotThrow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -131,6 +132,60 @@ class AnthropicPromptCacheTest {
             ) as AnthropicChatOptions
             assertEquals(AnthropicCacheStrategy.SYSTEM_ONLY, convertedOverride.cacheOptions?.strategy)
             assertFalse(convertedOverride.cacheOptions?.isCacheToolResults == true)
+        }
+    }
+
+    @Nested
+    inner class BinaryCompatibilityTests {
+
+        private val legacyParams = arrayOf(
+            java.lang.Boolean.TYPE,
+            java.lang.Boolean.TYPE,
+            java.lang.Boolean.TYPE,
+            MutableMap::class.java,
+            MutableMap::class.java,
+        )
+        private val defaultsMarker = arrayOf(
+            Integer.TYPE,
+            Class.forName("kotlin.jvm.internal.DefaultConstructorMarker"),
+        )
+
+        @Test
+        fun `legacy five-arg constructor and synthetic default constructor exist and apply defaults`() {
+            val fiveArg = assertDoesNotThrow<java.lang.reflect.Constructor<AnthropicCachingConfig>> {
+                AnthropicCachingConfig::class.java.getConstructor(*legacyParams)
+            }
+            val direct = fiveArg.newInstance(true, false, true, mutableMapOf<MessageRole, Int>(), mutableMapOf<MessageRole, AnthropicCacheTtl>())
+            assertEquals(AnthropicCachingConfig(systemPrompt = true, conversationHistory = true), direct)
+
+            val withDefaults = AnthropicCachingConfig::class.java.getConstructor(*legacyParams, *defaultsMarker)
+            val onlySystemSetMask = ((1 shl legacyParams.size) - 1) and (1 shl 0).inv()
+            val defaulted = withDefaults.newInstance(true, false, false, null, null, onlySystemSetMask, null)
+            assertEquals(AnthropicCachingConfig(systemPrompt = true), defaulted)
+        }
+
+        @Test
+        @Suppress("DEPRECATION")
+        fun `legacy five-arg copy and copy default preserve extended caching fields`() {
+            assertDoesNotThrow { AnthropicCachingConfig::class.java.getMethod("copy", *legacyParams) }
+            val copyDefault = AnthropicCachingConfig::class.java.getMethod(
+                "copy\$default",
+                AnthropicCachingConfig::class.java,
+                *legacyParams,
+                Integer.TYPE,
+                Any::class.java,
+            )
+
+            val original = AnthropicCachingConfig.auto(AnthropicCacheTtl.ONE_HOUR)
+            val onlyToolsChangedMask = ((1 shl legacyParams.size) - 1) and (1 shl 1).inv()
+            val viaDefault = copyDefault.invoke(null, original, false, false, false, null, null, onlyToolsChangedMask, null) as AnthropicCachingConfig
+            assertEquals(original.copy(tools = false), viaDefault)
+            assertTrue(viaDefault.cacheToolResults)
+            assertTrue(viaDefault.multiBlockSystemCaching)
+            assertEquals(AnthropicCacheTtl.ONE_HOUR, viaDefault.defaultTtl)
+
+            val positional = original.copy(true, false, true, mutableMapOf(), mutableMapOf())
+            assertEquals(original.copy(tools = false), positional)
         }
     }
 
