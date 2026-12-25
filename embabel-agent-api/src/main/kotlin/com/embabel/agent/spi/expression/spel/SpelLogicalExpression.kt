@@ -20,18 +20,28 @@ import com.embabel.agent.core.expression.LogicalExpression
 import com.embabel.common.util.loggerFor
 import com.embabel.plan.common.condition.ConditionDetermination
 import org.slf4j.event.Level
+import org.springframework.expression.Expression
 import org.springframework.expression.ExpressionParser
 import org.springframework.context.expression.MapAccessor
 import org.springframework.expression.spel.SpelEvaluationException
 import org.springframework.expression.spel.SpelMessage
 import org.springframework.expression.spel.standard.SpelExpressionParser
 import org.springframework.expression.spel.support.StandardEvaluationContext
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Matches variable references that are not preceded by a dot or '#' character and are
+ * followed by a property access, whitespace, or a comparison/assignment operator.
+ * Compiled once at class-load time rather than on every evaluation.
+ */
+private val variableReferencePattern =
+    Regex("(?<![.#])\\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\\.|\\s|[><=!])")
+
+private const val MAX_CACHED_EXPRESSIONS = 1024
 
 internal class SpelLogicalExpression(
     private val expression: String,
 ) : LogicalExpression {
-
-    private val logger = loggerFor<SpelLogicalExpression>()
 
     override fun evaluate(blackboard: Blackboard): ConditionDetermination {
         return try {
@@ -48,11 +58,9 @@ internal class SpelLogicalExpression(
 
             val context = StandardEvaluationContext()
             // Allow dot-notation property access on Map objects (e.g., DynamicType payloads)
-            context.addPropertyAccessor(MapAccessor())
-            // Add each entry as a variable to the context
-            model.forEach { (key, value) ->
-                context.setVariable(key, value)
-            }
+            context.addPropertyAccessor(mapAccessor)
+            // Add all entries as variables to the context in a single copy
+            context.setVariables(model)
 
             // Prefix variables with # in SpEL, so convert expression
             // Only replace the first identifier if it's a variable we know about
@@ -62,7 +70,7 @@ internal class SpelLogicalExpression(
             var hasMissingVariable = false
             val spelExpression = if (!expression.startsWith("#")) {
                 // Find variable references that are not preceded by a dot (property access)
-                expression.replace(Regex("(?<![.#])\\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\\.|\\s|[><=!])")) { matchResult ->
+                expression.replace(variableReferencePattern) { matchResult ->
                     val varName = matchResult.value
                     // Check if this is a variable name we have in the model
                     if (model.containsKey(varName)) {
@@ -89,7 +97,7 @@ internal class SpelLogicalExpression(
                 return ConditionDetermination.FALSE
             }
 
-            when (val result = parser.parseExpression(spelExpression).getValue(context)) {
+            when (val result = parse(spelExpression).getValue(context)) {
                 is Boolean -> if (result) ConditionDetermination.TRUE else ConditionDetermination.FALSE
                 null -> ConditionDetermination.UNKNOWN
                 else -> ConditionDetermination.UNKNOWN
@@ -123,6 +131,30 @@ internal class SpelLogicalExpression(
     }
 
     companion object {
+        private val logger = loggerFor<SpelLogicalExpression>()
+
         private val parser: ExpressionParser = SpelExpressionParser()
+
+        /**
+         * Stateless and thread-safe, so a single instance can be shared across evaluations.
+         */
+        private val mapAccessor = MapAccessor()
+
+        /**
+         * Parsed SpEL expressions are immutable and safe to evaluate concurrently against
+         * different evaluation contexts, so they can be reused instead of re-parsed per call.
+         * The cache is bounded: past the cap, expressions are parsed without being cached
+         * rather than evicting entries (eviction would thrash on hot paths).
+         */
+        private val parsedExpressions = ConcurrentHashMap<String, Expression>(64)
+
+        private fun parse(spelExpression: String): Expression {
+            parsedExpressions[spelExpression]?.let { return it }
+            val parsed = parser.parseExpression(spelExpression)
+            if (parsedExpressions.size < MAX_CACHED_EXPRESSIONS) {
+                parsedExpressions.putIfAbsent(spelExpression, parsed)?.let { return it }
+            }
+            return parsed
+        }
     }
 }
