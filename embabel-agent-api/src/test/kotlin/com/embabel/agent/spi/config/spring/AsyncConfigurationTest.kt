@@ -304,6 +304,31 @@ class AsyncConfigurationTest {
 
             assertThat(threadName).startsWith("embabel-platform-")
         }
+
+        @Test
+        fun `platform executor should run each task on a fresh platform thread`() {
+            val config = createConfig(appUsesVirtual = false, override = false)
+            try {
+                val asyncer = config.asyncer(emptyAppExecutor())
+
+                val threadNames = (1..3).map {
+                    asyncer.async {
+                        Thread.currentThread().let { thread ->
+                            assertThat(thread.isVirtual).isFalse()
+                            thread.name
+                        }
+                    }.get(5, TimeUnit.SECONDS)
+                }
+
+                assertThat(threadNames).allMatch { it.startsWith("embabel-platform-") }
+                assertThat(threadNames).doesNotHaveDuplicates()
+                println(
+                    "[JAVA_BENCH] platform-executor: threadPerTask=true distinctThreads=${threadNames.distinct().size} names=$threadNames"
+                )
+            } finally {
+                config.shutdownOwnedExecutor()
+            }
+        }
     }
 
     // ==================== Helper Methods ====================
