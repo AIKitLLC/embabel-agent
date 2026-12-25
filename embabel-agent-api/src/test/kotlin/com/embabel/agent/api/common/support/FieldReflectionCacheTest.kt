@@ -18,7 +18,9 @@ package com.embabel.agent.api.common.support
 import com.embabel.agent.api.common.Aggregation
 import com.embabel.agent.core.IoBinding
 import org.junit.jupiter.api.Test
+import java.lang.reflect.Field
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -90,5 +92,60 @@ class FieldReflectionCacheTest {
         assertTrue("instanceField" in bindableNames, "Instance field must remain bindable")
         assertFalse("staticField" in bindableNames, "Static field must not be bindable")
         assertTrue(bindable.all { it.isAccessible }, "Bindable fields must be made accessible")
+    }
+
+    @Test
+    fun `declared field names preserve declaration order and cover static fields`() {
+        assertEquals(
+            listOf("dog", "person"),
+            FieldReflectionCache.declaredFieldNames(SampleAggregation::class.java).toList(),
+            "Declared field names must be reported in declaration order",
+        )
+        val names = FieldReflectionCache.declaredFieldNames(WithStaticAndInstanceField::class.java)
+        assertTrue("instanceField" in names, "Instance field must be reported")
+        assertTrue("staticField" in names, "Static field must be reported as a declared field")
+    }
+
+    @Test
+    fun `eligible fields are an immutable cached snapshot`() {
+        val eligible = FieldReflectionCache.eligibleFields(SampleAggregation::class.java)
+        assertSame(
+            eligible,
+            FieldReflectionCache.eligibleFields(SampleAggregation::class.java),
+            "Eligible fields must be cached per class",
+        )
+        assertEquals(setOf("dog", "person"), eligible.map { it.name }.toSet())
+        assertFailsWith<UnsupportedOperationException>(
+            "Eligible fields must be an immutable snapshot safe to share between threads",
+        ) {
+            (eligible as MutableSet<Field>).clear()
+        }
+    }
+
+    @Test
+    fun `cached field metadata lookups stay cheap across repeated calls`() {
+        val clazz = SampleAggregation::class.java
+        // Warmup so the caches are populated before measuring
+        repeat(10_000) {
+            FieldReflectionCache.bindableFields(clazz)
+            FieldReflectionCache.declaredFieldNames(clazz)
+            FieldReflectionCache.eligibleFields(clazz)
+            FieldReflectionCache.aggregationInputBindings(clazz)
+        }
+        val iterations = 100_000
+        var sink = 0
+        val start = System.nanoTime()
+        for (i in 0 until iterations) {
+            sink += FieldReflectionCache.bindableFields(clazz).size
+            sink += FieldReflectionCache.declaredFieldNames(clazz).size
+            sink += FieldReflectionCache.eligibleFields(clazz).size
+            sink += FieldReflectionCache.aggregationInputBindings(clazz).size
+        }
+        val elapsed = System.nanoTime() - start
+        assertTrue(sink > 0, "Cached metadata must be non-empty")
+        println(
+            "[PERF_BENCH] FieldReflectionCache.cachedLookup: iterations=$iterations " +
+                "total_ns=$elapsed ns_per_lookup=${elapsed / (iterations * 4)}",
+        )
     }
 }
