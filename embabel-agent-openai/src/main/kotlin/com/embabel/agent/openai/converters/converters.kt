@@ -154,6 +154,8 @@ class CapabilityAwareOpenAiOptionsConverter(
             builder.frequencyPenalty(options.frequencyPenalty)
         }
 
+        applyOpenAiPromptCaching(builder, options)
+
         return builder.build()
     }
 

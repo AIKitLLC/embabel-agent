@@ -91,12 +91,24 @@ internal open class DefaultToolLoop(
     ): ToolLoopResult<O> {
         val state = LoopState(
             conversationHistory = initialMessages.toMutableList(),
-            availableTools = initialTools.toMutableList(),
+            availableTools = canonicalizeTools(initialTools),
         )
+        val prefixGuard = PrefixStabilityGuard(logger)
+        var trackedRemovedCount = 0
 
         while (state.iterations < maxIterations) {
             state.iterations++
             logger.debug("Tool loop iteration {} with {} available tools", state.iterations, state.availableTools.size)
+
+            val removedSinceLastCall = if (state.removedTools.size > trackedRemovedCount) {
+                state.removedTools.subList(trackedRemovedCount, state.removedTools.size)
+                    .map { it.definition.name }
+                    .toSet()
+            } else {
+                emptySet()
+            }
+            trackedRemovedCount = state.removedTools.size
+            prefixGuard.guardToolPrefix(state.availableTools, removedSinceLastCall)
 
             /* -------------------------------------------------
              * Apply beforeLlmCall callbacks - START
@@ -116,7 +128,15 @@ internal open class DefaultToolLoop(
              * Apply beforeLlmCall callbacks - END
              * ------------------------------------------------- */
 
-            val callResult = llmMessageSender.call(state.conversationHistory, state.availableTools)
+            val messagesSnapshot = state.conversationHistory.toList()
+            val toolsSnapshot = state.availableTools.toList()
+            prefixGuard.recordAndVerifyBeforeCall(
+                messages = messagesSnapshot,
+                tools = toolsSnapshot,
+                hasTransformers = toolLoopTransformers.isNotEmpty(),
+            )
+
+            val callResult = llmMessageSender.call(messagesSnapshot, toolsSnapshot)
             accumulateUsage(callResult.usage, state)
             // Mirror accumulateUsage: collect thinking blocks from each iteration in order.
             state.accumulatedThinkingBlocks.addAll(callResult.thinkingBlocks)

@@ -50,6 +50,15 @@ const val ANTHROPIC_CACHING_EXTENSION = "anthropic.caching"
  *                                     Messages shorter than this won't be cached.
  * @param messageTypeTtls Cache TTL (Time-To-Live) per message type.
  *                        Defaults to FIVE_MINUTES if not specified.
+ * @param cacheToolResults Place a cache breakpoint on the latest tool result block in multi-turn
+ *                         tool loops so prior tool outputs stay cached.
+ * @param multiBlockSystemCaching Split multi-part system prompts into separate blocks and cache
+ *                                all but the last (dynamic) block.
+ * @param defaultTtl Default TTL applied to all message types when not overridden in
+ *                   [messageTypeTtls] or [toolResultTtl].
+ * @param toolResultMinContentLength Minimum content length for tool result messages
+ *                                   (`MessageType.TOOL`) when [cacheToolResults] is enabled.
+ * @param toolResultTtl Cache TTL for tool result messages (`MessageType.TOOL`).
  */
 data class AnthropicCachingConfig(
     var systemPrompt: Boolean = false,
@@ -57,6 +66,11 @@ data class AnthropicCachingConfig(
     var conversationHistory: Boolean = false,
     var messageTypeMinContentLengths: MutableMap<MessageRole, Int> = mutableMapOf(),
     var messageTypeTtls: MutableMap<MessageRole, AnthropicCacheTtl> = mutableMapOf(),
+    var cacheToolResults: Boolean = false,
+    var multiBlockSystemCaching: Boolean = false,
+    var defaultTtl: AnthropicCacheTtl? = null,
+    var toolResultMinContentLength: Int? = null,
+    var toolResultTtl: AnthropicCacheTtl? = null,
 ) {
     /**
      * Set minimum content length for a message type to be eligible for caching.
@@ -72,6 +86,65 @@ data class AnthropicCachingConfig(
     fun messageTypeTtl(type: MessageRole, ttl: AnthropicCacheTtl): AnthropicCachingConfig {
         messageTypeTtls[type] = ttl
         return this
+    }
+
+    /**
+     * Enable or disable caching breakpoints on the latest tool result message in tool loops.
+     */
+    @JvmOverloads
+    fun cacheToolResults(enabled: Boolean = true): AnthropicCachingConfig {
+        cacheToolResults = enabled
+        return this
+    }
+
+    /**
+     * Enable or disable multi-block system prompt caching.
+     */
+    @JvmOverloads
+    fun multiBlockSystemCaching(enabled: Boolean = true): AnthropicCachingConfig {
+        multiBlockSystemCaching = enabled
+        return this
+    }
+
+    /**
+     * Set a fallback cache TTL for all message types not explicitly overridden.
+     */
+    fun defaultTtl(ttl: AnthropicCacheTtl): AnthropicCachingConfig {
+        defaultTtl = ttl
+        return this
+    }
+
+    /**
+     * Set minimum content length for tool result messages (`MessageType.TOOL`).
+     */
+    fun toolResultMinContentLength(minLength: Int): AnthropicCachingConfig {
+        toolResultMinContentLength = minLength
+        return this
+    }
+
+    /**
+     * Set cache TTL for tool result messages (`MessageType.TOOL`).
+     */
+    fun toolResultTtl(ttl: AnthropicCacheTtl): AnthropicCachingConfig {
+        toolResultTtl = ttl
+        return this
+    }
+
+    companion object {
+        /**
+         * Recommended agentic/tool-loop auto-breakpoint preset: caches system prompt,
+         * tool definitions, conversation history, tool results, and multi-block system prefixes.
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun auto(ttl: AnthropicCacheTtl? = null): AnthropicCachingConfig = AnthropicCachingConfig(
+            systemPrompt = true,
+            tools = true,
+            conversationHistory = true,
+            cacheToolResults = true,
+            multiBlockSystemCaching = true,
+            defaultTtl = ttl,
+        )
     }
 }
 
@@ -129,6 +202,14 @@ fun LlmOptions.withAnthropicCaching(
         ),
     )
 }
+
+/**
+ * Enable Anthropic auto-breakpoint prompt caching preset (system prompt, tools,
+ * conversation history, tool results, and multi-block system caching).
+ */
+@JvmOverloads
+fun LlmOptions.withAnthropicAutoCaching(ttl: AnthropicCacheTtl? = null): LlmOptions =
+    withAnthropicCaching(AnthropicCachingConfig.auto(ttl))
 
 /**
  * Get Anthropic caching configuration from LlmOptions.
