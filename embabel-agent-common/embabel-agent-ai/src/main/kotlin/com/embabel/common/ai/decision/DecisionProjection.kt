@@ -134,7 +134,8 @@ class DecisionProjection<T : Any> private constructor(val value: T, val response
                     null,
                 )
             }
-            return java.util.Collections.unmodifiableMap(values)
+            // Keep the answer order while rejecting modification.
+            return ImmutableOrderedMap(values)
         }
 
         /**
@@ -193,6 +194,46 @@ class DecisionProjection<T : Any> private constructor(val value: T, val response
     }
 
     override fun toString(): String = "DecisionProjection(value=$value)"
+}
+
+/**
+ * An ordered map that rejects all modification attempts while preserving iteration order.
+ */
+private class ImmutableOrderedMap<K, V>(private val ordered: Map<K, V>) : java.util.AbstractMap<K, V>() {
+
+    private val immutableEntries: List<MutableMap.MutableEntry<K, V>> =
+        ordered.entries.map { entry ->
+            object : MutableMap.MutableEntry<K, V> {
+                override val key: K = entry.key
+                override val value: V = entry.value
+
+                override fun setValue(newValue: V): V =
+                    throw UnsupportedOperationException("Cannot modify an immutable map")
+            }
+        }
+
+    override val entries: MutableSet<MutableMap.MutableEntry<K, V>>
+        get() = ImmutableOrderedEntries(immutableEntries)
+}
+
+/**
+ * An ordered set of map entries that rejects all modification attempts.
+ */
+private class ImmutableOrderedEntries<K, V>(
+    private val ordered: List<MutableMap.MutableEntry<K, V>>,
+) : java.util.AbstractSet<MutableMap.MutableEntry<K, V>>() {
+    override val size: Int get() = ordered.size
+
+    override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> =
+        object : MutableIterator<MutableMap.MutableEntry<K, V>> {
+            private val delegate = ordered.iterator()
+
+            override fun hasNext(): Boolean = delegate.hasNext()
+
+            override fun next(): MutableMap.MutableEntry<K, V> = delegate.next()
+
+            override fun remove(): Unit = throw UnsupportedOperationException("Cannot modify an immutable map")
+        }
 }
 
 /**
