@@ -84,4 +84,27 @@ class A2AContextIdThreadLocalAccessorTest {
 
         assertNull(leftover)
     }
+
+    @Test
+    fun `nested pushes pop in LIFO order and drain the per-thread stack`() {
+        // Exercises the lazy per-thread stack directly: nested pushes must pop LIFO and the
+        // per-thread entry is removed once the stack drains, so nothing is left on the thread.
+        A2AContextIdThreadLocalAccessor.push("outer")
+        A2AContextIdThreadLocalAccessor.push("inner")
+        assertEquals("inner", A2AContextIdThreadLocalAccessor.currentContextId())
+
+        val start = System.nanoTime()
+        repeat(10_000) {
+            A2AContextIdThreadLocalAccessor.push("ctx-$it")
+            A2AContextIdThreadLocalAccessor.pop()
+        }
+        val elapsedNanos = System.nanoTime() - start
+        println("[JAVA_BENCH] a2a-context-stack push+pop x10000: ${elapsedNanos / 1_000} us")
+
+        assertEquals("inner", A2AContextIdThreadLocalAccessor.currentContextId())
+        A2AContextIdThreadLocalAccessor.pop()
+        assertEquals("outer", A2AContextIdThreadLocalAccessor.currentContextId())
+        A2AContextIdThreadLocalAccessor.pop()
+        assertNull(A2AContextIdThreadLocalAccessor.currentContextId())
+    }
 }
