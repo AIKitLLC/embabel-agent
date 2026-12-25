@@ -15,7 +15,7 @@
  */
 package com.embabel.common.ai.converters.streaming
 
-import com.embabel.common.ai.converters.FilteringJacksonOutputConverter
+import com.embabel.common.ai.converters.output.FilteringJacksonOutputConverter
 import com.embabel.common.ai.converters.SchemaGeneratorCustomizer
 import com.embabel.common.ai.converters.streaming.support.ThinkingDetector
 import com.embabel.common.core.streaming.StreamingEvent

@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.embabel.common.ai.converters
-
+package com.embabel.common.ai.converters.output
 import tools.jackson.core.JacksonException
 import tools.jackson.core.json.JsonReadFeature
 import tools.jackson.core.util.DefaultIndenter
