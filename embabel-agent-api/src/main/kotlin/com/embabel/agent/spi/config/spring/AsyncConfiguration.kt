@@ -150,10 +150,11 @@ class AsyncConfiguration(
      * Creates a raw JDK executor (no Spring lifecycle management).
      *
      * Uses custom thread factories for observability:
-     * - Virtual threads: "embabel-virtual-N"
-     * - Platform threads: "embabel-platform-N" with CachedThreadPool behavior
+     * - Virtual threads: "embabel-virtual-N" (thread-per-task)
+     * - Platform threads: "embabel-platform-N" (thread-per-task)
      *
-     * Raw JDK executors avoid Spring's SmartLifecycle 30-second shutdown timeout.
+     * Both models use JDK thread-per-task executors for consistent lifecycle behavior
+     * and to avoid Spring's SmartLifecycle 30-second shutdown timeout.
      */
     private fun createExecutor(useVirtual: Boolean): Executor =
         if (useVirtual && isJava21Plus()) {
@@ -163,7 +164,7 @@ class AsyncConfiguration(
                     .factory()
             )
         } else {
-            Executors.newCachedThreadPool(
+            Executors.newThreadPerTaskExecutor(
                 Thread.ofPlatform()
                     .name(PLATFORM_THREAD_NAME_PREFIX, 0)
                     .factory()
