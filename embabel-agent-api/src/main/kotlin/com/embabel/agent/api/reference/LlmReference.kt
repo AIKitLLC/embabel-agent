@@ -22,6 +22,8 @@ import com.embabel.common.ai.prompt.PromptContributor
 import com.embabel.common.core.types.NamedAndDescribed
 import com.embabel.common.util.StringTransformer
 
+private val NON_ALPHA_NUMERIC_REGEX = Regex("[^a-zA-Z0-9]")
+
 /**
  * An LLmReference exposes tools and is a prompt contributor.
  * The prompt contribution might describe how to use the tools
@@ -41,7 +43,7 @@ interface LlmReference : NamedAndDescribed, PromptContributor {
      * Defaults to the name lowercased with spaces replaced by underscores.
      * Subclasses can override it
      */
-    fun toolPrefix(): String = name.replace(Regex("[^a-zA-Z0-9]"), "_").lowercase()
+    fun toolPrefix(): String = name.replace(NON_ALPHA_NUMERIC_REGEX, "_").lowercase()
 
     /**
      * Naming strategy for tools associated with this reference.
@@ -92,10 +94,12 @@ interface LlmReference : NamedAndDescribed, PromptContributor {
         if (instances.isEmpty()) {
             return emptyList()
         }
-        return instances.flatMap { instance ->
-            when (instance) {
-                is Tool -> listOf(instance)
-                else -> Tool.fromInstance(instance)
+        return buildList(instances.size) {
+            for (instance in instances) {
+                when (instance) {
+                    is Tool -> add(instance)
+                    else -> addAll(Tool.fromInstance(instance))
+                }
             }
         }
     }
@@ -126,11 +130,20 @@ interface LlmReference : NamedAndDescribed, PromptContributor {
          * Return tools with prefixed names ready for the LLM (e.g. "search" → "docs_search").
          */
         @JvmStatic
-        fun prefixedTools(reference: LlmReference): List<Tool> =
-            reference.tools().map { tool ->
-                val name = reference.namingStrategy.transform(tool.definition.name)
-                if (name == tool.definition.name) tool else tool.withName(name)
+        fun prefixedTools(reference: LlmReference): List<Tool> {
+            val tools = reference.tools()
+            if (tools.isEmpty()) {
+                return emptyList()
             }
+            val strategy = reference.namingStrategy
+            return buildList(tools.size) {
+                for (tool in tools) {
+                    val originalName = tool.definition.name
+                    val name = strategy.transform(originalName)
+                    add(if (name == originalName) tool else tool.withName(name))
+                }
+            }
+        }
 
         /**
          * Create an LlmReference with tools.
@@ -196,10 +209,12 @@ interface LlmReference : NamedAndDescribed, PromptContributor {
             notes: String,
             vararg toolInstances: Any,
         ): LlmReference {
-            val tools = toolInstances.flatMap { instance ->
-                when (instance) {
-                    is Tool -> listOf(instance)
-                    else -> Tool.fromInstance(instance)
+            val tools = buildList(toolInstances.size) {
+                for (instance in toolInstances) {
+                    when (instance) {
+                        is Tool -> add(instance)
+                        else -> addAll(Tool.fromInstance(instance))
+                    }
                 }
             }
             return SimpleLlmReference(
