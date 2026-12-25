@@ -21,6 +21,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.core.Budget
+import com.embabel.agent.core.EarlyTermination
 import com.embabel.agent.core.EarlyTerminationPolicy
 import com.embabel.agent.core.EmbeddingInvocation
 import com.embabel.agent.core.LlmInvocation
@@ -51,6 +52,9 @@ import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.jvm.internal.DefaultConstructorMarker
 
 /**
@@ -353,5 +357,40 @@ class UnpricedModelBudgetTest {
         val unknownTtl = Usage(50, 0, null, cacheWriteInputTokens = 50,
             billableUsage = NativeUsage(inputTokens = 0, cacheWriteUnknownTtlInputTokens = 50))
         assertFalse(call("unpriced", null).copy(usage = unknownTtl).costEstimated)
+    }
+
+    @Test
+    fun `concurrent default-budget checks on foreign processes warn once under virtual threads`() {
+        val processes = (0 until 8).map { index ->
+            mockk<AgentProcess>(relaxed = true) {
+                every { id } returns "foreign-$index"
+                every { parentId } returns null
+                every { unpricedModels() } returns setOf("unpriced-foreign-$index")
+                every { totalCost() } returns 0.0
+            }
+        }
+        val policy = Budget().earlyTerminationPolicy()
+        val start = CountDownLatch(1)
+        val rounds = 16
+        val results = Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            val futures = processes.flatMap { process ->
+                (0 until rounds).map {
+                    executor.submit<EarlyTermination?> {
+                        start.await()
+                        policy.shouldTerminate(process)
+                    }
+                }
+            }
+            start.countDown()
+            futures.map { it.get(10, TimeUnit.SECONDS) }
+        }
+        assertTrue(results.all { it == null }, "default budget must not terminate")
+        processes.forEachIndexed { index, _ ->
+            assertEquals(1, warningsAbout("unpriced-foreign-$index"), "foreign-$index")
+        }
+        println(
+            "[JAVA_BENCH] foreign-process warning dedup: tasks=${processes.size * rounds} " +
+                "distinct-warnings=${processes.indices.count { warningsAbout("unpriced-foreign-$it") == 1 }}",
+        )
     }
 }
