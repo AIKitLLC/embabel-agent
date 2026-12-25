@@ -34,6 +34,19 @@ import com.embabel.common.textio.template.JinjavaTemplateRenderer
 import java.util.concurrent.Executors
 
 object IntegrationTestUtils {
+
+    /**
+     * Virtual-thread per task asyncer for dummy platforms.
+     * Async dummy-platform work is I/O/blocking-oriented and benefits from virtual threads
+     * rather than a single pooled platform thread.
+     */
+    private fun virtualThreadAsyncer(): ExecutorAsyncer =
+        ExecutorAsyncer(
+            Executors.newThreadPerTaskExecutor(
+                Thread.ofVirtual().name("embabel-test-asyncer-", 0).factory()
+            )
+        )
+
     /**
      * Create a dummy agent platform for integration testing.
      * The returned instance can be used to run agents.
@@ -58,7 +71,7 @@ object IntegrationTestUtils {
             name = "dummy-agent-platform",
             description = "Dummy Agent Platform for Integration Testing",
             processType = ProcessType.SIMPLE,
-            asyncer = ExecutorAsyncer(Executors.newSingleThreadExecutor()),
+            asyncer = virtualThreadAsyncer(),
             embabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
             outputChannel = DevNullOutputChannel,
             templateRenderer = JinjavaTemplateRenderer(),
@@ -77,7 +90,7 @@ object IntegrationTestUtils {
             llmOperations = DummyObjectCreatingLlmOperations.LoremIpsum,
             eventListener = eventListener ?: EventSavingAgenticEventListener(),
             operationScheduler = OperationScheduler.PRONTO,
-            asyncer = ExecutorAsyncer(Executors.newSingleThreadExecutor()),
+            asyncer = virtualThreadAsyncer(),
             embabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
             applicationContext = null,
             outputChannel = DevNullOutputChannel,
