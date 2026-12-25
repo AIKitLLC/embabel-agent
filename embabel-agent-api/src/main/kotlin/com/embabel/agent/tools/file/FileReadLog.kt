@@ -16,6 +16,7 @@
 package com.embabel.agent.tools.file
 
 import java.time.Instant
+import java.util.concurrent.locks.ReentrantLock
 import javax.annotation.concurrent.ThreadSafe
 
 /**
@@ -72,9 +73,14 @@ class DefaultFileReadLog(
 
     private val readHistoryByPath = reads
 
+    private val historyLock = ReentrantLock()
+
     override fun flushReads() {
-        synchronized(readHistoryByPath) {
+        historyLock.lock()
+        try {
             readHistoryByPath.clear()
+        } finally {
+            historyLock.unlock()
         }
     }
 
@@ -86,18 +92,25 @@ class DefaultFileReadLog(
         path: String,
         bytesReceived: Long,
     ) {
-        synchronized(readHistoryByPath) {
+        historyLock.lock()
+        try {
             val currentReads = readHistoryByPath[path] ?: FileReads(path)
             readHistoryByPath[path] = currentReads.copy(
                 reads = currentReads.readTimestamps + Instant.now(),
                 bytesReceived = currentReads.bytesReceived + bytesReceived,
             )
+        } finally {
+            historyLock.unlock()
         }
     }
 
     override fun getReads(): List<FileReads> {
-        return synchronized(readHistoryByPath) {
+        historyLock.lock()
+        val snapshot = try {
             readHistoryByPath.values.toList()
-        }.sortedBy { it.path }
+        } finally {
+            historyLock.unlock()
+        }
+        return snapshot.sortedBy { it.path }
     }
 }
