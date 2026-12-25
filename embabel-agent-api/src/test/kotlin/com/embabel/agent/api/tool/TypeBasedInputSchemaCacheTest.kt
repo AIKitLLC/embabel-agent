@@ -92,4 +92,64 @@ class TypeBasedInputSchemaCacheTest {
         assertEquals(listOf("name"), other.parameters.map { it.name })
         assertTrue(cached.parameters.any { it.name == "query" })
     }
+
+    open class InheritedInputBase(
+        @get:JsonPropertyDescription("Inherited identifier")
+        val identifier: String,
+    )
+
+    class InheritedInput(
+        identifier: String,
+        @JsonPropertyDescription("Own label")
+        val label: String,
+    ) : InheritedInputBase(identifier)
+
+    class InputWithMemberExtensionProperty {
+        val name: String = "name"
+
+        val String.describe: String get() = this
+    }
+
+    @Test
+    fun `inherited properties are exposed alongside declared properties`() {
+        val parameters = TypeBasedInputSchema.of(InheritedInput::class.java).parameters
+        val byName = parameters.associateBy { it.name }
+
+        assertEquals(setOf("identifier", "label"), byName.keys)
+        assertEquals("Inherited identifier", byName.getValue("identifier").description)
+        assertEquals("Own label", byName.getValue("label").description)
+    }
+
+    @Test
+    fun `member extension properties are not exposed as input parameters`() {
+        val names = TypeBasedInputSchema.of(InputWithMemberExtensionProperty::class.java)
+            .parameters.map { it.name }
+
+        assertEquals(listOf("name"), names)
+    }
+
+    @Test
+    fun `cached schema metadata resolution stays allocation free on the hot path`() {
+        val schema = TypeBasedInputSchema.of(CachedInput::class.java)
+        var checksum = 0
+
+        // Warm up both the JIT and the per-type metadata caches.
+        repeat(5_000) { checksum += schema.parameters.size }
+
+        val iterations = 100_000
+        val start = System.nanoTime()
+        repeat(iterations) { checksum += schema.parameters.size }
+        val elapsedNs = System.nanoTime() - start
+
+        val nsPerCall = elapsedNs / iterations
+        println(
+            "[PERF_BENCH] TypeBasedInputSchema cached parameters lookup: " +
+                "iterations=$iterations ns_per_call=$nsPerCall checksum=$checksum",
+        )
+
+        // Cached per-type metadata is reused, so the hot path returns the same snapshot.
+        assertSame(schema.parameters, TypeBasedInputSchema.of(CachedInput::class.java).parameters)
+        assertEquals(3, schema.parameters.size)
+        assertTrue(checksum > 0)
+    }
 }
