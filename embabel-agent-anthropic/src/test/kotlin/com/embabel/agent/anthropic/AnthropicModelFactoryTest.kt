@@ -51,7 +51,9 @@ import org.springframework.web.client.RestClient
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.time.LocalDate
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.function.Supplier
@@ -382,6 +384,26 @@ class AnthropicModelFactoryClientLifecycleTest {
         } finally {
             client.close()
         }
+    }
+
+    @Test
+    fun `virtual threads can build and close factory clients`() {
+        val factory = RecordingFactory()
+        val builds = 4
+        val services = Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            val built = (1..builds).map {
+                executor.submit(Callable {
+                    factory.build(model = AnthropicModels.CLAUDE_HAIKU_4_5) as AutoCloseable
+                }).get(10, TimeUnit.SECONDS)
+            }
+            executor.submit(Callable { factory.close() }).get(10, TimeUnit.SECONDS)
+            built.forEach { it.close() }
+            built
+        }
+        assertEquals(builds, services.size)
+        verify(exactly = builds) { factory.sync.close() }
+        verify(exactly = builds) { factory.async.close() }
+        println("[JAVA_BENCH] AnthropicModelFactory virtual-thread lifecycle: builds=$builds clientsClosed=${builds * 2}")
     }
 }
 

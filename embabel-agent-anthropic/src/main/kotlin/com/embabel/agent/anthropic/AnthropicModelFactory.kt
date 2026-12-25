@@ -49,6 +49,7 @@ import java.time.Duration
 import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.jvm.internal.DefaultConstructorMarker
 
 /**
@@ -207,11 +208,17 @@ open class AnthropicModelFactory @JvmOverloads constructor(
     protected fun asyncClient(): AnthropicClientAsync =
         createAnthropicClientAsync().also { c -> clients += Runnable { c.close() } }
 
+    private val lifecycleLock = ReentrantLock()
+
     /** Close every client this factory built. */
-    @Synchronized
     override fun close() {
-        clients.forEach { closeClient -> closeClientSafely(closeClient) }
-        clients.clear()
+        lifecycleLock.lock()
+        try {
+            clients.forEach { closeClient -> closeClientSafely(closeClient) }
+            clients.clear()
+        } finally {
+            lifecycleLock.unlock()
+        }
     }
 
     /**
@@ -264,13 +271,14 @@ open class AnthropicModelFactory @JvmOverloads constructor(
         knowledgeCutoffDate: LocalDate? = null,
     ): LlmService<*> = buildService(model, provider, pricingModel, knowledgeCutoffDate)
 
-    @Synchronized
     private fun buildService(
         model: String,
         provider: String = AnthropicModels.PROVIDER,
         pricingModel: PricingModel? = null,
         knowledgeCutoffDate: LocalDate? = null,
     ): SpringAiLlmService {
+        lifecycleLock.lock()
+        try {
         val sync = createAnthropicClient()
         val async = try {
             createAnthropicClientAsync()
@@ -309,6 +317,9 @@ open class AnthropicModelFactory @JvmOverloads constructor(
             // Automatic cleanup waits until the model is unreachable, even after cache eviction.
             it.registerChatModelCleanup(cleanup)
             clients += cleanup
+        }
+        } finally {
+            lifecycleLock.unlock()
         }
     }
 
