@@ -68,6 +68,7 @@ import org.springframework.web.reactive.function.client.WebClient
 import java.net.URI
 import java.time.LocalDate
 import com.embabel.agent.openai.converters.ModelCapabilities
+import com.embabel.agent.openai.promptcache.applyOpenAiPromptCaching
 import com.embabel.agent.openai.converters.CapabilityAwareOpenAiOptionsConverter
 import com.embabel.agent.openai.converters.Gpt5ChatOptionsConverter
 import com.embabel.agent.openai.converters.StandardOpenAiOptionsConverter

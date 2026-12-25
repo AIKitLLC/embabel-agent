@@ -17,57 +17,37 @@
 
 package com.embabel.agent.openai
 
-import com.embabel.agent.config.models.openai.OpenAiResponsesOptions
+import com.embabel.agent.openai.promptcache.openAiPromptCacheKeyOf
+import com.embabel.agent.openai.promptcache.openAiPromptCacheRetentionOf
+import com.embabel.agent.openai.promptcache.withOpenAiPromptCacheKeyOn
+import com.embabel.agent.openai.promptcache.withOpenAiPromptCacheRetentionOn
+import com.embabel.agent.openai.promptcache.withOpenAiPromptCachingOn
 import com.embabel.common.ai.model.LlmOptions
-import com.embabel.common.ai.model.PromptCacheRetention
-import com.embabel.common.ai.model.getPromptCache
-import com.embabel.common.ai.model.spi.InternalExtensionApi
-import org.springframework.ai.openai.OpenAiChatOptions
-
-private const val OPENAI_PROMPT_CACHE_KEY_EXTENSION = "openai.promptCacheKey"
-private const val OPENAI_PROMPT_CACHE_RETENTION_EXTENSION = "openai.promptCacheRetention"
-
-/**
- * Prompt cache retention policy supported by OpenAI Chat Completions and Responses APIs.
- */
-enum class OpenAiPromptCacheRetention(
-    /** Wire value expected by OpenAI's `prompt_cache_retention` field. */
-    val value: String,
-) {
-    IN_MEMORY("in_memory"),
-    HOURS_24("24h"),
-}
 
 /**
  * Set the OpenAI `prompt_cache_key` on [LlmOptions] to improve cache routing affinity
  * for requests sharing a common prefix.
  */
-@OptIn(InternalExtensionApi::class)
-fun LlmOptions.withOpenAiPromptCacheKey(key: String): LlmOptions {
-    require(key.isNotBlank()) { "OpenAI prompt cache key must not be blank" }
-    return withExtension(OPENAI_PROMPT_CACHE_KEY_EXTENSION, key)
-}
+fun LlmOptions.withOpenAiPromptCacheKey(key: String): LlmOptions =
+    withOpenAiPromptCacheKeyOn(this, key)
 
 /**
  * Return the OpenAI `prompt_cache_key` configured on [LlmOptions], or null if unset.
  */
-@OptIn(InternalExtensionApi::class)
 fun LlmOptions.getOpenAiPromptCacheKey(): String? =
-    getExtension(OPENAI_PROMPT_CACHE_KEY_EXTENSION)
+    openAiPromptCacheKeyOf(this)
 
 /**
  * Set the OpenAI `prompt_cache_retention` policy on [LlmOptions].
  */
-@OptIn(InternalExtensionApi::class)
 fun LlmOptions.withOpenAiPromptCacheRetention(retention: OpenAiPromptCacheRetention): LlmOptions =
-    withExtension(OPENAI_PROMPT_CACHE_RETENTION_EXTENSION, retention)
+    withOpenAiPromptCacheRetentionOn(this, retention)
 
 /**
  * Return the OpenAI [OpenAiPromptCacheRetention] configured on [LlmOptions], or null if unset.
  */
-@OptIn(InternalExtensionApi::class)
 fun LlmOptions.getOpenAiPromptCacheRetention(): OpenAiPromptCacheRetention? =
-    getExtension(OPENAI_PROMPT_CACHE_RETENTION_EXTENSION)
+    openAiPromptCacheRetentionOf(this)
 
 /**
  * Configure OpenAI prompt cache key and/or retention on [LlmOptions].
@@ -76,36 +56,5 @@ fun LlmOptions.getOpenAiPromptCacheRetention(): OpenAiPromptCacheRetention? =
 fun LlmOptions.withOpenAiPromptCaching(
     key: String? = null,
     retention: OpenAiPromptCacheRetention? = null,
-): LlmOptions {
-    var updated = this
-    key?.let { updated = updated.withOpenAiPromptCacheKey(it) }
-    retention?.let { updated = updated.withOpenAiPromptCacheRetention(it) }
-    return updated
-}
-
-/**
- * Applies OpenAI prompt cache settings from [LlmOptions] (OpenAI-specific extensions first,
- * falling back to portable [com.embabel.common.ai.model.PromptCacheConfig] when enabled).
- * Leaves [OpenAiChatOptions] untouched when no prompt cache options are set.
- */
-internal fun applyOpenAiPromptCaching(
-    builder: OpenAiChatOptions.Builder,
-    options: LlmOptions,
-) {
-    val portable = options.getPromptCache()?.takeIf { it.enabled }
-    val key = options.getOpenAiPromptCacheKey()
-        ?: portable?.key?.takeIf { it.isNotBlank() }
-    val retention = options.getOpenAiPromptCacheRetention()
-        ?: portable?.retention?.toOpenAiRetention()
-
-    key?.takeIf { it.isNotBlank() }?.let { builder.promptCacheKey(it) }
-    retention?.let {
-        builder.extraBody(mapOf(OpenAiResponsesOptions.PROMPT_CACHE_RETENTION to it.value))
-    }
-}
-
-private fun PromptCacheRetention.toOpenAiRetention(): OpenAiPromptCacheRetention? = when (this) {
-    PromptCacheRetention.DEFAULT -> null
-    PromptCacheRetention.IN_MEMORY -> OpenAiPromptCacheRetention.IN_MEMORY
-    PromptCacheRetention.EXTENDED -> OpenAiPromptCacheRetention.HOURS_24
-}
+): LlmOptions =
+    withOpenAiPromptCachingOn(this, key, retention)
