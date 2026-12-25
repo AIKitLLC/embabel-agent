@@ -86,7 +86,7 @@ class RegexPatternCacheReuseTest {
         val tools = capturingTools(captured)
         val threads = 4
         val searchesPerThread = 16
-        val pool = Executors.newFixedThreadPool(threads)
+        val pool = Executors.newVirtualThreadPerTaskExecutor()
         val startGate = CountDownLatch(1)
 
         try {
@@ -107,6 +107,45 @@ class RegexPatternCacheReuseTest {
         assertTrue(
             captured.all { it === first },
             "every concurrent lookup of a hot pattern must reuse one compiled Regex",
+        )
+    }
+
+    @Test
+    fun `virtual threads contending on cold compiles compile each distinct pattern once`() {
+        val captured = ConcurrentLinkedQueue<Regex>()
+        val tools = capturingTools(captured)
+        val patterns = (0 until 32).map { "E\\d{$it}" }
+        val threads = 32
+        val searchesPerThread = 8
+        val startGate = CountDownLatch(1)
+        val executor = Executors.newVirtualThreadPerTaskExecutor()
+
+        try {
+            val futures = (0 until threads).map { i ->
+                executor.submit {
+                    startGate.await()
+                    val pattern = patterns[i % patterns.size]
+                    repeat(searchesPerThread) { tools.regexSearch(pattern, 5) }
+                }
+            }
+            startGate.countDown()
+            futures.forEach { it.get(60, TimeUnit.SECONDS) }
+        } finally {
+            executor.shutdownNow()
+        }
+
+        assertEquals(threads * searchesPerThread, captured.size)
+        val byPattern = captured.groupBy { it.pattern }
+        assertEquals(patterns.size, byPattern.size)
+        byPattern.forEach { (pattern, compiled) ->
+            assertTrue(
+                compiled.all { it === compiled.first() },
+                "pattern $pattern must be compiled exactly once across contending virtual threads",
+            )
+        }
+        println(
+            "[JAVA_BENCH] regex-cache cold-compile: $threads virtual threads, " +
+                "${byPattern.size} distinct patterns compiled once each, ${captured.size} lookups",
         )
     }
 

@@ -35,6 +35,8 @@ import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.time.Instant
 import java.util.LinkedHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
 import com.embabel.agent.rag.tools.model.PostFilteringSearch
 import com.embabel.agent.rag.tools.model.ResultsEvent
 import com.embabel.agent.rag.tools.model.ResultsListener
@@ -594,11 +596,13 @@ internal class RegexSearchTools(
     // Bounded cache of compiled user-supplied regex patterns. Reads are lock-free
     // (compiled Regex instances are immutable and thread-safe), so hot patterns are
     // resolved with a single concurrent map lookup and never recompile or contend.
-    private val regexCache: java.util.concurrent.ConcurrentHashMap<String, Regex> =
-        java.util.concurrent.ConcurrentHashMap(MAX_CACHED_REGEX_PATTERNS)
+    private val regexCache: ConcurrentHashMap<String, Regex> =
+        ConcurrentHashMap(MAX_CACHED_REGEX_PATTERNS)
 
-    // Guards only the cold compile/eviction path, never cache hits.
-    private val compileLock = Any()
+    // Guards only the cold compile/eviction path, never cache hits. A ReentrantLock
+    // rather than a monitor: virtual threads that block on a contended cold miss
+    // unmount instead of pinning their carrier thread (JEP 444 / JEP 491).
+    private val compileLock = ReentrantLock()
 
     @LlmTool(description = "Perform regex search across content elements. Specify topK")
     fun regexSearch(
@@ -631,19 +635,27 @@ internal class RegexSearchTools(
      * Cold path: compile the pattern under [compileLock] so concurrent misses for the
      * same pattern compile once, and evict at most one cached entry when over capacity
      * (never a full wipe, which caused recompile storms under pattern churn).
+     *
+     * Uses [ReentrantLock] with `try`/`finally` rather than a monitor so virtual threads
+     * contending on this cold path park without pinning their carrier.
      */
-    private fun compileAndCachePattern(pattern: String): Regex = synchronized(compileLock) {
-        regexCache[pattern]?.let { return it }
-        val compiled = REGEX_COMPILER(pattern)
-        if (regexCache.size >= MAX_CACHED_REGEX_PATTERNS) {
-            val eldest = regexCache.keys.iterator()
-            if (eldest.hasNext()) {
-                eldest.next()
-                eldest.remove()
+    private fun compileAndCachePattern(pattern: String): Regex {
+        compileLock.lock()
+        try {
+            regexCache[pattern]?.let { return it }
+            val compiled = REGEX_COMPILER(pattern)
+            if (regexCache.size >= MAX_CACHED_REGEX_PATTERNS) {
+                val eldest = regexCache.keys.iterator()
+                if (eldest.hasNext()) {
+                    eldest.next()
+                    eldest.remove()
+                }
             }
+            regexCache[pattern] = compiled
+            return compiled
+        } finally {
+            compileLock.unlock()
         }
-        regexCache[pattern] = compiled
-        compiled
     }
 
     private fun searchWithFilter(
