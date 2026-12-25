@@ -37,3 +37,6 @@ typealias CapabilityAwareOpenAiOptionsConverter =
 typealias ModelCapabilities = com.embabel.agent.openai.converters.ModelCapabilities
 
 typealias SamplingParameterNames = com.embabel.agent.openai.converters.SamplingParameterNames
+
+typealias OpenAiPromptCacheRetention =
+    com.embabel.agent.openai.promptcache.OpenAiPromptCacheRetention

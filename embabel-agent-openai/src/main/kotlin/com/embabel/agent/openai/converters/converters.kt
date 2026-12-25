@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 package com.embabel.agent.openai.converters
-import com.embabel.agent.openai.applyOpenAiPromptCaching
+import com.embabel.agent.openai.promptcache.applyOpenAiPromptCaching
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.ai.model.OptionsConverter
 import com.embabel.common.util.loggerFor
