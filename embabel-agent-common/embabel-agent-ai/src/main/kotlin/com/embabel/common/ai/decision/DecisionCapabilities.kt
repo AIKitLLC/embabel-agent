@@ -19,7 +19,6 @@ import com.fasterxml.jackson.annotation.JsonAnySetter
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonProperty
 import org.jetbrains.annotations.ApiStatus
-import java.util.Collections
 import java.util.EnumSet
 import com.embabel.common.ai.classification.rejectUnknownMember
 
@@ -41,7 +40,8 @@ class DecisionCapabilities private constructor(questionKinds: Set<QuestionKind>)
     val questionKinds: Set<QuestionKind> = run {
         // EnumSet.copyOf cannot copy an empty plain set, so the emptiness check has to come first.
         require(questionKinds.isNotEmpty()) { "At least one question kind must be supported" }
-        Collections.unmodifiableSet(EnumSet.copyOf(questionKinds))
+        // Keep EnumSet's declaration order while rejecting modification.
+        ImmutableOrderedSet(EnumSet.copyOf(questionKinds).toList())
     }
 
     override fun equals(other: Any?): Boolean =
@@ -86,5 +86,22 @@ class DecisionCapabilities private constructor(questionKinds: Set<QuestionKind>)
         private fun fromJson(
             @JsonProperty("questionKinds", required = true) questionKinds: Set<QuestionKind>,
         ): DecisionCapabilities = DecisionCapabilities(questionKinds)
+    }
+}
+
+/**
+ * An ordered set that rejects all modification attempts while preserving iteration order.
+ */
+private class ImmutableOrderedSet<T>(private val ordered: List<T>) : java.util.AbstractSet<T>() {
+    override val size: Int get() = ordered.size
+
+    override fun iterator(): MutableIterator<T> = object : MutableIterator<T> {
+        private val delegate = ordered.iterator()
+
+        override fun hasNext(): Boolean = delegate.hasNext()
+
+        override fun next(): T = delegate.next()
+
+        override fun remove(): Unit = throw UnsupportedOperationException("Cannot modify an immutable set")
     }
 }
