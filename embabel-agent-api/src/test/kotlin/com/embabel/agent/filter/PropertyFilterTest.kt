@@ -141,6 +141,69 @@ class PropertyFilterTest {
             assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Gt("missing", 1), properties))
         }
 
+        @Test
+        fun `Like filter reuses one compiled Regex for repeated evaluations and never matches invalid patterns`() {
+            val pattern = "bench-[0-9]+-pattern"
+            val filter = PropertyFilter.Like("name", pattern)
+            val properties = mapOf("name" to "bench-42-pattern")
+
+            repeat(1000) {
+                assertTrue(InMemoryPropertyFilter.matches(filter, properties))
+            }
+            val compiled = regexCacheEntries()[pattern]
+            assertTrue(compiled is Regex, "Expected a single cached Regex for the pattern")
+
+            val invalidFilter = PropertyFilter.Like("name", "[unclosed-bench")
+            repeat(1000) {
+                assertFalse(InMemoryPropertyFilter.matches(invalidFilter, properties))
+            }
+            val invalidEntry = regexCacheEntries()["[unclosed-bench"]
+            assertNotNull(invalidEntry, "Expected invalid patterns to be memoized as a sentinel")
+            assertFalse(invalidEntry is Regex)
+        }
+
+        @Test
+        fun `case-insensitive filters stay correct across repeated evaluations`() {
+            val containsFilter = PropertyFilter.ContainsIgnoreCase("name", "Alice")
+            val eqFilter = PropertyFilter.EqIgnoreCase("status", "Active")
+            val properties = mapOf("name" to "Meet ALICE today", "status" to "ACTIVE")
+
+            repeat(100) {
+                assertTrue(InMemoryPropertyFilter.matches(containsFilter, properties))
+                assertTrue(InMemoryPropertyFilter.matches(eqFilter, properties))
+            }
+            assertFalse(InMemoryPropertyFilter.matches(containsFilter, mapOf("name" to 12345)))
+            assertFalse(InMemoryPropertyFilter.matches(eqFilter, mapOf("status" to "inactive")))
+            assertFalse(InMemoryPropertyFilter.matches(containsFilter, mapOf("name" to null)))
+            assertFalse(InMemoryPropertyFilter.matches(eqFilter, emptyMap()))
+        }
+
+        @Test
+        fun `Like filter hot path reuses cached Regex without recompilation`() {
+            val pattern = "perf-bench-[a-z]+-[0-9]+"
+            val filter = PropertyFilter.Like("name", pattern)
+            val properties = mapOf("name" to "perf-bench-abc-123")
+
+            // Warmup so the pattern is compiled and cached before timing.
+            repeat(10_000) {
+                InMemoryPropertyFilter.matches(filter, properties)
+            }
+
+            val iterations = 100_000
+            val startNs = System.nanoTime()
+            var matched = 0
+            repeat(iterations) {
+                if (InMemoryPropertyFilter.matches(filter, properties)) matched++
+            }
+            val elapsedNs = System.nanoTime() - startNs
+            assertEquals(iterations, matched)
+            assertTrue(regexCacheEntries()[pattern] is Regex)
+            println(
+                "[PERF_BENCH] InMemoryPropertyFilter.Like cached-pattern: iterations=$iterations " +
+                    "total_ns=$elapsedNs ns_per_op=${elapsedNs / iterations} (single compiled Regex reused, no recompilation)",
+            )
+        }
+
         @Suppress("UNCHECKED_CAST")
         private fun regexCacheEntries(): Map<String, Any> {
             val field = InMemoryPropertyFilter::class.java.getDeclaredField("regexCache")

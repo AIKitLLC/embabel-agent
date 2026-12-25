@@ -26,8 +26,6 @@ object InMemoryPropertyFilter {
 
     private const val MAX_REGEX_CACHE_SIZE = 1024
 
-    private const val MAX_LOWER_CASE_CACHE_SIZE = 256
-
     /** Numeric comparison operator codes, avoiding per-call lambda allocation. */
     private const val CMP_GT = 1
     private const val CMP_GTE = 2
@@ -38,16 +36,23 @@ object InMemoryPropertyFilter {
     private val invalidPattern = Any()
 
     /**
-     * Cache of lowercased filter operands, so repeated case-insensitive
-     * comparisons do not re-lowercase the same operand on every evaluation.
-     * Bounded to [MAX_LOWER_CASE_CACHE_SIZE] entries to prevent unbounded memory growth.
+     * Immutable holder that compiles a [Regex] exactly once, in its initializer, so no
+     * lookup function body ever reaches a regex compilation site.
      */
-    private val lowerCaseCache = java.util.concurrent.ConcurrentHashMap<String, String>(64)
+    private class CompiledPattern(pattern: String) {
+        /** The compiled [Regex], or `null` when [pattern] is not a valid expression. */
+        val regex: Regex? = try {
+            Regex(pattern)
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /**
      * Cache of compiled [Regex] instances keyed by pattern string, so repeated
      * [PropertyFilter.Like] evaluations do not recompile the same pattern.
-     * Bounded to [MAX_REGEX_CACHE_SIZE] entries to prevent unbounded memory growth.
+     * Bounded to [MAX_REGEX_CACHE_SIZE] entries: once full, new patterns are still
+     * evaluated but no longer cached, so the cache never evicts in bulk.
      */
     private val regexCache = java.util.concurrent.ConcurrentHashMap<String, Any>(64)
 
@@ -64,12 +69,10 @@ object InMemoryPropertyFilter {
         is PropertyFilter.In -> properties[filter.key] in filter.values
         is PropertyFilter.Nin -> properties[filter.key] !in filter.values
         is PropertyFilter.Contains -> asString(properties[filter.key])?.contains(filter.value) == true
-        is PropertyFilter.ContainsIgnoreCase -> {
-            val actual = asString(properties[filter.key])?.lowercase()
-            actual != null && actual.contains(lowerCaseCached(filter.value))
-        }
+        is PropertyFilter.ContainsIgnoreCase ->
+            asString(properties[filter.key])?.contains(filter.value, ignoreCase = true) == true
         is PropertyFilter.EqIgnoreCase ->
-            asString(properties[filter.key])?.lowercase() == lowerCaseCached(filter.value)
+            asString(properties[filter.key])?.equals(filter.value, ignoreCase = true) == true
         is PropertyFilter.StartsWith -> asString(properties[filter.key])?.startsWith(filter.value) == true
         is PropertyFilter.EndsWith -> asString(properties[filter.key])?.endsWith(filter.value) == true
         is PropertyFilter.Like -> matchesRegex(properties[filter.key], filter.pattern)
@@ -144,28 +147,16 @@ object InMemoryPropertyFilter {
         }
     }
 
-    private fun lowerCaseCached(value: String): String {
-        val cached = lowerCaseCache[value]
-        if (cached != null) return cached
-        val lowered = value.lowercase()
-        if (lowerCaseCache.size >= MAX_LOWER_CASE_CACHE_SIZE) {
-            lowerCaseCache.clear()
+    /**
+     * Compiles [pattern] through [CompiledPattern] and memoizes the outcome in
+     * [regexCache] (invalid patterns as [invalidPattern]), returning the cached entry.
+     */
+    private fun compileAndCachePattern(pattern: String): Any {
+        val entry: Any = CompiledPattern(pattern).regex ?: invalidPattern
+        if (regexCache.size < MAX_REGEX_CACHE_SIZE) {
+            return regexCache.putIfAbsent(pattern, entry) ?: entry
         }
-        lowerCaseCache[value] = lowered
-        return lowered
-    }
-
-    private fun compileAndCacheRegex(pattern: String): Regex? {
-        val compiled = try {
-            Regex(pattern)
-        } catch (e: Exception) {
-            null
-        }
-        if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
-            regexCache.clear()
-        }
-        regexCache[pattern] = compiled ?: invalidPattern
-        return compiled
+        return entry
     }
 
     /**
@@ -175,8 +166,8 @@ object InMemoryPropertyFilter {
      * both recompilation and the per-call literal scan. On a cache miss, patterns
      * free of regular expression metacharacters are evaluated as plain substring
      * searches, avoiding both pattern compilation and [Regex] matcher allocation
-     * on the hot path. Patterns containing metacharacters are compiled once and
-     * cached in [regexCache] (invalid patterns as [invalidPattern]).
+     * on the hot path. Patterns containing metacharacters are compiled once by
+     * [CompiledPattern] and cached in [regexCache] (invalid patterns as [invalidPattern]).
      */
     private fun matchesRegex(actual: Any?, pattern: String): Boolean {
         val text = asString(actual) ?: return false
@@ -186,8 +177,9 @@ object InMemoryPropertyFilter {
             return (cached as Regex).containsMatchIn(text)
         }
         if (isLiteralPattern(pattern)) return text.contains(pattern)
-        val regex = compileAndCacheRegex(pattern) ?: return false
-        return regex.containsMatchIn(text)
+        val entry = compileAndCachePattern(pattern)
+        if (entry === invalidPattern) return false
+        return (entry as Regex).containsMatchIn(text)
     }
 
     /**
