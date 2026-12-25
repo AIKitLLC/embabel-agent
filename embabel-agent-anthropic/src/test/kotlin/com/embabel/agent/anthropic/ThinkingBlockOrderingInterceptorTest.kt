@@ -21,12 +21,13 @@ import com.anthropic.core.http.HttpMethod
 import com.anthropic.core.http.HttpRequest
 import com.anthropic.core.http.HttpRequestBody
 import com.anthropic.core.http.HttpResponse
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.JsonNodeFactory
+import tools.jackson.databind.node.ObjectNode
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.Optional
@@ -41,12 +42,12 @@ import java.util.concurrent.atomic.AtomicReference
  */
 class ThinkingBlockOrderingInterceptorTest {
 
-    private val mapper = ObjectMapper()
+    private val mapper: JsonMapper = JsonMapper.builder().build()
 
     // ---- helpers ----
 
     private fun messages(vararg jsonStrings: String): ArrayNode =
-        mapper.createArrayNode().apply {
+        JsonNodeFactory.instance.arrayNode().apply {
             jsonStrings.forEach { add(mapper.readTree(it)) }
         }
 
@@ -73,7 +74,7 @@ class ThinkingBlockOrderingInterceptorTest {
 
         @Test
         fun `empty messages array — returns false`() {
-            val msgs = mapper.createArrayNode()
+            val msgs = JsonNodeFactory.instance.arrayNode()
             assertFalse(ThinkingBlockOrderingInterceptor.fixMessages(msgs))
         }
 
@@ -123,9 +124,9 @@ class ThinkingBlockOrderingInterceptorTest {
             assertTrue(ThinkingBlockOrderingInterceptor.fixMessages(msgs))
 
             val content = (msgs[0].get("content") as ArrayNode).toList()
-            assertEquals("thinking", content[0].get("type").asText(), "thinking must be first")
-            assertEquals("text",     content[1].get("type").asText(), "text must be second")
-            assertEquals("tool_use", content[2].get("type").asText(), "tool_use must be last")
+            assertEquals("thinking", content[0].get("type").asString(), "thinking must be first")
+            assertEquals("text",     content[1].get("type").asString(), "text must be second")
+            assertEquals("tool_use", content[2].get("type").asString(), "tool_use must be last")
         }
 
         @Test
@@ -137,8 +138,8 @@ class ThinkingBlockOrderingInterceptorTest {
             assertTrue(ThinkingBlockOrderingInterceptor.fixMessages(msgs))
 
             val content = (msgs[0].get("content") as ArrayNode).toList()
-            assertEquals("thinking", content[0].get("type").asText())
-            assertEquals("tool_use", content[1].get("type").asText())
+            assertEquals("thinking", content[0].get("type").asString())
+            assertEquals("tool_use", content[1].get("type").asString())
         }
     }
 
@@ -163,8 +164,8 @@ class ThinkingBlockOrderingInterceptorTest {
             val content = (msgs[0].get("content") as ArrayNode).toList()
             // duplicate text_block removed — only thinking and tool_use remain
             assertEquals(2, content.size, "duplicate text block should be removed")
-            assertEquals("thinking", content[0].get("type").asText())
-            assertEquals("tool_use", content[1].get("type").asText())
+            assertEquals("thinking", content[0].get("type").asString())
+            assertEquals("tool_use", content[1].get("type").asString())
         }
 
         @Test
@@ -182,10 +183,10 @@ class ThinkingBlockOrderingInterceptorTest {
             val content = (msgs[0].get("content") as ArrayNode).toList()
             // all three blocks kept, just reordered
             assertEquals(3, content.size, "unique text block should be kept")
-            assertEquals("thinking", content[0].get("type").asText())
-            assertEquals("text",     content[1].get("type").asText())
-            assertEquals("tool_use", content[2].get("type").asText())
-            assertEquals("A visible response shown to the user", content[1].get("text").asText())
+            assertEquals("thinking", content[0].get("type").asString())
+            assertEquals("text",     content[1].get("type").asString())
+            assertEquals("tool_use", content[2].get("type").asString())
+            assertEquals("A visible response shown to the user", content[1].get("text").asString())
         }
     }
 
@@ -203,8 +204,8 @@ class ThinkingBlockOrderingInterceptorTest {
 
             assertTrue(ThinkingBlockOrderingInterceptor.fixMessages(msgs))
             // user messages must be unchanged
-            assertEquals("user", msgs[0].get("role").asText())
-            assertEquals("user", msgs[2].get("role").asText())
+            assertEquals("user", msgs[0].get("role").asString())
+            assertEquals("user", msgs[2].get("role").asString())
         }
 
         @Test
@@ -224,7 +225,7 @@ class ThinkingBlockOrderingInterceptorTest {
             listOf(1, 3).forEach { idx ->
                 val content = (msgs[idx].get("content") as ArrayNode).toList()
                 assertEquals(
-                    "thinking", content[0].get("type").asText(),
+                    "thinking", content[0].get("type").asString(),
                     "assistant message at index $idx: thinking must be first"
                 )
             }
@@ -266,7 +267,7 @@ class ThinkingBlockOrderingInterceptorTest {
                 override fun close() {}
             }
 
-            val payload = mapper.readTree(
+            val payloadTree = mapper.readTree(
                 """
                 {
                   "thinking": {"type": "enabled", "budget_tokens": 1024},
@@ -283,6 +284,7 @@ class ThinkingBlockOrderingInterceptorTest {
                 }
                 """.trimIndent()
             )
+            val payload: Any = mapper.convertValue(payloadTree, Any::class.java)
             val request = HttpRequest.builder()
                 .method(HttpMethod.POST)
                 .baseUrl("https://api.anthropic.com")
@@ -296,12 +298,13 @@ class ThinkingBlockOrderingInterceptorTest {
 
             val forwarded = captured.get()
             assertNotNull(forwarded)
-            val forwardedRoot = ThinkingBlockOrderingInterceptor.extractBody(forwarded!!)!!
-                .json(ObjectNode::class.java)
+            val forwardedBody = ThinkingBlockOrderingInterceptor.extractBody(forwarded!!)!!
+                .json(Map::class.java)
+            val forwardedRoot = mapper.valueToTree(forwardedBody) as ObjectNode
             val content = (forwardedRoot.get("messages").get(0).get("content") as ArrayNode).toList()
             assertEquals(2, content.size, "duplicate text block should be removed")
-            assertEquals("thinking", content[0].get("type").asText())
-            assertEquals("tool_use", content[1].get("type").asText())
+            assertEquals("thinking", content[0].get("type").asString())
+            assertEquals("tool_use", content[1].get("type").asString())
         }
 
         @Test

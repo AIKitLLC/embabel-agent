@@ -18,9 +18,10 @@ package com.embabel.agent.anthropic
 import com.anthropic.core.http.HttpRequest
 import com.anthropic.core.http.HttpRequestBody
 import com.anthropic.core.http.Interceptor
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.databind.node.ArrayNode
-import com.fasterxml.jackson.databind.node.ObjectNode
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.databind.node.ArrayNode
+import tools.jackson.databind.node.ObjectNode
 import java.lang.reflect.Method
 import java.util.Optional
 
@@ -62,7 +63,7 @@ import java.util.Optional
  */
 internal object ThinkingBlockOrderingInterceptor {
 
-    private val mapper = ObjectMapper()
+    private val mapper: JsonMapper = JsonMapper.builder().build()
 
     /**
      * Cached zero-arg `HttpRequest.body()` lookup so a single compiled artifact works with both
@@ -150,16 +151,19 @@ internal object ThinkingBlockOrderingInterceptor {
         val buffered = request.buffered()
 
         // Parse the JSON body into a mutable Jackson tree so we can edit it in place.
+        // The SDK's json(Class) bridge hands back a plain Map so this code stays independent
+        // of whichever Jackson major version the Anthropic SDK embeds.
         // Returns null if the body is empty — forward buffered as-is in that case.
-        val root: ObjectNode = extractBody(buffered)?.json(ObjectNode::class.java)
-            ?: return buffered
+        val rawBody: Map<*, *> = extractBody(buffered)?.json(Map::class.java) ?: return buffered
+        val parsed: JsonNode = mapper.valueToTree(rawBody)
+        val root: ObjectNode = parsed as? ObjectNode ?: return buffered
 
         // Fast exit for non-thinking requests.
         // output_config (adaptive thinking via effort=xhigh) and thinking (budget-based thinking)
         // are only present when thinking is enabled. Without them Anthropic never generates
         // thinking blocks, so there is nothing to reorder. Skipping the message scan here
         // avoids any overhead on plain (non-thinking) chat requests.
-        if (!root.has("output_config") && !root.has("thinking")) {
+        if (root.get("output_config") == null && root.get("thinking") == null) {
             return buffered
         }
 
@@ -173,7 +177,8 @@ internal object ThinkingBlockOrderingInterceptor {
         // Otherwise forward the buffered original — safe because buffered() above ensured
         // the body is repeatable and can still be read by the SDK.
         return if (changed) {
-            buffered.toBuilder().body(HttpRequestBody.ofJson(root)).build()
+            val plainJson: Map<*, *> = mapper.treeToValue(root, Map::class.java)
+            buffered.toBuilder().body(HttpRequestBody.ofJson(plainJson)).build()
         } else {
             buffered
         }
@@ -192,7 +197,7 @@ internal object ThinkingBlockOrderingInterceptor {
         messages.forEach { message ->
             // Only assistant messages have content blocks to reorder.
             // User and tool_result messages are not affected.
-            if (message.get("role")?.asText() != "assistant") return@forEach
+            if (message.get("role")?.asString() != "assistant") return@forEach
 
             // Some assistant messages have plain string content (no tool calls, no thinking).
             // Those arrive as a JSON string, not an array — skip them.
@@ -203,16 +208,16 @@ internal object ThinkingBlockOrderingInterceptor {
             // Collect the text of every thinking block in this message.
             // Spring AI copies this same text into a separate text_block — we remove the duplicate.
             val thinkingTexts: Set<String> = blocks
-                .filter { it.get("type")?.asText() == "thinking" }
-                .mapNotNull { it.get("thinking")?.asText() }
+                .filter { it.get("type")?.asString() == "thinking" }
+                .mapNotNull { it.get("thinking")?.asString() }
                 .toSet()
 
             // Remove text_blocks whose content is identical to a thinking block.
             // The original Anthropic response had no such text_block; Spring AI introduced it
             // by copying thinking text into AssistantMessage.text.
             val deduped = blocks.filter { block ->
-                if (block.get("type")?.asText() != "text") return@filter true  // keep non-text blocks unchanged
-                val text = block.get("text")?.asText() ?: return@filter true   // keep if text field absent
+                if (block.get("type")?.asString() != "text") return@filter true  // keep non-text blocks unchanged
+                val text = block.get("text")?.asString() ?: return@filter true   // keep if text field absent
                 text !in thinkingTexts                                          // drop if it duplicates thinking content
             }
 
@@ -221,7 +226,7 @@ internal object ThinkingBlockOrderingInterceptor {
             // legitimately interleaved thinking and tool_use content — we only need to
             // guarantee that thinking precedes text, not impose a total ordering.
             val (thinkingBlocks, otherBlocks) = deduped.partition {
-                it.get("type")?.asText()?.let { t -> t == "thinking" || t == "redacted_thinking" } == true
+                it.get("type")?.asString()?.let { t -> t == "thinking" || t == "redacted_thinking" } == true
             }
             val sorted = thinkingBlocks + otherBlocks
 
