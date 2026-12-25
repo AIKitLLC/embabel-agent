@@ -51,6 +51,10 @@ object LlmReferenceProviders {
         }
 
         // Convert providers to references
-        return providers.map { it.reference() }
+        return buildList(providers.size) {
+            for (provider in providers) {
+                add(provider.reference())
+            }
+        }
     }
 }
