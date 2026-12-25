@@ -19,8 +19,10 @@ import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.core.AgentProcess
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
-import org.slf4j.LoggerFactory
+import java.util.concurrent.locks.ReentrantLock
 import java.util.function.BiPredicate
+import kotlin.concurrent.withLock
+import org.slf4j.LoggerFactory
 
 /**
  * Predicate for filtering domain tool candidates.
@@ -99,7 +101,8 @@ class DomainToolTracker(
 
     // Single lock guards all reads/writes of boundInstances so auto-discovery clear+put
     // cannot expose a torn empty state to concurrent readers.
-    private val boundLock = Any()
+    // A ReentrantLock is used instead of a monitor so virtual threads are never pinned.
+    private val boundLock = ReentrantLock()
     private val boundInstances = mutableMapOf<Class<*>, Any>()
 
     // Buffer for tools discovered via auto-discovery, drained by ToolChainingInjectionStrategy
@@ -143,7 +146,7 @@ class DomainToolTracker(
         }
 
         // Bind the instance (replaces any previous binding - "last wins")
-        synchronized(boundLock) {
+        boundLock.withLock {
             boundInstances[source.type] = artifact
         }
 
@@ -172,7 +175,7 @@ class DomainToolTracker(
         }
 
         // Atomically replace all previous bindings (auto-discovery keeps only the last)
-        synchronized(boundLock) {
+        boundLock.withLock {
             boundInstances.clear()
             boundInstances[artifactClass] = artifact
         }
@@ -204,14 +207,14 @@ class DomainToolTracker(
      * Get the currently bound instance for a domain class, if any.
      */
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> getBoundInstance(type: Class<T>): T? = synchronized(boundLock) {
+    fun <T : Any> getBoundInstance(type: Class<T>): T? = boundLock.withLock {
         boundInstances[type] as? T
     }
 
     /**
      * Check if an instance is bound for the given type.
      */
-    fun hasBoundInstance(type: Class<*>): Boolean = synchronized(boundLock) {
+    fun hasBoundInstance(type: Class<*>): Boolean = boundLock.withLock {
         boundInstances.containsKey(type)
     }
 

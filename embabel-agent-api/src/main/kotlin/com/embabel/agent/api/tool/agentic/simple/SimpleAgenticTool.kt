@@ -33,6 +33,8 @@ import com.embabel.agent.spi.config.spring.executingOperationContextFor
 import com.embabel.agent.spi.loop.ToolChainingInjectionStrategy
 import com.embabel.common.ai.model.LlmOptions
 import com.embabel.common.util.loggerFor
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 /**
  * Thread-safe artifact sink that also notifies a domain tool tracker when artifacts are captured.
@@ -41,16 +43,17 @@ internal class DomainAwareSink(
     private val artifacts: MutableList<Any>,
     private val domainToolTracker: DomainToolTracker?,
 ) : (Any) -> Unit {
-    private val lock = Any()
+    // ReentrantLock rather than a monitor so virtual threads contending on the sink never pin.
+    private val lock = ReentrantLock()
 
     override fun invoke(artifact: Any) {
-        synchronized(lock) {
+        lock.withLock {
             artifacts.add(artifact)
         }
         domainToolTracker?.tryBindArtifact(artifact)
     }
 
-    fun items(): List<Any> = synchronized(lock) { artifacts.toList() }
+    fun items(): List<Any> = lock.withLock { artifacts.toList() }
 }
 
 /**

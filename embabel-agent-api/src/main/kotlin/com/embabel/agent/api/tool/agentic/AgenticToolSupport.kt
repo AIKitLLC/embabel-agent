@@ -21,6 +21,8 @@ import com.embabel.agent.api.tool.config.requirePositiveIterationCap
 import com.embabel.agent.core.AgentProcess
 import com.embabel.agent.spi.config.spring.executingOperationContextFor
 import com.embabel.common.ai.model.LlmOptions
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.slf4j.Logger
 
 /**
@@ -99,20 +101,22 @@ object AgenticToolSupport {
  * Mutable artifact collector for use during agentic execution.
  */
 class ArtifactCollector {
-    private val lock = Any()
+    // ReentrantLock rather than a monitor: collectors are shared across virtual threads
+    // and monitor contention would pin the carrier thread.
+    private val lock = ReentrantLock()
     private val _artifacts = mutableListOf<Any>()
 
-    val artifacts: List<Any> get() = synchronized(lock) { _artifacts.toList() }
+    val artifacts: List<Any> get() = lock.withLock { _artifacts.toList() }
 
     fun add(artifact: Any) {
-        synchronized(lock) {
+        lock.withLock {
             _artifacts.add(artifact)
         }
     }
 
     fun addAll(artifacts: Iterable<Any>) {
         val snapshot = if (artifacts is Collection<Any>) artifacts else artifacts.toList()
-        synchronized(lock) {
+        lock.withLock {
             _artifacts.addAll(snapshot)
         }
     }

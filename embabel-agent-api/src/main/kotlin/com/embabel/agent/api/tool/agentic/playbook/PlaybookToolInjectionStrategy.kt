@@ -18,6 +18,8 @@ package com.embabel.agent.api.tool.agentic.playbook
 import com.embabel.agent.api.tool.Tool
 import com.embabel.agent.api.tool.agentic.DomainToolTracker
 import com.embabel.agent.core.Blackboard
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import org.slf4j.LoggerFactory
 
 /**
@@ -29,32 +31,34 @@ class PlaybookState(
     val blackboard: Blackboard,
     val domainToolTracker: DomainToolTracker? = null,
 ) {
-    private val lock = Any()
+    // ReentrantLock rather than a monitor so tool execution on virtual threads never pins
+    // a carrier thread while contending on playbook state.
+    private val lock = ReentrantLock()
     private val _calledToolNames = mutableSetOf<String>()
     private val _artifacts = mutableListOf<Any>()
     private val _dynamicTools = mutableListOf<Tool>()
     private var _iterationCount = 0
 
-    val calledToolNames: Set<String> get() = synchronized(lock) { _calledToolNames.toSet() }
-    val artifacts: List<Any> get() = synchronized(lock) { _artifacts.toList() }
-    val iterationCount: Int get() = synchronized(lock) { _iterationCount }
+    val calledToolNames: Set<String> get() = lock.withLock { _calledToolNames.toSet() }
+    val artifacts: List<Any> get() = lock.withLock { _artifacts.toList() }
+    val iterationCount: Int get() = lock.withLock { _iterationCount }
 
     /**
      * Tools dynamically added from domain objects.
      */
-    val dynamicTools: List<Tool> get() = synchronized(lock) { _dynamicTools.toList() }
+    val dynamicTools: List<Tool> get() = lock.withLock { _dynamicTools.toList() }
 
     fun recordToolCall(toolName: String) {
-        synchronized(lock) {
+        lock.withLock {
             _calledToolNames.add(toolName)
             _iterationCount++
         }
     }
 
     fun recordArtifact(artifact: Any) {
-        // Bind outside state lock to avoid holding monitor across user predicate/reflection
+        // Bind outside state lock to avoid holding the lock across user predicate/reflection
         val newTools = domainToolTracker?.tryBindArtifact(artifact).orEmpty()
-        synchronized(lock) {
+        lock.withLock {
             _artifacts.add(artifact)
             if (newTools.isNotEmpty()) {
                 _dynamicTools.addAll(newTools)
@@ -62,7 +66,7 @@ class PlaybookState(
         }
     }
 
-    fun toContext(): PlaybookContext = synchronized(lock) {
+    fun toContext(): PlaybookContext = lock.withLock {
         PlaybookContext(
             calledToolNames = _calledToolNames.toSet(),
             artifacts = _artifacts.toList(),
