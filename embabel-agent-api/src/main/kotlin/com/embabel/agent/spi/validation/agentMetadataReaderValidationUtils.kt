@@ -18,10 +18,10 @@ package com.embabel.agent.spi.validation
 import com.embabel.agent.api.annotation.Action
 import com.embabel.agent.api.annotation.Condition
 import com.fasterxml.jackson.annotation.JsonTypeInfo
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize
 import org.slf4j.Logger
 import org.springframework.core.annotation.AnnotationUtils
 import org.springframework.util.ReflectionUtils
+import tools.jackson.databind.annotation.JsonDeserialize
 import java.lang.reflect.Method
 
 /**
