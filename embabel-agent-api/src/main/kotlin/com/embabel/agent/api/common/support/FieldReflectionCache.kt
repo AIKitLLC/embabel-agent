@@ -16,6 +16,7 @@
 package com.embabel.agent.api.common.support
 
 import com.embabel.agent.core.IoBinding
+import org.springframework.util.ReflectionUtils
 import java.lang.reflect.Field
 import java.lang.reflect.Modifier
 import java.util.concurrent.ConcurrentHashMap
@@ -30,27 +31,42 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object FieldReflectionCache {
 
-    private val bindableFieldsByClass = ConcurrentHashMap<Class<*>, List<Field>>()
-    private val declaredNamesByClass = ConcurrentHashMap<Class<*>, Set<String>>()
+    private class ClassFieldMetadata(
+        val declaredFieldNames: Set<String>,
+        val bindableFields: List<Field>,
+    )
+
+    private val metadataByClass = ConcurrentHashMap<Class<*>, ClassFieldMetadata>()
     private val aggregationBindingsByClass = ConcurrentHashMap<Class<*>, Set<IoBinding>>()
     private val eligibleFieldsByClass = ConcurrentHashMap<Class<*>, Set<Field>>()
+
+    /**
+     * Single per-class field scan. All field metadata (names and bindable fields) is collected
+     * once per class and reused, so hot paths never repeat the reflection lookup.
+     */
+    private fun metadata(clazz: Class<*>): ClassFieldMetadata =
+        metadataByClass.computeIfAbsent(clazz) { c ->
+            val names = LinkedHashSet<String>()
+            val bindable = ArrayList<Field>()
+            ReflectionUtils.doWithFields(
+                c,
+                { field ->
+                    names.add(field.name)
+                    if (!field.isSynthetic && !Modifier.isStatic(field.modifiers)) {
+                        ReflectionUtils.makeAccessible(field)
+                        bindable.add(field)
+                    }
+                },
+                { field -> field.declaringClass == c },
+            )
+            ClassFieldMetadata(names, bindable)
+        }
 
     /**
      * Non-synthetic, non-static declared fields of the given class, made accessible.
      * Returned in declaration order.
      */
-    fun bindableFields(clazz: Class<*>): List<Field> =
-        bindableFieldsByClass.computeIfAbsent(clazz) { c ->
-            val declaredFields = c.declaredFields
-            val bindable = ArrayList<Field>(declaredFields.size)
-            for (field in declaredFields) {
-                if (!field.isSynthetic && !Modifier.isStatic(field.modifiers)) {
-                    field.isAccessible = true
-                    bindable.add(field)
-                }
-            }
-            bindable
-        }
+    fun bindableFields(clazz: Class<*>): List<Field> = metadata(clazz).bindableFields
 
     /**
      * Non-synthetic, non-static declared fields of the given class, in declaration order.
@@ -66,15 +82,7 @@ internal object FieldReflectionCache {
     /**
      * Names of all declared fields of the given class, in declaration order.
      */
-    fun declaredFieldNames(clazz: Class<*>): Set<String> =
-        declaredNamesByClass.computeIfAbsent(clazz) { c ->
-            val declaredFields = c.declaredFields
-            val names = LinkedHashSet<String>(declaredFields.size)
-            for (field in declaredFields) {
-                names.add(field.name)
-            }
-            names
-        }
+    fun declaredFieldNames(clazz: Class<*>): Set<String> = metadata(clazz).declaredFieldNames
 
     /**
      * Input bindings derived from the bindable fields of an aggregation type.
