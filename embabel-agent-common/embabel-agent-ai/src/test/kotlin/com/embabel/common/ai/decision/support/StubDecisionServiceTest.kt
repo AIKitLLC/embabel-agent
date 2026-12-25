@@ -227,4 +227,33 @@ class StubDecisionServiceTest {
         assertEquals(listOf("rate", "classify", "assess"), calls)
         assertThrows(UnsupportedOperationException::class.java) { (calls as MutableList<String>).add("x") }
     }
+
+    @Test
+    fun `concurrent calls through virtual threads record every operation without pinning`() {
+        val stub = scripted().build()
+        val threads = 64
+        val start = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(threads)
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val workers = (1..threads).map {
+            Thread.ofVirtual().start {
+                try {
+                    start.await()
+                    stub.rate("text", anger)
+                } catch (t: Throwable) {
+                    errors.add(t)
+                } finally {
+                    done.countDown()
+                }
+            }
+        }
+        start.countDown()
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        workers.forEach { it.join() }
+        assertTrue(errors.isEmpty()) { errors.joinToString { it.toString() } }
+        val calls = stub.calls()
+        assertEquals(threads, calls.size)
+        assertTrue(calls.all { it == "rate" })
+        println("[JAVA_BENCH] stub-decision-service.concurrent-calls: recorded=${calls.size} threads=$threads")
+    }
 }

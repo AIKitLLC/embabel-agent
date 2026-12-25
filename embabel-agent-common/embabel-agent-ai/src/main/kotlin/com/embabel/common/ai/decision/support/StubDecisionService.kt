@@ -34,6 +34,7 @@ import com.embabel.common.ai.decision.spi.RatingAssessment
 import org.jetbrains.annotations.ApiStatus
 import org.slf4j.LoggerFactory
 import java.util.EnumSet
+import java.util.concurrent.locks.ReentrantLock
 
 /**
  * A decision service for tests that returns scripted outcomes and records each call.
@@ -69,6 +70,9 @@ sealed class StubDecisionService private constructor(
 
     private val callLog = mutableListOf<String>()
 
+    // Guards the call log without pinning virtual threads the way a `synchronized` monitor would.
+    private val callLogLock = ReentrantLock()
+
     override val provider: String get() = PROVIDER
 
     override fun capabilities(): DecisionCapabilities = capabilities
@@ -79,7 +83,14 @@ sealed class StubDecisionService private constructor(
      *
      * @return an unmodifiable copy of the call log
      */
-    fun calls(): List<String> = synchronized(callLog) { java.util.List.copyOf(callLog) }
+    fun calls(): List<String> {
+        callLogLock.lock()
+        try {
+            return java.util.List.copyOf(callLog)
+        } finally {
+            callLogLock.unlock()
+        }
+    }
 
     override fun classify(request: ClassificationRequest): ClassificationResult {
         record("classify")
@@ -179,7 +190,12 @@ sealed class StubDecisionService private constructor(
      * @param operation the operation name to record
      */
     private fun record(operation: String) {
-        synchronized(callLog) { callLog += operation }
+        callLogLock.lock()
+        try {
+            callLog += operation
+        } finally {
+            callLogLock.unlock()
+        }
         logger.debug("Stub decision service '{}' called: {}", name, operation)
     }
 
