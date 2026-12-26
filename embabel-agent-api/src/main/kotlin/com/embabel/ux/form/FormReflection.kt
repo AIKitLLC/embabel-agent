@@ -15,6 +15,7 @@
  */
 package com.embabel.ux.form
 
+import org.springframework.util.ReflectionUtils
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
@@ -64,17 +65,25 @@ internal object FormReflection {
         val javaClass = kClass.java
         var current: Class<*>? = javaClass
         while (current != null && current != Any::class.java) {
-            val isOwnClass = current === javaClass
-            for (field in current.declaredFields) {
-                val property = field.kotlinProperty
-                if (property is KProperty1<*, *>) {
-                    declaredProperties.add(property)
-                    if (isOwnClass) {
-                        ordered.add(property)
+            val declaring = current
+            val isOwnClass = declaring === javaClass
+            // Spring's ReflectionUtils memoizes the raw reflective member arrays, so the
+            // underlying field lookup runs once per class and is then served from cache,
+            // while still visiting the fields in their declaration order.
+            ReflectionUtils.doWithFields(
+                declaring,
+                ReflectionUtils.FieldCallback { field ->
+                    val property = field.kotlinProperty
+                    if (property is KProperty1<*, *>) {
+                        declaredProperties.add(property)
+                        if (isOwnClass) {
+                            ordered.add(property)
+                        }
                     }
-                }
-            }
-            current = current.superclass
+                },
+                ReflectionUtils.FieldFilter { field -> field.declaringClass == declaring },
+            )
+            current = declaring.superclass
         }
         // Keep the same name-ordered listing previously produced by memberProperties
         declaredProperties.sortBy { it.name }

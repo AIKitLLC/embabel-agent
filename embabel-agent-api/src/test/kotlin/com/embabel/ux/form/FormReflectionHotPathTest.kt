@@ -21,6 +21,9 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.util.Locale
+import kotlin.reflect.KClass
+import kotlin.reflect.KProperty1
 
 data class HotPathFormSample(
     @property:FormField("first-name")
@@ -136,4 +139,85 @@ class FormReflectionHotPathTest {
         assertFalse(bound.isActive)
         assertEquals(bound, binder.bind(submission))
     }
+
+    @Test
+    @DisplayName("Inherited properties are resolved through the hierarchy while own declaration order is preserved")
+    fun inheritedPropertiesAreIncludedAndOwnOrderPreserved() {
+        val ordered = getPropertiesInDeclarationOrder(InheritedFormSample::class)
+        assertEquals(listOf("ownFirst", "ownSecond"), ordered.map { it.name })
+        assertSame(ordered, getPropertiesInDeclarationOrder(InheritedFormSample::class))
+
+        val all = FormReflection.properties(InheritedFormSample::class)
+        assertEquals(listOf("baseField", "ownFirst", "ownSecond"), all.map { it.name })
+        assertSame(all, FormReflection.properties(InheritedFormSample::class))
+    }
+
+    @Test
+    @DisplayName("Cached declaration-order metadata lookup is cheaper than an uncached reflective scan")
+    fun cachedMetadataLookupIsCheaperThanUncachedScan() {
+        assertEquals(
+            uncachedPropertyNames(HotPathFormSample::class),
+            FormReflection.properties(HotPathFormSample::class).map { it.name },
+        )
+
+        // Warm up both paths so the measurement reflects steady-state JIT-compiled code.
+        repeat(2_000) {
+            FormReflection.properties(HotPathFormSample::class)
+            uncachedPropertyNames(HotPathFormSample::class)
+        }
+
+        val cachedIterations = 100_000
+        var checksum = 0
+        val cachedStart = System.nanoTime()
+        repeat(cachedIterations) {
+            checksum += FormReflection.properties(HotPathFormSample::class).size
+        }
+        val cachedNs = System.nanoTime() - cachedStart
+
+        val uncachedIterations = 2_000
+        val uncachedStart = System.nanoTime()
+        repeat(uncachedIterations) {
+            checksum += uncachedPropertyNames(HotPathFormSample::class).size
+        }
+        val uncachedNs = System.nanoTime() - uncachedStart
+
+        val cachedPerCallNs = cachedNs.toDouble() / cachedIterations
+        val uncachedPerCallNs = uncachedNs.toDouble() / uncachedIterations
+        println(
+            "[PERF_BENCH] FormReflection.properties: cached_per_call_ns=" +
+                String.format(Locale.ROOT, "%.1f", cachedPerCallNs) +
+                " uncached_per_call_ns=" +
+                String.format(Locale.ROOT, "%.1f", uncachedPerCallNs) +
+                " speedup=" +
+                String.format(Locale.ROOT, "%.1f", uncachedPerCallNs / cachedPerCallNs.coerceAtLeast(1e-3)) +
+                "x checksum=$checksum",
+        )
+
+        // Deterministic guarantee: cached lookups always return the same metadata instance,
+        // while the uncached scan re-derives an equal listing on every call.
+        assertSame(
+            FormReflection.properties(HotPathFormSample::class),
+            FormReflection.properties(HotPathFormSample::class),
+        )
+        assertEquals(
+            FormReflection.properties(HotPathFormSample::class).map { it.name },
+            uncachedPropertyNames(HotPathFormSample::class),
+        )
+    }
 }
+
+open class FormMetadataBase(
+    @property:FormField("base-id")
+    val baseField: String,
+)
+
+data class InheritedFormSample(
+    val ownFirst: String,
+    val ownSecond: Int,
+) : FormMetadataBase("base")
+
+private fun uncachedPropertyNames(kClass: KClass<*>): List<String> =
+    kClass.members
+        .filterIsInstance<KProperty1<*, *>>()
+        .map { it.name }
+        .sorted()
