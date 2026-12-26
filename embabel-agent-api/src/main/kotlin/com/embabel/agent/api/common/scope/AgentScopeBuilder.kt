@@ -17,8 +17,11 @@ package com.embabel.agent.api.common.scope
 
 import com.embabel.agent.api.annotation.support.AgentMetadataReader
 import com.embabel.agent.api.common.StuckHandler
+import com.embabel.agent.core.Action
 import com.embabel.agent.core.AgentPlatform
 import com.embabel.agent.core.AgentScope
+import com.embabel.agent.core.Condition
+import com.embabel.agent.core.Goal
 
 /**
  * Implement by types that can emit agent scope
@@ -67,25 +70,46 @@ private class FromInstancesAgentScopeBuilder(
 
     override fun createAgentScope(): AgentScope {
         val reader = AgentMetadataReader()
-        val scopes = instances.map { instance ->
-            reader.createAgentMetadata(instance)
+        // Single pass over the instances: fuses the metadata reads and the
+        // flatMap/mapNotNull/toSet pipelines, avoiding intermediate lists and copies.
+        val actions = ArrayList<Action>()
+        val goals = LinkedHashSet<Goal>()
+        val conditions = LinkedHashSet<Condition>()
+        var stuckHandlers: MutableList<StuckHandler>? = null
+
+        for (instance in instances) {
+            val scope = reader.createAgentMetadata(instance)
                 ?: throw IllegalArgumentException("$instance does not have agent metadata: @Agent or @EmbabelComponent annotation required")
+            actions.addAll(scope.actions)
+            goals.addAll(scope.goals)
+            conditions.addAll(scope.conditions)
+            val handler = scope.stuckHandler
+            if (handler != null) {
+                var handlerList = stuckHandlers
+                if (handlerList == null) {
+                    handlerList = ArrayList(instances.size)
+                    stuckHandlers = handlerList
+                }
+                handlerList.add(handler)
+            }
         }
 
         // Collect all non-null stuck handlers from scopes
-        val stuckHandlers = scopes.mapNotNull { it.stuckHandler }
-        val combinedStuckHandler = when {
-            stuckHandlers.isEmpty() -> null
-            stuckHandlers.size == 1 -> stuckHandlers.first()
-            else -> StuckHandler(*stuckHandlers.toTypedArray())
+        val handlers = stuckHandlers
+        val combinedStuckHandler: StuckHandler? = if (handlers == null) {
+            null
+        } else if (handlers.size == 1) {
+            handlers[0]
+        } else {
+            StuckHandler(*handlers.toTypedArray())
         }
 
         return AgentScope(
             name = "combined-scope",
             description = "Combined scope from ${instances.size} instances",
-            actions = scopes.flatMap { it.actions },
-            goals = scopes.flatMap { it.goals }.toSet(),
-            conditions = scopes.flatMap { it.conditions }.toSet(),
+            actions = actions,
+            goals = goals,
+            conditions = conditions,
             stuckHandler = combinedStuckHandler,
         )
     }
