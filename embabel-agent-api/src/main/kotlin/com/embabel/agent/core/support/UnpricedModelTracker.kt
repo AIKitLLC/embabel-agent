@@ -32,15 +32,62 @@ internal class UnpricedModelTracker(private val process: AgentProcess) {
     val warnedModels: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Unpriced LLM models this process called, plus, after a restore, those its subtree had at the save. */
-    fun ownLlmModels(): Set<String> =
-        process.llmInvocations.filter { !it.costKnown }.map { it.llmMetadata.name }.toSet() + restoredLlmModels
+    fun ownLlmModels(): Set<String> {
+        val invocations = process.llmInvocations
+        val restored = restoredLlmModels
+        val models = LinkedHashSet<String>(expectedSize(invocations.size, restored.size))
+        for (invocation in invocations) {
+            if (!invocation.costKnown) {
+                models.add(invocation.llmMetadata.name)
+            }
+        }
+        models.addAll(restored)
+        return models
+    }
 
     /** Unpriced embedding models, covering the same processes as [ownLlmModels]. */
-    fun ownEmbeddingModels(): Set<String> =
-        process.embeddingInvocations.filter { !it.costKnown }.map { it.embeddingMetadata.name }.toSet() +
-            restoredEmbeddingModels
+    fun ownEmbeddingModels(): Set<String> {
+        val invocations = process.embeddingInvocations
+        val restored = restoredEmbeddingModels
+        val models = LinkedHashSet<String>(expectedSize(invocations.size, restored.size))
+        for (invocation in invocations) {
+            if (!invocation.costKnown) {
+                models.add(invocation.embeddingMetadata.name)
+            }
+        }
+        models.addAll(restored)
+        return models
+    }
 
-    fun ownModels(): Set<String> = ownLlmModels() + ownEmbeddingModels()
+    fun ownModels(): Set<String> {
+        val llmInvocations = process.llmInvocations
+        val embeddingInvocations = process.embeddingInvocations
+        val llmRestored = restoredLlmModels
+        val embeddingRestored = restoredEmbeddingModels
+        val models = LinkedHashSet<String>(
+            expectedSize(
+                llmInvocations.size + embeddingInvocations.size,
+                llmRestored.size + embeddingRestored.size,
+            ),
+        )
+        for (invocation in llmInvocations) {
+            if (!invocation.costKnown) {
+                models.add(invocation.llmMetadata.name)
+            }
+        }
+        models.addAll(llmRestored)
+        for (invocation in embeddingInvocations) {
+            if (!invocation.costKnown) {
+                models.add(invocation.embeddingMetadata.name)
+            }
+        }
+        models.addAll(embeddingRestored)
+        return models
+    }
+
+    /** Pre-size the result set, allowing for the default LinkedHashSet load factor. */
+    private fun expectedSize(invocationCount: Int, restoredCount: Int): Int =
+        ((invocationCount + restoredCount) * 4 / 3) + 1
 
     fun restore(llmModels: Set<String>, embeddingModels: Set<String>, warned: Set<String>) {
         restoredLlmModels = llmModels
