@@ -393,4 +393,71 @@ class UnpricedModelBudgetTest {
                 "distinct-warnings=${processes.indices.count { warningsAbout("unpriced-foreign-$it") == 1 }}",
         )
     }
+
+    private fun embedding(model: String, pricing: PricingModel?) = EmbeddingInvocation(
+        EmbeddingServiceMetadata(model, "provider", pricingModel = pricing),
+        Usage(100, 0, null),
+        timestamp = Instant.now(),
+        runningTime = Duration.ZERO,
+    )
+
+    @Test
+    fun `unpriced models are collected in a single pass, preserving order and de-duplication`() {
+        val process = process(id = "single-pass")
+        process.recordLlmInvocation(call("zeta", null))
+        process.recordLlmInvocation(call("alpha", null))
+        process.recordLlmInvocation(call("zeta", null))
+        process.recordLlmInvocation(call("priced", PricingModel.ALL_YOU_CAN_EAT))
+        process.recordEmbeddingInvocation(embedding("emb-b", null))
+        process.recordEmbeddingInvocation(embedding("emb-a", null))
+        process.recordEmbeddingInvocation(embedding("emb-b", null))
+        process.recordEmbeddingInvocation(embedding("emb-priced", PricingModel.ALL_YOU_CAN_EAT))
+
+        assertEquals(listOf("zeta", "alpha"), process.unpricedLlmModels().toList())
+        assertEquals(listOf("emb-b", "emb-a"), process.unpricedEmbeddingModels().toList())
+        assertEquals(listOf("zeta", "alpha", "emb-b", "emb-a"), process.unpricedModels().toList())
+
+        process.unpricedModelTracker.restore(
+            llmModels = setOf("alpha", "restored-llm"),
+            embeddingModels = setOf("restored-emb"),
+            warned = setOf("warned-llm"),
+        )
+
+        assertEquals(listOf("zeta", "alpha", "restored-llm"), process.unpricedLlmModels().toList())
+        assertEquals(listOf("emb-b", "emb-a", "restored-emb"), process.unpricedEmbeddingModels().toList())
+        assertEquals(
+            listOf("zeta", "alpha", "restored-llm", "emb-b", "emb-a", "restored-emb"),
+            process.unpricedModels().toList(),
+        )
+        assertEquals(setOf("warned-llm"), process.unpricedModelTracker.warnedModels)
+        // Priced invocations must never contribute, even when they share a name with an unpriced one.
+        val mixed = process(id = "mixed-names")
+        mixed.recordLlmInvocation(call("shared", PricingModel.ALL_YOU_CAN_EAT))
+        mixed.recordLlmInvocation(call("shared", null))
+        assertEquals(setOf("shared"), mixed.unpricedLlmModels())
+
+        // Hot-path benchmark: the fused single pass avoids the filter/map/toSet intermediates.
+        val bench = process(id = "bench-single-pass")
+        val invocationCount = 200
+        repeat(invocationCount) { index ->
+            bench.recordLlmInvocation(
+                call(
+                    "model-${index % 40}",
+                    if (index % 3 == 0) null else PricingModel.ALL_YOU_CAN_EAT,
+                ),
+            )
+        }
+        val expected = (0 until invocationCount).filter { it % 3 == 0 }.map { "model-${it % 40}" }.toSet()
+        repeat(1_000) { assertEquals(expected, bench.unpricedModelTracker.ownLlmModels()) }
+        var sink = 0
+        val iterations = 2_000
+        val startNanos = System.nanoTime()
+        repeat(iterations) { sink += bench.unpricedModelTracker.ownLlmModels().size }
+        val elapsedNanos = System.nanoTime() - startNanos
+        assertTrue(sink > 0)
+        println(
+            "[PERF_BENCH] unpricedLlmModels single-pass: invocations=$invocationCount " +
+                "iterations=$iterations elapsed_ns=$elapsedNanos ns_per_call=${elapsedNanos / iterations}",
+        )
+    }
 }
