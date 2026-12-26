@@ -76,13 +76,18 @@ class GoapPathToCompletionValidator : PathToCompletionAgentValidator {
         // Self-rerun prevention hasRun_ conditions are excluded
         // as they are internal rerun indicators, not dependencies on other actions.
         agentScope.actions.forEach { action ->
-            val effectivePreconditions =
-                action.preconditions.filterKeys { !isOwnHasRunCondition(action, it) }.keys
+            val effectivePreconditions: Set<String> = HashSet<String>(action.preconditions.size + 1).apply {
+                action.preconditions.keys.forEach { if (!isOwnHasRunCondition(action, it)) add(it) }
+            }
             val effectiveEffects = action.effects.keys
 
             actionDependencies[action.name] = effectivePreconditions
             actionOutputs[action.name] = effectiveEffects
         }
+
+        // Union of all action outputs, so membership checks avoid repeated nested scans
+        val allOutputs = HashSet<String>()
+        actionOutputs.values.forEach { allOutputs.addAll(it) }
 
         // Find actions that can be considered first steps (executable without other actions)
         // These actions either:
@@ -94,13 +99,14 @@ class GoapPathToCompletionValidator : PathToCompletionAgentValidator {
             val outputsOfThisAction = action.effects.keys
 
             // Remove anything this action itself produces (self-sufficient actions)
-            val deps = rawDeps.filterNot { dep -> outputsOfThisAction.contains(dep) }.toSet()
+            val deps = HashSet<String>(rawDeps.size + 1)
+            rawDeps.forEach { if (!outputsOfThisAction.contains(it)) deps.add(it) }
 
             // Action can be first if:
             // 1. It has no external dependencies, OR
             // 2. All its dependencies are either not produced by other actions OR set to FALSE
             deps.isEmpty() || deps.all { dep ->
-                val isProducedByOthers = actionOutputs.values.any { outputs -> outputs.contains(dep) }
+                val isProducedByOthers = allOutputs.contains(dep)
                 val preconditionValue = action.preconditions[dep]
 
                 // Can start if dependency is not produced by others, or if it's explicitly set to FALSE
@@ -138,14 +144,22 @@ class GoapPathToCompletionValidator : PathToCompletionAgentValidator {
             initialWorldState[condition] = ConditionDetermination.FALSE
         }
 
+        // Precompute which conditions are produced/needed with TRUE to avoid O(n^2) scans
+        val trueEffectKeys = HashSet<String>()
+        val truePreconditionKeys = HashSet<String>()
+        agentScope.actions.forEach { action ->
+            action.effects.forEach { (key, value) ->
+                if (value == ConditionDetermination.TRUE) trueEffectKeys.add(key)
+            }
+            action.preconditions.forEach { (key, value) ->
+                if (value == ConditionDetermination.TRUE) truePreconditionKeys.add(key)
+            }
+        }
+
         // Set to TRUE any condition that is an external input (appears as a precondition but not as an effect)
         allConditions.forEach { condition ->
-            val isProducedByAction = agentScope.actions.any { action ->
-                action.effects.containsKey(condition) && action.effects[condition] == ConditionDetermination.TRUE
-            }
-            val isNeededByAction = agentScope.actions.any { action ->
-                action.preconditions.containsKey(condition) && action.preconditions[condition] == ConditionDetermination.TRUE
-            }
+            val isProducedByAction = trueEffectKeys.contains(condition)
+            val isNeededByAction = truePreconditionKeys.contains(condition)
 
             // If it's needed but not produced by any action, it must be an external input
             if (isNeededByAction && !isProducedByAction && !condition.startsWith(HAS_RUN_CONDITION_PREFIX)) {
@@ -162,15 +176,24 @@ class GoapPathToCompletionValidator : PathToCompletionAgentValidator {
         val planner = AStarGoapPlanner(WorldStateDeterminer.fromMap(initialWorldState))
 
         // Convert agent actions to GOAP actions, removing only self-rerun hasRun_ conditions
-        val goapActions = agentScope.actions.map { action ->
-            ConditionAction(
-                name = action.name,
-                preconditions = action.preconditions.filterKeys { !isOwnHasRunCondition(action, it) },
-                effects = action.effects,
-                cost = action.cost,
-                value = action.value
+        val goapActions = LinkedHashSet<ConditionAction>(agentScope.actions.size + 1)
+        agentScope.actions.forEach { action ->
+            val preconditions = LinkedHashMap<String, ConditionDetermination>(action.preconditions.size + 1)
+            action.preconditions.forEach { (key, value) ->
+                if (!isOwnHasRunCondition(action, key)) {
+                    preconditions[key] = value
+                }
+            }
+            goapActions.add(
+                ConditionAction(
+                    name = action.name,
+                    preconditions = preconditions,
+                    effects = action.effects,
+                    cost = action.cost,
+                    value = action.value
+                )
             )
-        }.toSet()
+        }
 
         // Check each goal
         var allGoalsAchievable = true
@@ -183,13 +206,20 @@ class GoapPathToCompletionValidator : PathToCompletionAgentValidator {
             val goalPreconditions = if (goalAction != null) {
                 // For goal actions, we achieve the action's effects.
                 // The goal is to reach a state where the action has run and produced its outputs
-                val goalOutputEffects = goalAction.effects
-                    .filterKeys { !it.startsWith(HAS_RUN_CONDITION_PREFIX) }
-                    .filterValues { it == ConditionDetermination.TRUE }
+                val goalOutputEffects = LinkedHashMap<String, ConditionDetermination>(goalAction.effects.size + 1)
+                val trueEffects = LinkedHashMap<String, ConditionDetermination>(goalAction.effects.size + 1)
+                goalAction.effects.forEach { (key, value) ->
+                    if (value == ConditionDetermination.TRUE) {
+                        trueEffects[key] = value
+                        if (!key.startsWith(HAS_RUN_CONDITION_PREFIX)) {
+                            goalOutputEffects[key] = value
+                        }
+                    }
+                }
                 if (goalOutputEffects.isNotEmpty()) {
                     goalOutputEffects
                 } else {
-                    goalAction.effects.filterValues { it == ConditionDetermination.TRUE }
+                    trueEffects
                 }
             } else {
                 // For condition/output-based goals or goal getters, the goal specifies its own

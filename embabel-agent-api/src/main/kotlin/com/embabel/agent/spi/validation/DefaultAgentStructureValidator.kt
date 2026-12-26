@@ -29,6 +29,9 @@ import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.getBeansWithAnnotation
 import org.springframework.context.ApplicationContext
 import org.springframework.stereotype.Component
+import org.springframework.util.ReflectionUtils
+import java.lang.reflect.Method
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Validator that checks the fundamental structure of agent definitions.
@@ -49,17 +52,78 @@ class DefaultAgentStructureValidator(
     val context: ApplicationContext,
 ) : InitializingBean, AgentStructureAgentValidator {
 
+    private val logger = loggerFor<DefaultAgentStructureValidator>()
+
+    /**
+     * Immutable per-class reflection metadata, memoized so reflective scans
+     * happen at most once per class rather than on every validation call.
+     */
+    private class ClassStructure(
+        val annotatedActionMethodCount: Int,
+        val annotatedConditionMethodCount: Int,
+        val hasGoalsField: Boolean,
+        val hasGoalsMethod: Boolean,
+    )
+
+    private val structureCache = ConcurrentHashMap<Class<*>, ClassStructure>()
+    private val declaredMethodsByNameCache = ConcurrentHashMap<Class<*>, Map<String, Method>>()
+
+    private fun structureOf(clazz: Class<*>): ClassStructure =
+        structureCache.computeIfAbsent(clazz) { key ->
+            val declaredMethods = ReflectionUtils.getDeclaredMethods(key)
+            var actionCount = 0
+            var conditionCount = 0
+            declaredMethods.forEach { method ->
+                if (method.isAnnotationPresent(Action::class.java)) {
+                    actionCount++
+                }
+                if (method.isAnnotationPresent(Condition::class.java)) {
+                    conditionCount++
+                }
+            }
+            ClassStructure(
+                annotatedActionMethodCount = actionCount,
+                annotatedConditionMethodCount = conditionCount,
+                hasGoalsField = hasDeclaredFieldNamed(key, "goals"),
+                hasGoalsMethod = key.methods.any { it.name == "getGoals" },
+            )
+        }
+
+    /**
+     * First declared method per name, preserving [Class.getDeclaredMethods] ordering
+     * so lookups are equivalent to a linear `find { it.name == name }` scan.
+     */
+    private fun declaredMethodsByName(clazz: Class<*>): Map<String, Method> =
+        declaredMethodsByNameCache.computeIfAbsent(clazz) { key ->
+            val declaredMethods = ReflectionUtils.getDeclaredMethods(key)
+            val byName = HashMap<String, Method>(declaredMethods.size + 1)
+            declaredMethods.forEach { method ->
+                if (!byName.containsKey(method.name)) {
+                    byName[method.name] = method
+                }
+            }
+            byName
+        }
+
+    /**
+     * O(1) lookup for a field declared directly on [clazz], avoiding a full field scan.
+     */
+    private fun hasDeclaredFieldNamed(clazz: Class<*>, name: String): Boolean =
+        try {
+            clazz.getDeclaredField(name)
+            true
+        } catch (_: NoSuchFieldException) {
+            false
+        }
+
     override fun afterPropertiesSet() {
         val agentBeans = context.getBeansWithAnnotation<Agent>()
         agentBeans.values.forEach { bean ->
             val clazz = getOriginalClass(bean.javaClass)
-            val actionMethods = clazz.declaredMethods.filter { it.isAnnotationPresent(Action::class.java) }
-            val conditionMethods = clazz.declaredMethods.filter { it.isAnnotationPresent(Condition::class.java) }
-            val hasGoalsField = clazz.declaredFields.any { it.name == "goals" }
-            val hasGoalsMethod = clazz.methods.any { it.name == "getGoals" }
-            val hasGoals = hasGoalsField || hasGoalsMethod
+            val structure = structureOf(clazz)
+            val hasGoals = structure.hasGoalsField || structure.hasGoalsMethod
 
-            if (actionMethods.isEmpty() && conditionMethods.isEmpty() && !hasGoals) {
+            if (structure.annotatedActionMethodCount == 0 && structure.annotatedConditionMethodCount == 0 && !hasGoals) {
                 val error = ValidationError(
                     code = ValidationErrorCodes.EMPTY_AGENT_STRUCTURE,
                     message = "Agent class '${clazz.name}' has no @Action or @Condition methods and no goals defined. This agent will NOT be registered!",
@@ -71,7 +135,7 @@ class DefaultAgentStructureValidator(
                         component = clazz.name
                     )
                 )
-                loggerFor<DefaultAgentStructureValidator>().debug(error.toString())
+                logger.debug(error.toString())
             }
         }
     }
@@ -113,30 +177,39 @@ class DefaultAgentStructureValidator(
             )
         }
 
-        // Check for duplicate action names
-        agentScope.actions.groupBy { it.name }.filter { it.value.size > 1 }.forEach { (name, _) ->
-            errors.add(
-                ValidationError(
-                    code = ValidationErrorCodes.DUPLICATE_ACTION_NAME,
-                    message = "Agent '${agentScope.name}' has more than one action named '$name'",
-                    severity = ValidationSeverity.ERROR,
-                    location = ValidationLocation(
-                        type = "Action",
-                        name = name,
-                        agentName = agentScope.name,
-                        component = agentScope.name
+        // Check for duplicate action names in a single pass, preserving first-occurrence order
+        val actionNameCounts = LinkedHashMap<String, Int>()
+        agentScope.actions.forEach { action ->
+            actionNameCounts[action.name] = (actionNameCounts[action.name] ?: 0) + 1
+        }
+        actionNameCounts.forEach { (name, count) ->
+            if (count > 1) {
+                errors.add(
+                    ValidationError(
+                        code = ValidationErrorCodes.DUPLICATE_ACTION_NAME,
+                        message = "Agent '${agentScope.name}' has more than one action named '$name'",
+                        severity = ValidationSeverity.ERROR,
+                        location = ValidationLocation(
+                            type = "Action",
+                            name = name,
+                            agentName = agentScope.name,
+                            component = agentScope.name
+                        )
                     )
                 )
-            )
+            }
         }
+
+        // Resolve the original class and its declared methods once for all signature checks
+        val clazz = getOriginalClass(agentScope.javaClass)
+        val declaredMethodsByName = declaredMethodsByName(clazz)
 
         // Validate action signatures
         agentScope.actions.forEach { action ->
             // Check if the action has any preconditions that require multiple parameters
             val preconditionsWithMultipleParams = action.preconditions.any { (preconditionName, _) ->
-                val clazz = getOriginalClass(agentScope.javaClass)
-                val method = clazz.declaredMethods.find { it.name == preconditionName }
-                method?.parameterCount ?: 0 > 1
+                val method = declaredMethodsByName[preconditionName]
+                (method?.parameterCount ?: 0) > 1
             }
 
             if (preconditionsWithMultipleParams) {
@@ -158,10 +231,9 @@ class DefaultAgentStructureValidator(
 
         // Validate conditions
         agentScope.conditions.forEach { condition ->
-            val clazz = getOriginalClass(agentScope.javaClass)
-            val method = clazz.declaredMethods.find { it.name == condition.name }
+            val method = declaredMethodsByName[condition.name]
 
-            if (method?.parameterCount ?: 0 > 1) {
+            if ((method?.parameterCount ?: 0) > 1) {
                 errors.add(
                     ValidationError(
                         code = ValidationErrorCodes.INVALID_CONDITION_SIGNATURE,
