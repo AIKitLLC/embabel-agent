@@ -52,11 +52,18 @@ internal class PersistentAgentProcessRepository(
 
     override fun findByParentId(parentId: String): List<AgentProcess> {
         val runtimeChildren = runtimeRepository.findByParentId(parentId)
-        val runtimeChildIds = runtimeChildren.mapTo(mutableSetOf()) { it.id }
-        val restoredChildren = snapshotStore.findByParentId(parentId)
-            .filterNot { it.processId in runtimeChildIds }
-            .mapNotNull(::restore)
-        return runtimeChildren + restoredChildren
+        val runtimeChildIds = HashSet<String>(runtimeChildren.size * 2)
+        for (child in runtimeChildren) {
+            runtimeChildIds.add(child.id)
+        }
+        val children = ArrayList<AgentProcess>(runtimeChildren.size + 1)
+        children.addAll(runtimeChildren)
+        for (serialized in snapshotStore.findByParentId(parentId)) {
+            if (serialized.processId in runtimeChildIds) continue
+            val restored = restore(serialized) ?: continue
+            children.add(restored)
+        }
+        return children
     }
 
     override fun doSave(agentProcess: AgentProcess): AgentProcess {

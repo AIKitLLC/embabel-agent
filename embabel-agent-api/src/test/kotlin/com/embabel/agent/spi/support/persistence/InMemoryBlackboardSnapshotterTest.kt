@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.http.MediaType
+import java.time.Instant
 
 class InMemoryBlackboardSnapshotterTest {
 
@@ -112,6 +113,39 @@ class InMemoryBlackboardSnapshotterTest {
         assertEquals(0L, recordingSerializer.serializationContexts[0].entrySequence)
         assertNull(recordingSerializer.serializationContexts[0].key)
         assertEquals("condition", recordingSerializer.serializationContexts[1].key)
+    }
+
+    @Test
+    fun `links java-time bindings by equality and preserves hidden java-time entries`() {
+        val blackboard = InMemoryBlackboard("bb-time")
+        val entryTime = Instant.parse("2024-01-01T00:00:00Z")
+        val hiddenTime = Instant.parse("2024-02-02T00:00:00Z")
+        blackboard.addObject(entryTime)
+        blackboard.hide(hiddenTime)
+        blackboard.addObject(hiddenTime)
+        // Binding stores an equal-but-distinct Instant instance.
+        blackboard["when"] = Instant.parse("2024-01-01T00:00:00Z")
+
+        val snapshot = snapshotter.snapshot(blackboard)
+
+        val firstEntry = snapshot.entries.first()
+        assertEquals(firstEntry.entryId, snapshot.bindings.getValue("when").entryId)
+        assertEquals(firstEntry.value, snapshot.bindings.getValue("when").value)
+        assertTrue(snapshot.entries.single { it.sequence == 1L }.hidden)
+
+        val restored = snapshotter.restore(snapshot)
+        assertEquals(entryTime, restored["when"])
+        assertEquals(listOf(entryTime, entryTime), restored.objects)
+
+        repeat(50) { snapshotter.snapshot(blackboard) }
+        val iterations = 200
+        val start = System.nanoTime()
+        repeat(iterations) { snapshotter.snapshot(blackboard) }
+        val elapsed = System.nanoTime() - start
+        println(
+            "[PERF_BENCH] InMemoryBlackboardSnapshotter.snapshot: iterations=$iterations " +
+                "total_ns=$elapsed ns_per_call=${elapsed / iterations}"
+        )
     }
 
     data class SampleValue(

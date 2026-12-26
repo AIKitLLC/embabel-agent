@@ -95,11 +95,23 @@ internal class AgentProcessSnapshotFactory(
             // Only processes already in memory: saving must not load or restore other processes.
             unpricedLlmModels = inMemory(agentProcess, liveChildren, MAX_DEPTH) { process ->
                 (process as? AbstractAgentProcess)?.unpricedModelTracker?.ownLlmModels()
-                    ?: process.llmInvocations.filter { !it.costKnown }.map { it.llmMetadata.name }.toSet()
+                    ?: buildSet {
+                        for (invocation in process.llmInvocations) {
+                            if (!invocation.costKnown) {
+                                add(invocation.llmMetadata.name)
+                            }
+                        }
+                    }
             },
             unpricedEmbeddingModels = inMemory(agentProcess, liveChildren, MAX_DEPTH) { process ->
                 (process as? AbstractAgentProcess)?.unpricedModelTracker?.ownEmbeddingModels()
-                    ?: process.embeddingInvocations.filter { !it.costKnown }.map { it.embeddingMetadata.name }.toSet()
+                    ?: buildSet {
+                        for (invocation in process.embeddingInvocations) {
+                            if (!invocation.costKnown) {
+                                add(invocation.embeddingMetadata.name)
+                            }
+                        }
+                    }
             },
             warnedUnpricedModels = (agentProcess as? AbstractAgentProcess)?.unpricedModelTracker?.warnedModels?.toSet() ?: emptySet(),
         )
@@ -112,8 +124,24 @@ internal class AgentProcessSnapshotFactory(
         depth: Int,
         own: (AgentProcess) -> Set<String>,
     ): Set<String> {
-        if (depth == 0) return own(process)
-        return own(process) + liveChildren(process.id).flatMap { inMemory(it, liveChildren, depth - 1, own) }
+        val models = LinkedHashSet<String>()
+        collectInMemory(process, liveChildren, depth, own, models)
+        return models
+    }
+
+    /** Accumulates [own] of [process] and of its children already in memory, in pre-order. */
+    private fun collectInMemory(
+        process: AgentProcess,
+        liveChildren: (String) -> List<AgentProcess>,
+        depth: Int,
+        own: (AgentProcess) -> Set<String>,
+        into: MutableSet<String>,
+    ) {
+        into.addAll(own(process))
+        if (depth == 0) return
+        for (child in liveChildren(process.id)) {
+            collectInMemory(child, liveChildren, depth - 1, own, into)
+        }
     }
 
     private companion object {
