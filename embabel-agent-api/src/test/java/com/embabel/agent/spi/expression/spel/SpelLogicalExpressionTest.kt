@@ -237,4 +237,68 @@ class SpelLogicalExpressionTest {
 
         assertEquals(ConditionDetermination.TRUE, result)
     }
+
+    @Test
+    fun `evaluate expression without whitespace around operator`() {
+        val blackboard = InMemoryBlackboard()
+        blackboard += Person("Nina", 30)
+
+        val expression = SpelLogicalExpression("person.age>=30")
+        val result = expression.evaluate(blackboard)
+
+        assertEquals(ConditionDetermination.TRUE, result)
+    }
+
+    @Test
+    fun `evaluate hash prefixed expression is passed through unchanged`() {
+        val blackboard = InMemoryBlackboard()
+        blackboard["person"] = Person("Quinn", 42)
+
+        val expression = SpelLogicalExpression("#person.age > 40")
+        val result = expression.evaluate(blackboard)
+
+        assertEquals(ConditionDetermination.TRUE, result)
+    }
+
+    @Test
+    fun `repeated evaluations across different blackboards stay independent`() {
+        val expression = SpelLogicalExpression("person.age > 20")
+
+        val older = InMemoryBlackboard()
+        older += Person("Alice", 30)
+        assertEquals(ConditionDetermination.TRUE, expression.evaluate(older))
+
+        val younger = InMemoryBlackboard()
+        younger += Person("Omar", 15)
+        assertEquals(ConditionDetermination.FALSE, expression.evaluate(younger))
+
+        val empty = InMemoryBlackboard()
+        assertEquals(ConditionDetermination.FALSE, expression.evaluate(empty))
+
+        assertEquals(ConditionDetermination.TRUE, expression.evaluate(older))
+    }
+
+    @Test
+    fun `evaluation throughput benchmark`() {
+        val blackboard = InMemoryBlackboard()
+        blackboard += Person("Alice", 30)
+        val expression = SpelLogicalExpression("person.age > 20 && person.name == 'Alice'")
+
+        repeat(200) { expression.evaluate(blackboard) }
+
+        val iterations = 2_000
+        val start = System.nanoTime()
+        var trueCount = 0
+        repeat(iterations) {
+            if (expression.evaluate(blackboard) == ConditionDetermination.TRUE) {
+                trueCount++
+            }
+        }
+        val elapsed = System.nanoTime() - start
+
+        assertEquals(iterations, trueCount)
+        println(
+            "[PERF_BENCH] spel_evaluate: iterations=$iterations elapsed_ns=$elapsed avg_ns=${elapsed / iterations}",
+        )
+    }
 }
