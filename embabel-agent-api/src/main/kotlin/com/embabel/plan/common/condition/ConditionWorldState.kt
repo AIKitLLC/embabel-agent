@@ -132,15 +132,21 @@ private data class ConditionWorldStateImpl(
     override operator fun plus(pair: Pair<String, ConditionDetermination>): ConditionWorldState =
         ConditionWorldState(this.state + pair)
 
-    override fun unknownConditions(): Collection<String> =
-        state.entries
-            .filter { it.value == ConditionDetermination.UNKNOWN }
-            .map { it.key }
+    override fun unknownConditions(): Collection<String> {
+        val result = ArrayList<String>()
+        for ((key, value) in state) {
+            if (value == ConditionDetermination.UNKNOWN) {
+                result.add(key)
+            }
+        }
+        return result
+    }
 
     override fun variants(unknownCondition: String): Collection<ConditionWorldState> {
-        return setOf(ConditionDetermination.TRUE, ConditionDetermination.FALSE).map {
-            this + (unknownCondition to it)
-        }
+        return listOf(
+            this + (unknownCondition to ConditionDetermination.TRUE),
+            this + (unknownCondition to ConditionDetermination.FALSE),
+        )
     }
 
     override fun withOneChange(): Collection<ConditionWorldState> {
@@ -174,7 +180,6 @@ private data class ConditionWorldStateImpl(
     override fun infoString(verbose: Boolean?, indent: Int): String =
         if (verbose == true)
             state.entries
-                .toList()
                 .sortedWith(compareByDescending<Map.Entry<String, ConditionDetermination>> { it.value }.thenBy { it.key })
                 .joinToString("\n") { (k, v) ->
                     (if (v == ConditionDetermination.TRUE)

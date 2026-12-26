@@ -34,7 +34,10 @@ interface ConditionAction : ConditionStep, Action {
     val effects: EffectSpec
 
     override val knownConditions: Set<String>
-        get() = preconditions.keys + effects.keys
+        get() = buildSet {
+            addAll(preconditions.keys)
+            addAll(effects.keys)
+        }
 
     override fun infoString(
         verbose: Boolean?,

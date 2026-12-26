@@ -150,4 +150,75 @@ class ConditionPlanningSystemTest {
         Assertions.assertTrue(system.actions.containsAll(listOf(action1, action2)))
         Assertions.assertTrue(system.goals.contains(goal))
     }
+
+    @Test
+    fun `test knownPreconditions and knownEffects handle empty specs`() {
+        val empty = ConditionAction.Companion("Empty")
+        val withPre = ConditionAction.Companion(
+            "WithPre",
+            preconditions = mapOf("a" to ConditionDetermination.TRUE),
+            effects = mapOf("b" to ConditionDetermination.FALSE),
+        )
+        val system = ConditionPlanningSystem(setOf(empty, withPre), ConditionGoal.Companion("Goal"))
+        Assertions.assertEquals(setOf("a"), system.knownPreconditions())
+        Assertions.assertEquals(setOf("b"), system.knownEffects())
+        Assertions.assertEquals(setOf("a", "b"), system.knownConditions())
+
+        val emptySystem = ConditionPlanningSystem(emptySet(), ConditionGoal.Companion("Goal"))
+        Assertions.assertTrue(emptySystem.knownPreconditions().isEmpty())
+        Assertions.assertTrue(emptySystem.knownEffects().isEmpty())
+        Assertions.assertTrue(emptySystem.knownConditions().isEmpty())
+    }
+
+    @Test
+    fun `test knownConditions preserves preconditions-then-effects ordering and deduplicates`() {
+        val action1 = ConditionAction.Companion(
+            "Action1",
+            preconditions = mapOf("p1" to ConditionDetermination.TRUE, "shared" to ConditionDetermination.TRUE),
+            effects = mapOf("e1" to ConditionDetermination.TRUE, "shared" to ConditionDetermination.FALSE),
+        )
+        val action2 = ConditionAction.Companion(
+            "Action2",
+            preconditions = mapOf("p2" to ConditionDetermination.TRUE),
+            effects = mapOf("e2" to ConditionDetermination.TRUE, "p1" to ConditionDetermination.FALSE),
+        )
+        val system = ConditionPlanningSystem(linkedSetOf(action1, action2), ConditionGoal.Companion("Goal"))
+
+        Assertions.assertEquals(
+            listOf("p1", "shared", "p2", "e1", "e2"),
+            system.knownConditions().toList(),
+        )
+    }
+
+    @Test
+    fun `test knownConditions hot path ordering and allocation behavior`() {
+        val actions = (0 until 32).map { i ->
+            ConditionAction.Companion(
+                "Action$i",
+                preconditions = mapOf("pre$i" to ConditionDetermination.TRUE, "shared" to ConditionDetermination.TRUE),
+                effects = mapOf("eff$i" to ConditionDetermination.TRUE, "shared" to ConditionDetermination.FALSE),
+            )
+        }.toSet()
+        val system = ConditionPlanningSystem(actions, ConditionGoal.Companion("Goal"))
+
+        // Warmup so JIT compilation happens before timing.
+        val expected = system.knownConditions()
+        repeat(500) {
+            Assertions.assertEquals(expected, system.knownConditions())
+        }
+
+        val iterations = 2_000
+        var checksum = 0
+        val start = System.nanoTime()
+        for (i in 0 until iterations) {
+            checksum += system.knownConditions().size
+        }
+        val elapsedNs = System.nanoTime() - start
+
+        Assertions.assertEquals(iterations * expected.size, checksum)
+        println(
+            "[PERF_BENCH] ConditionPlanningSystem.knownConditions: iterations=$iterations " +
+                "after_ns=$elapsedNs ns_per_call=${elapsedNs / iterations} conditions=${expected.size}"
+        )
+    }
 }

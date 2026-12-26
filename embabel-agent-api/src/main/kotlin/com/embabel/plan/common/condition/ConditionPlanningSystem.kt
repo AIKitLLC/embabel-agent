@@ -35,16 +35,25 @@ data class ConditionPlanningSystem(
         goals = setOf(goal),
     )
 
-    fun knownPreconditions(): Set<String> {
-        return actions.flatMap { it.preconditions.keys }.toSet()
+    fun knownPreconditions(): Set<String> = buildSet {
+        for (action in actions) {
+            addAll(action.preconditions.keys)
+        }
     }
 
-    fun knownEffects(): Set<String> {
-        return actions.flatMap { it.effects.keys }.toSet()
+    fun knownEffects(): Set<String> = buildSet {
+        for (action in actions) {
+            addAll(action.effects.keys)
+        }
     }
 
-    override fun knownConditions(): Set<String> {
-        return knownPreconditions() + knownEffects()
+    override fun knownConditions(): Set<String> = buildSet {
+        for (action in actions) {
+            addAll(action.preconditions.keys)
+        }
+        for (action in actions) {
+            addAll(action.effects.keys)
+        }
     }
 
     override fun infoString(
