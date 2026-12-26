@@ -83,23 +83,27 @@ class HybridUtilityPlanner(
         goal: Goal,
     ): ConditionPlan? {
         val currentState = worldStateDeterminer.determineWorldState()
-        val availableActions = actions
-            .filterIsInstance<ConditionAction>()
-            .filter { it.isAchievable(currentState) }
-            .map { Pair(it, it.netValue(currentState)) }
-            .sortedByDescending { it.second }
-        if (availableActions.isNotEmpty()) {
-            val rendered = availableActions.joinToString(", ") { (action, value) ->
-                "${action.name} - ${"%.2f".format(value)}"
+        val availableActions = ArrayList<Pair<ConditionAction, Double>>(actions.size)
+        for (action in actions) {
+            if (action is ConditionAction && action.isAchievable(currentState)) {
+                availableActions.add(Pair(action, action.netValue(currentState)))
             }
-            logger.info(
-                "{}/{} known actions available in current state:\n\t[{}]",
-                availableActions.size, actions.size, rendered,
-            )
-        } else {
-            logger.info("0/{} known actions available in current state", actions.size)
         }
-        val firstAction = availableActions.map { it.first }.firstOrNull()
+        availableActions.sortByDescending { it.second }
+        if (logger.isInfoEnabled) {
+            if (availableActions.isNotEmpty()) {
+                val rendered = availableActions.joinToString(", ") { (action, value) ->
+                    "${action.name} - ${"%.2f".format(value)}"
+                }
+                logger.info(
+                    "{}/{} known actions available in current state:\n\t[{}]",
+                    availableActions.size, actions.size, rendered,
+                )
+            } else {
+                logger.info("0/{} known actions available in current state", actions.size)
+            }
+        }
+        val firstAction = availableActions.firstOrNull()?.first
 
         // NIRVANA: unsatisfiable. Pick highest-netValue action if any,
         // else null. Identical to [UtilityPlanner.NIRVANA] semantics.
