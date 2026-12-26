@@ -36,18 +36,24 @@ class UtilityPlanner(
         goal: Goal,
     ): ConditionPlan? {
         val currentState = worldStateDeterminer.determineWorldState()
-        val availableActions = actions
-            .filterIsInstance<ConditionAction>()
-            .filter { it.isAchievable(currentState) }
-            .map { Pair(it, it.netValue(currentState)) }
-            .sortedByDescending { it.second }
-        val actionList = if (availableActions.isNotEmpty()) {
-            // Format netValues to 2 decimals so logs don't bleed
-            // floating-point noise (`-0.09999999999999998` etc).
-            ":\n\t${availableActions.map { "${it.first.name} - ${"%.2f".format(it.second)}" }}"
-        } else ""
-        logger.info("{}/{} known actions available in current state{}", availableActions.size, actions.size, actionList)
-        val firstAction = availableActions.map { it.first }.firstOrNull()
+        val availableActions = ArrayList<Pair<ConditionAction, Double>>(actions.size)
+        for (action in actions) {
+            if (action is ConditionAction && action.isAchievable(currentState)) {
+                availableActions.add(Pair(action, action.netValue(currentState)))
+            }
+        }
+        availableActions.sortByDescending { it.second }
+        if (logger.isInfoEnabled) {
+            val actionList = if (availableActions.isNotEmpty()) {
+                // Format netValues to 2 decimals so logs don't bleed
+                // floating-point noise (`-0.09999999999999998` etc).
+                ":\n\t" + availableActions.joinToString(prefix = "[", postfix = "]") {
+                    "${it.first.name} - ${"%.2f".format(it.second)}"
+                }
+            } else ""
+            logger.info("{}/{} known actions available in current state{}", availableActions.size, actions.size, actionList)
+        }
+        val firstAction = availableActions.firstOrNull()?.first
 
         if (goal.name == NIRVANA) {
             if (firstAction == null) {
