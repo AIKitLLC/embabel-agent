@@ -75,7 +75,7 @@ object InMemoryPropertyFilter {
             asString(properties[filter.key])?.equals(filter.value, ignoreCase = true) == true
         is PropertyFilter.StartsWith -> asString(properties[filter.key])?.startsWith(filter.value) == true
         is PropertyFilter.EndsWith -> asString(properties[filter.key])?.endsWith(filter.value) == true
-        is PropertyFilter.Like -> matchesRegex(properties[filter.key], filter.pattern)
+        is PropertyFilter.Like -> matchesLike(properties[filter.key], filter)
         is PropertyFilter.HasElement -> when (val actual = properties[filter.key]) {
             is Collection<*> -> filter.value in actual
             is Array<*> -> filter.value in actual
@@ -160,26 +160,25 @@ object InMemoryPropertyFilter {
     }
 
     /**
-     * Evaluate [pattern] as a [PropertyFilter.Like] expression against [actual].
+     * Evaluate a [PropertyFilter.Like] expression against [actual].
      *
-     * The compiled-regex cache is consulted first so repeated regex patterns skip
-     * both recompilation and the per-call literal scan. On a cache miss, patterns
-     * free of regular expression metacharacters are evaluated as plain substring
-     * searches, avoiding both pattern compilation and [Regex] matcher allocation
-     * on the hot path. Patterns containing metacharacters are compiled once by
-     * [CompiledPattern] and cached in [regexCache] (invalid patterns as [invalidPattern]).
+     * The compiled-pattern cache is consulted first so repeated expressions skip both
+     * recompilation and the per-call literal scan. On a cache miss, expressions free of
+     * regular expression metacharacters are evaluated as plain substring searches, avoiding
+     * both pattern compilation and matcher allocation on the hot path. Expressions
+     * containing metacharacters are compiled once by [CompiledPattern] and cached in
+     * [regexCache] (invalid expressions as [invalidPattern]).
      */
-    private fun matchesRegex(actual: Any?, pattern: String): Boolean {
+    private fun matchesLike(actual: Any?, like: PropertyFilter.Like): Boolean {
         val text = asString(actual) ?: return false
+        val pattern = like.pattern
         val cached = regexCache[pattern]
         if (cached != null) {
-            if (cached === invalidPattern) return false
-            return (cached as Regex).containsMatchIn(text)
+            return cached is Regex && cached.containsMatchIn(text)
         }
         if (isLiteralPattern(pattern)) return text.contains(pattern)
         val entry = compileAndCachePattern(pattern)
-        if (entry === invalidPattern) return false
-        return (entry as Regex).containsMatchIn(text)
+        return entry is Regex && entry.containsMatchIn(text)
     }
 
     /**

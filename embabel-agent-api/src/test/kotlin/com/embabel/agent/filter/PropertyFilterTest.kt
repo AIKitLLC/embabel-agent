@@ -108,6 +108,28 @@ class PropertyFilterTest {
         }
 
         @Test
+        fun `Like filter handles non-string properties and composes with logical filters`() {
+            val like = PropertyFilter.Like("code", "[0-9]+")
+
+            assertTrue(InMemoryPropertyFilter.matches(like, mapOf("code" to 42)))
+            assertFalse(InMemoryPropertyFilter.matches(like, mapOf("code" to "abc")))
+            assertFalse(InMemoryPropertyFilter.matches(like, mapOf("other" to 42)))
+            assertTrue(
+                InMemoryPropertyFilter.matches(
+                    PropertyFilter.And(listOf(like, PropertyFilter.Eq("active", true))),
+                    mapOf("code" to "7", "active" to true),
+                ),
+            )
+            assertFalse(InMemoryPropertyFilter.matches(PropertyFilter.Not(like), mapOf("code" to 42)))
+            assertTrue(
+                InMemoryPropertyFilter.matches(
+                    PropertyFilter.Or(listOf(PropertyFilter.Like("name", "plain-literal"), like)),
+                    mapOf("code" to 1),
+                ),
+            )
+        }
+
+        @Test
         fun `case-insensitive filters cache lowercased operands and stay correct across repeated calls`() {
             val containsFilter = PropertyFilter.ContainsIgnoreCase("name", "Alice")
             val eqFilter = PropertyFilter.EqIgnoreCase("status", "Active")
