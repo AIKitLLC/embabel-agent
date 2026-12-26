@@ -20,6 +20,7 @@ import com.embabel.agent.core.persistence.BlackboardEntrySerializationContext
 import com.embabel.agent.core.support.InMemoryBlackboard
 import com.embabel.agent.core.support.InMemoryBlackboardState
 import com.embabel.agent.core.support.InternalAgentStateApi
+import java.util.IdentityHashMap
 
 /**
  * Converts [InMemoryBlackboard] instances to and from durable snapshot models.
@@ -39,9 +40,28 @@ internal class InMemoryBlackboardSnapshotter(
         processId: String? = null,
     ): BlackboardSnapshot {
         val state = blackboard.internalState()
-        val entrySnapshots = state.entries.mapIndexed { index, value ->
+
+        // Index hidden entries once (identity for most values, equality for
+        // java.time values) so each entry check is O(1) rather than scanning.
+        var hiddenIdentity: IdentityHashMap<Any, Boolean>? = null
+        var hiddenJavaTime: HashSet<Any>? = null
+        for (hidden in state.hiddenEntries) {
+            if (hidden.isJavaTimeValue()) {
+                (hiddenJavaTime ?: HashSet<Any>().also { hiddenJavaTime = it }).add(hidden)
+            } else {
+                (hiddenIdentity ?: IdentityHashMap<Any, Boolean>().also { hiddenIdentity = it })[hidden] = true
+            }
+        }
+
+        val entries = state.entries
+        val entrySnapshots = ArrayList<BlackboardEntrySnapshot>(entries.size)
+        // First occurrence wins, matching an ordered first-match scan.
+        val linkedByReference = IdentityHashMap<Any, BlackboardEntrySnapshot>()
+        val linkedByJavaTimeValue = HashMap<Any, BlackboardEntrySnapshot>()
+        for (index in entries.indices) {
+            val value = entries[index]
             val sequence = index.toLong()
-            BlackboardEntrySnapshot(
+            val snapshot = BlackboardEntrySnapshot(
                 entryId = entryId(state.blackboardId, sequence),
                 sequence = sequence,
                 value = serializerResolver.serialize(
@@ -51,41 +71,41 @@ internal class InMemoryBlackboardSnapshotter(
                         entrySequence = sequence,
                     ),
                 ),
-                hidden = state.hiddenEntries.any { sameBlackboardValue(it, value) },
+                hidden = isHidden(value, hiddenIdentity, hiddenJavaTime),
+            )
+            entrySnapshots.add(snapshot)
+            if (value.isJavaTimeValue()) {
+                linkedByJavaTimeValue.putIfAbsent(value, snapshot)
+            } else {
+                linkedByReference.putIfAbsent(value, snapshot)
+            }
+        }
+
+        val bindings = LinkedHashMap<String, BlackboardBindingSnapshot>(state.bindings.size)
+        for ((key, value) in state.bindings) {
+            // If a named binding points at an object already present in the
+            // ordered entries list, store the entry id instead of duplicating
+            // the value payload. Restore then reuses the same object instance
+            // for both the binding and the blackboard entry.
+            val linkedEntry = linkedEntryFor(value, linkedByReference, linkedByJavaTimeValue)
+            bindings[key] = BlackboardBindingSnapshot(
+                key = key,
+                value = if (linkedEntry != null) linkedEntry.value else serializerResolver.serialize(
+                    value = value,
+                    context = BlackboardEntrySerializationContext(
+                        processId = processId,
+                        key = key,
+                    ),
+                ),
+                entryId = linkedEntry?.entryId,
+                protected = key in state.protectedKeys,
             )
         }
-        val entrySnapshotReferences = state.entries
-            .mapIndexed { index, value ->
-                EntrySnapshotReference(
-                    value = value,
-                    snapshot = entrySnapshots[index],
-                )
-            }
 
         return BlackboardSnapshot(
             blackboardId = state.blackboardId,
             entries = entrySnapshots,
-            bindings = state.bindings.mapValues { (key, value) ->
-                // If a named binding points at an object already present in the
-                // ordered entries list, store the entry id instead of duplicating
-                // the value payload. Restore then reuses the same object instance
-                // for both the binding and the blackboard entry.
-                val linkedEntry = entrySnapshotReferences.firstOrNull { entryReference ->
-                    sameBlackboardValue(entryReference.value, value)
-                }?.snapshot
-                BlackboardBindingSnapshot(
-                    key = key,
-                    value = linkedEntry?.value ?: serializerResolver.serialize(
-                        value = value,
-                        context = BlackboardEntrySerializationContext(
-                            processId = processId,
-                            key = key,
-                        ),
-                    ),
-                    entryId = linkedEntry?.entryId,
-                    protected = key in state.protectedKeys,
-                )
-            },
+            bindings = bindings,
         )
     }
 
@@ -93,8 +113,10 @@ internal class InMemoryBlackboardSnapshotter(
         snapshot: BlackboardSnapshot,
         processId: String? = null,
     ): InMemoryBlackboard {
-        val entriesById = snapshot.entries.associate { entry ->
-            entry.entryId to serializerResolver.deserialize(
+        val entriesById = HashMap<String, Any>(snapshot.entries.size * 2)
+        // Last entry wins on duplicate ids, matching an associate() pass.
+        for (entry in snapshot.entries) {
+            entriesById[entry.entryId] = serializerResolver.deserialize(
                 value = entry.value,
                 context = BlackboardEntryDeserializationContext(
                     processId = processId,
@@ -102,8 +124,19 @@ internal class InMemoryBlackboardSnapshotter(
                 ),
             )
         }
-        val bindings = snapshot.bindings.mapValues { (key, binding) ->
-            binding.entryId?.let { entriesById.getValue(it) }
+        val entries = ArrayList<Any>(snapshot.entries.size)
+        val hiddenEntries = LinkedHashSet<Any>()
+        for (entry in snapshot.entries) {
+            val value = entriesById.getValue(entry.entryId)
+            entries.add(value)
+            if (entry.hidden) {
+                hiddenEntries.add(value)
+            }
+        }
+        val bindings = LinkedHashMap<String, Any>(snapshot.bindings.size * 2)
+        val protectedKeys = LinkedHashSet<String>()
+        for ((key, binding) in snapshot.bindings) {
+            bindings[key] = binding.entryId?.let { entriesById.getValue(it) }
                 ?: serializerResolver.deserialize(
                     value = binding.value,
                     context = BlackboardEntryDeserializationContext(
@@ -111,17 +144,16 @@ internal class InMemoryBlackboardSnapshotter(
                         key = key,
                     ),
                 )
+            if (binding.protected) {
+                protectedKeys.add(key)
+            }
         }
         val state = InMemoryBlackboardState(
             blackboardId = snapshot.blackboardId,
             bindings = bindings,
-            entries = snapshot.entries.map { entriesById.getValue(it.entryId) },
-            hiddenEntries = snapshot.entries
-                .filter { it.hidden }
-                .mapTo(mutableSetOf()) { entriesById.getValue(it.entryId) },
-            protectedKeys = snapshot.bindings
-                .filterValues { it.protected }
-                .keys,
+            entries = entries,
+            hiddenEntries = hiddenEntries,
+            protectedKeys = protectedKeys,
         )
         return InMemoryBlackboard(snapshot.blackboardId).apply {
             replaceInternalState(state)
@@ -133,24 +165,32 @@ internal class InMemoryBlackboardSnapshotter(
         sequence: Long,
     ): String = "$blackboardId:$sequence"
 
-    private data class EntrySnapshotReference(
-        val value: Any,
-        val snapshot: BlackboardEntrySnapshot,
-    )
-
-    // Uses reference equality (===) for most types, structural equality (==) for
-    // java.time.* values. Two equal-but-distinct objects (e.g. separately constructed
-    // data class instances with identical fields) are treated as different blackboard
-    // values and serialized separately.
-    private fun sameBlackboardValue(
-        left: Any,
-        right: Any,
+    private fun isHidden(
+        value: Any,
+        hiddenIdentity: IdentityHashMap<Any, Boolean>?,
+        hiddenJavaTime: HashSet<Any>?,
     ): Boolean =
-        when {
-            left.isJavaTimeValue() || right.isJavaTimeValue() -> left == right
-            else -> left === right
+        if (value.isJavaTimeValue()) {
+            hiddenJavaTime?.contains(value) == true || hiddenIdentity?.containsKey(value) == true
+        } else {
+            hiddenIdentity?.containsKey(value) == true || hiddenJavaTime?.contains(value) == true
         }
 
+    private fun linkedEntryFor(
+        value: Any,
+        linkedByReference: IdentityHashMap<Any, BlackboardEntrySnapshot>,
+        linkedByJavaTimeValue: HashMap<Any, BlackboardEntrySnapshot>,
+    ): BlackboardEntrySnapshot? =
+        if (value.isJavaTimeValue()) {
+            linkedByJavaTimeValue[value] ?: linkedByReference[value]
+        } else {
+            linkedByReference[value] ?: linkedByJavaTimeValue[value]
+        }
+
+    // Values identified here are matched by structural equality (==) instead of
+    // reference equality (===). For all other types, equal-but-distinct objects
+    // (e.g. separately constructed data class instances with identical fields) are
+    // treated as different blackboard values and serialized separately.
     private fun Any.isJavaTimeValue(): Boolean =
         javaClass.name.startsWith("java.time.")
 }
