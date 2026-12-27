@@ -15,6 +15,8 @@
  */
 package com.embabel.common.ai.model
 
+import org.springframework.core.NamedThreadLocal
+
 /**
  * An API key for a named provider, supplied by a user rather than by deployment configuration.
  *
@@ -76,7 +78,7 @@ data class ModelSelectionContext(
  */
 object ModelSelectionContextHolder {
 
-    private val current = ThreadLocal<ModelSelectionContext>()
+    private val current = NamedThreadLocal<ModelSelectionContext>("ModelSelectionContext")
 
     /**
      * The context for the current thread, or [ModelSelectionContext.EMPTY] if none was set.
