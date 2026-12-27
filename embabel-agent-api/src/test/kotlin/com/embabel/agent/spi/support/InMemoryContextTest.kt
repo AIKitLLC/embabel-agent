@@ -376,15 +376,24 @@ class InMemoryContextTest {
                 futures.forEach { it.get(30, TimeUnit.SECONDS) }
 
                 val snapshot = context.objects
-                // Each iteration of each producer adds one bound and one standalone entry
+                // Each iteration of each producer adds one bound and one standalone entry.
+                // Cross-thread interleaving is non-deterministic, so assert full membership
+                // and per-producer FIFO ordering instead of a fixed global first element.
                 assertEquals(producers * perProducer * 2, snapshot.size)
                 assertEquals(snapshot.size, context.objects.size)
-                assertEquals(
-                    "bound-0-0",
-                    snapshot.first(),
-                )
-                assertTrue(snapshot.contains("bound-${producers - 1}-${perProducer - 1}"))
-                assertTrue(snapshot.contains("unbound-${producers - 1}-${perProducer - 1}"))
+                val indexByEntry = snapshot.withIndex().associate { (idx, value) -> value to idx }
+                for (p in 0 until producers) {
+                    var prevBoundIdx = -1
+                    for (i in 0 until perProducer) {
+                        val boundIdx = indexByEntry["bound-$p-$i"]
+                        val unboundIdx = indexByEntry["unbound-$p-$i"]
+                        assertTrue(boundIdx != null, "Missing bound-$p-$i")
+                        assertTrue(unboundIdx != null, "Missing unbound-$p-$i")
+                        assertTrue(boundIdx!! > prevBoundIdx, "Out-of-order bound-$p-$i for producer $p")
+                        assertTrue(unboundIdx!! > boundIdx, "Expected unbound-$p-$i after bound-$p-$i")
+                        prevBoundIdx = boundIdx
+                    }
+                }
                 println("[JAVA_BENCH] InMemoryContext virtual-thread concurrency: producers=$producers entries=${snapshot.size}")
             } finally {
                 executor.shutdownNow()
