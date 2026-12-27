@@ -130,7 +130,7 @@ open class ToolLoopLlmOperations(
     promptsProperties: LlmOperationsPromptsProperties = LlmOperationsPromptsProperties(),
     objectMapper: ObjectMapper = jacksonObjectMapper(),
     protected val instrumentation: AgentInstrumentation = NoOpAgentInstrumentation,
-    asyncer: Asyncer = ExecutorAsyncer(java.util.concurrent.Executors.newCachedThreadPool()),
+    asyncer: Asyncer = ExecutorAsyncer(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()),
     protected val toolLoopFactory: ToolLoopFactory = ToolLoopFactory.create(ToolLoopConfiguration(), asyncer, AutoCorrectionPolicy()),
     protected val templateRenderer: TemplateRenderer = NoOpTemplateRenderer,
 ) : AbstractLlmOperations(

@@ -345,6 +345,98 @@ class InMemoryContextTest {
         }
     }
 
+    @Nested
+    inner class VirtualThreadConcurrencyTest {
+
+        @Test
+        fun `lock-guarded operations complete correctly on virtual threads`() {
+            val context = InMemoryContext("virtual-thread-context")
+            val producers = 8
+            val perProducer = 250
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+
+            try {
+                val futures = (0 until producers).map { p ->
+                    executor.submit(Callable {
+                        assertTrue(Thread.currentThread().isVirtual, "Expected virtual thread")
+                        repeat(perProducer) { i ->
+                            context.bind("k-$p-$i", "bound-$p-$i")
+                            context.addObject("unbound-$p-$i")
+                        }
+                        context.objects.size
+                    })
+                }
+                val infoFuture = executor.submit(Callable {
+                    assertTrue(Thread.currentThread().isVirtual, "Expected virtual thread")
+                    repeat(perProducer) {
+                        assertTrue(context.infoString(verbose = true).contains("InMemoryContext"))
+                    }
+                })
+                infoFuture.get(30, TimeUnit.SECONDS)
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+
+                val snapshot = context.objects
+                // Each iteration of each producer adds one bound and one standalone entry
+                assertEquals(producers * perProducer * 2, snapshot.size)
+                assertEquals(snapshot.size, context.objects.size)
+                assertEquals(
+                    "bound-0-0",
+                    snapshot.first(),
+                )
+                assertTrue(snapshot.contains("bound-${producers - 1}-${perProducer - 1}"))
+                assertTrue(snapshot.contains("unbound-${producers - 1}-${perProducer - 1}"))
+                println("[JAVA_BENCH] InMemoryContext virtual-thread concurrency: producers=$producers entries=${snapshot.size}")
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+
+        @Test
+        fun `populate on virtual threads never leaks bound values`() {
+            val context = InMemoryContext("virtual-thread-populate")
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            try {
+                val writer = executor.submit(Callable {
+                    repeat(300) { i ->
+                        context.bind("k-$i", "v-$i")
+                        context.addObject("unbound-$i")
+                    }
+                })
+                val reader = executor.submit(Callable {
+                    repeat(300) {
+                        val bb = TestBlackboard()
+                        context.populate(bb)
+                        assertTrue(
+                            bb.addedObjects.none { it is String && it.startsWith("v-") },
+                            "Bound value leaked into unbound addedObjects: ${bb.addedObjects}",
+                        )
+                    }
+                })
+                writer.get(30, TimeUnit.SECONDS)
+                reader.get(30, TimeUnit.SECONDS)
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+
+        @Test
+        fun `ExecutorAsyncer runs tasks on virtual threads`() {
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+            try {
+                val asyncer = ExecutorAsyncer(executor)
+                val isVirtual = asyncer.async {
+                    Thread.currentThread().isVirtual
+                }.get(10, TimeUnit.SECONDS)
+                assertTrue(isVirtual, "Expected ExecutorAsyncer task to run on a virtual thread")
+                val mapped = asyncer.parallelMap(listOf(1, 2, 3, 4), maxConcurrency = 2) { it * 2 }
+                assertEquals(listOf(2, 4, 6, 8), mapped)
+                println("[JAVA_BENCH] ExecutorAsyncer virtual-thread execution: isVirtual=$isVirtual mapped=${mapped.size}")
+            } finally {
+                executor.shutdownNow()
+            }
+        }
+    }
+
     /**
      * Simple test implementation of Blackboard for testing populate().
      */
