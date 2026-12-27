@@ -24,6 +24,7 @@ import com.embabel.common.core.types.Timestamped
 import com.embabel.common.util.ComputerSaysNoSerializer
 import com.embabel.plan.Planner
 import com.embabel.plan.WorldState
+import org.springframework.core.NamedThreadLocal
 import tools.jackson.databind.annotation.JsonSerialize
 import java.time.Duration
 import java.time.Instant
@@ -293,25 +294,31 @@ interface AgentProcess : Blackboard, Timestamped, Timed, OperationStatus<AgentPr
         )
 
     companion object {
-        private val threadLocalAgentProcess = ThreadLocal<AgentProcess>()
+        /**
+         * Named slot holding the current process for this thread. The name makes the
+         * slot identifiable in thread dumps and leak diagnostics. Deliberately not
+         * inheritable: worker threads receive the process explicitly via
+         * AgentProcessAccessor rather than by thread inheritance.
+         */
+        private val currentProcess = NamedThreadLocal<AgentProcess?>(
+            "embabel.agent.process",
+        )
 
         @PublishedApi
         internal fun set(agentProcess: AgentProcess) {
-            threadLocalAgentProcess.set(agentProcess)
+            currentProcess.set(agentProcess)
         }
 
         @PublishedApi
         internal fun remove() {
-            threadLocalAgentProcess.remove()
+            currentProcess.remove()
         }
 
         /**
          * Get the current agent process for this thread, if any.
          */
         @JvmStatic
-        fun get(): AgentProcess? {
-            return threadLocalAgentProcess.get()?.let { return it }
-        }
+        fun get(): AgentProcess? = currentProcess.get()
 
         /**
          * Execute a block with this AgentProcess as the current process for the thread.
