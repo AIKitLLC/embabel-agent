@@ -25,18 +25,28 @@ import com.embabel.common.util.indent
 import com.embabel.common.util.indentLines
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class InMemoryBlackboard(
     override val blackboardId: String = UUID.randomUUID().toString(),
 ) : Blackboard {
 
     private val _map: ConcurrentHashMap<String, Any> = ConcurrentHashMap()
-    private val _entries: MutableList<Any> = Collections.synchronizedList(mutableListOf())
+
+    /**
+     * Guards [_entries]. A [ReentrantLock] is used instead of monitor
+     * synchronization so that critical sections cannot pin carrier threads.
+     */
+    private val entriesLock = ReentrantLock()
+    private val _entries: MutableList<Any> = mutableListOf()
+
+    private fun entriesSnapshot(): List<Any> = entriesLock.withLock { _entries.toList() }
     private val hiddens: MutableSet<Any> = ConcurrentHashMap.newKeySet()
     private val protectedKeys: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     override fun spawn(): Blackboard {
-        val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+        val entriesSnapshot = entriesSnapshot()
         // Use Java copy constructors rather than Kotlin's toMap()/toSet(): stdlib's size==1
         // fast path calls iterator().next() without hasNext(), which throws NoSuchElementException
         // if a concurrent clear() empties the ConcurrentHashMap between size() and next().
@@ -62,7 +72,7 @@ class InMemoryBlackboard(
         _map.keys.removeIf { it !in protectedKeySnapshot }
 
         // Clear non-protected entries from the list
-        synchronized(_entries) {
+        entriesLock.withLock {
             _entries.removeIf { it !in protectedValues }
         }
 
@@ -78,7 +88,7 @@ class InMemoryBlackboard(
 
     override val objects: List<Any>
         get() {
-            val entriesSnapshot = synchronized(_entries) { _entries.toList() }
+            val entriesSnapshot = entriesSnapshot()
             if (hiddens.isEmpty()) return entriesSnapshot
             return entriesSnapshot.filterNot { it in hiddens }
         }
@@ -96,7 +106,7 @@ class InMemoryBlackboard(
         value: Any,
     ): Blackboard {
         _map[key] = value
-        _entries.add(value)
+        entriesLock.withLock { _entries.add(value) }
         return this
     }
 
@@ -146,7 +156,7 @@ class InMemoryBlackboard(
         _map[key] as? Boolean
 
     override fun addObject(value: Any): Blackboard {
-        _entries.add(value)
+        entriesLock.withLock { _entries.add(value) }
         return this
     }
 
@@ -159,7 +169,7 @@ class InMemoryBlackboard(
         InMemoryBlackboardState(
             blackboardId = blackboardId,
             bindings = HashMap(_map),
-            entries = synchronized(_entries) { _entries.toList() },
+            entries = entriesSnapshot(),
             hiddenEntries = HashSet(hiddens),
             protectedKeys = HashSet(protectedKeys),
         )
@@ -172,7 +182,7 @@ class InMemoryBlackboard(
         _map.clear()
         _map.putAll(state.bindings)
 
-        synchronized(_entries) {
+        entriesLock.withLock {
             _entries.clear()
             _entries.addAll(state.entries)
         }
@@ -190,7 +200,7 @@ class InMemoryBlackboard(
     ): String {
         // Create snapshots for thread-safe iteration
         val mapSnapshot = HashMap(_map)
-        val objectsSnapshot = synchronized(_entries) { _entries.toList() }
+        val objectsSnapshot = entriesSnapshot()
 
         return """
             |${javaClass.simpleName}: id=$blackboardId
