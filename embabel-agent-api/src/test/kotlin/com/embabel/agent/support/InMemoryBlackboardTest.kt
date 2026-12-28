@@ -206,6 +206,47 @@ class InMemoryBlackboardTest : AbstractBlackboardTest() {
                 executor.shutdownNow()
             }
         }
+
+        @Test
+        @OptIn(InternalAgentStateApi::class)
+        fun `virtual thread concurrency exercises lock guarded snapshots without pinning`() {
+            val blackboard = InMemoryBlackboard()
+            val workerCount = 8
+            val iterations = 500
+            val start = CountDownLatch(1)
+            val executor = Executors.newVirtualThreadPerTaskExecutor()
+
+            try {
+                val futures = (0 until workerCount).map { worker ->
+                    executor.submit(Callable {
+                        assertTrue(start.await(5, TimeUnit.SECONDS))
+                        repeat(iterations) { i ->
+                            when (worker % 4) {
+                                0 -> blackboard.bind("k-$worker-$i", Dog("vt-$worker-$i"))
+                                1 -> blackboard.objects
+                                2 -> blackboard.spawn().objects
+                                else -> {
+                                    blackboard.internalState()
+                                    blackboard.infoString(verbose = false)
+                                }
+                            }
+                        }
+                        Unit
+                    })
+                }
+                start.countDown()
+                futures.forEach { it.get(30, TimeUnit.SECONDS) }
+
+                val bound = blackboard.objects.count { it is Dog }
+                assertTrue(bound > 0, "expected bound objects after concurrent virtual thread writes")
+                println(
+                    "[JAVA_BENCH] InMemoryBlackboard virtual-thread stress: workers=$workerCount " +
+                        "iterations=$iterations boundObjects=$bound",
+                )
+            } finally {
+                executor.shutdownNow()
+            }
+        }
     }
 }
 
