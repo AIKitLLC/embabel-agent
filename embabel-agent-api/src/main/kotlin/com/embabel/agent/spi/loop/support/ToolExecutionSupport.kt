@@ -97,44 +97,68 @@ internal fun applyToolInjection(
     )
     if (!injection.hasChanges()) return
 
-    // Copy first: a strategy may return the loop's own tool list (an exclusive unfold does),
-    // and removeIf below would empty it.
-    val toolsToRemove = injection.toolsToRemove.toList()
-    val removedNames = toolsToRemove.map { it.definition.name }.toSet()
-    availableTools.removeIf { it.definition.name in removedNames }
-    removedTools?.addAll(toolsToRemove)
+    val toolsToRemove = injection.toolsToRemove
     if (toolsToRemove.isNotEmpty()) {
+        // Copy first: a strategy may return the loop's own tool list (an exclusive unfold does),
+        // and removeIf below would empty it.
+        val removedToolsCopy = toolsToRemove.toList()
+        // Single pass with pre-sized set: avoids the intermediate name list on the hot path
+        // while preserving encounter order for the log message.
+        val removedNames = LinkedHashSet<String>(removedToolsCopy.size * 2 + 1)
+        for (tool in removedToolsCopy) {
+            removedNames.add(tool.definition.name)
+        }
+        availableTools.removeIf { it.definition.name in removedNames }
+        removedTools?.addAll(removedToolsCopy)
         logger?.info(
             "Strategy removed {} tools after {}: {}",
-            toolsToRemove.size,
+            removedToolsCopy.size,
             toolCall.name,
             removedNames,
         )
     }
 
-    val existingNames = availableTools.map { it.definition.name }.toSet()
-    val additions = injection.toolsToAdd
-        .asSequence()
-        .map { toolDecorator?.invoke(it) ?: it }
-        .filter { it.definition.name !in existingNames }
-        .distinctBy { it.definition.name }
-        .toList()
-    if (injection.toolsToAdd.isNotEmpty() && additions.isEmpty()) {
+    // Single pass with pre-sized set instead of map{}.toSet() intermediate collections.
+    val existingNames = HashSet<String>(availableTools.size * 2 + 1)
+    for (tool in availableTools) {
+        existingNames.add(tool.definition.name)
+    }
+    val toolsToAdd = injection.toolsToAdd
+    var additions: List<Tool> = emptyList()
+    var additionNames: List<String> = emptyList()
+    if (toolsToAdd.isNotEmpty()) {
+        // Fused decorate/filter/deduplicate: one allocation for the result, no lazy sequence
+        // wrapper or intermediate lists. Keeps first-seen decorated tool per name.
+        val seenNames = HashSet<String>(toolsToAdd.size * 2 + 1)
+        val added = ArrayList<Tool>(toolsToAdd.size)
+        val addedNames = ArrayList<String>(toolsToAdd.size)
+        for (tool in toolsToAdd) {
+            val decorated = toolDecorator?.invoke(tool) ?: tool
+            val name = decorated.definition.name
+            if (name !in existingNames && seenNames.add(name)) {
+                added.add(decorated)
+                addedNames.add(name)
+            }
+        }
+        additions = added
+        additionNames = addedNames
+    }
+    if (toolsToAdd.isNotEmpty() && additions.isEmpty()) {
         logger?.debug(
             "All {} tools already present after {}, skipping",
-            injection.toolsToAdd.size,
+            toolsToAdd.size,
             toolCall.name,
         )
     }
-    // Sort additions deterministically while appending after existing tools so the KV-prefix stays intact.
-    availableTools.addAll(additions.sortedBy { it.definition.name })
-    injectedTools?.addAll(additions)
     if (additions.isNotEmpty()) {
+        // Sort additions deterministically while appending after existing tools so the KV-prefix stays intact.
+        availableTools.addAll(additions.sortedBy { it.definition.name })
+        injectedTools?.addAll(additions)
         logger?.info(
             "Strategy injected {} tools after {}: {}",
             additions.size,
             toolCall.name,
-            additions.map { it.definition.name },
+            additionNames,
         )
     }
 }
