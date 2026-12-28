@@ -15,11 +15,9 @@
  */
 package com.embabel.agent.a2a.server.support
 import com.embabel.common.util.EmbabelObjectMapperHolder
-import com.fasterxml.jackson.databind.JsonNode
 import io.a2a.spec.SendStreamingMessageResponse
 import io.a2a.spec.StreamingEventKind
-import io.a2a.util.Utils
-import tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
+import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ObjectNode
 import org.slf4j.LoggerFactory
 import org.springframework.http.MediaType
@@ -287,9 +285,7 @@ class A2AStreamingHandler(
         val json = mapper.writeValueAsString(response)
         val original = requestId as? JsonNode ?: return json
         val tree = mapper.readTree(json) as? ObjectNode ?: return json
-        val originalId = mapper.reader().with(USE_BIG_DECIMAL_FOR_FLOATS)
-            .readTree(Utils.OBJECT_MAPPER.writeValueAsString(original))
-        tree.set("id", originalId)
+        tree.set("id", original)
         return mapper.writeValueAsString(tree)
     }
 

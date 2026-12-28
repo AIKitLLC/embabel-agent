@@ -26,6 +26,7 @@ import org.springframework.web.context.request.async.WebAsyncUtils
 import org.springframework.web.method.support.ModelAndViewContainer
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitterReturnValueHandler
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
 import tools.jackson.databind.JsonNode
 import java.time.Duration
 import java.time.Instant
@@ -56,7 +57,11 @@ class SseCapture(emitter: SseEmitter) {
     fun events(): List<JsonNode> =
         response.contentAsString.lineSequence()
             .filter { it.startsWith("data:") }
-            .map { EmbabelObjectMapperHolder.createDefault().get().readTree(it.removePrefix("data:")) }
+            .map {
+                EmbabelObjectMapperHolder.createDefault().get().reader()
+                    .with(USE_BIG_DECIMAL_FOR_FLOATS)
+                    .readTree(it.removePrefix("data:"))
+            }
             .toList()
 
     fun states(): List<String> = events().map { it.path("result").path("status").path("state").asString() }

@@ -32,8 +32,6 @@ import com.embabel.agent.api.event.AgenticEventListener
 import com.embabel.agent.core.ProcessOptions
 import com.embabel.agent.domain.library.HasContent
 import com.embabel.common.util.EmbabelObjectMapperHolder
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.ObjectNode
 import io.a2a.spec.*
 import io.a2a.spec.InternalError
 import io.a2a.util.Utils
@@ -43,6 +41,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Service
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 import java.time.OffsetDateTime
 import java.util.*
 import javax.annotation.concurrent.ThreadSafe
@@ -402,9 +402,10 @@ class AutonomyA2ARequestHandler(
     private fun errorJson(requestId: Any?, error: JSONRPCError): String {
         val json = Utils.toJsonString(JSONRPCErrorResponse(idAcceptedBySdk(requestId), error))
         val original = requestId as? JsonNode ?: return json
-        val tree = Utils.OBJECT_MAPPER.readTree(json) as ObjectNode
-        tree.set<JsonNode>("id", original)
-        return Utils.OBJECT_MAPPER.writeValueAsString(tree)
+        val mapper = objectMapperHolder.get()
+        val tree = mapper.readTree(json) as ObjectNode
+        tree.set("id", original)
+        return mapper.writeValueAsString(tree)
     }
 
     private fun handleTasksGet(

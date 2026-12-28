@@ -16,11 +16,7 @@
 package com.embabel.agent.a2a.server.support
 
 import com.embabel.agent.a2a.server.AgentCardHandler
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.node.NullNode
-import com.fasterxml.jackson.databind.node.ObjectNode
+import com.embabel.common.util.EmbabelObjectMapperHolder
 import io.a2a.spec.AgentCard
 import io.a2a.spec.AuthenticatedExtendedCardNotConfiguredError
 import io.a2a.spec.CancelTaskRequest
@@ -46,6 +42,10 @@ import io.a2a.spec.StreamingJSONRPCRequest
 import io.a2a.spec.TaskResubscriptionRequest
 import io.a2a.util.Utils
 import jakarta.servlet.ServletRequest
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
@@ -69,6 +69,7 @@ import javax.annotation.concurrent.ThreadSafe
 class A2AEndpointRegistrar(
     private val agentCardHandlers: List<AgentCardHandler>,
     private val requestMappingHandlerMapping: RequestMappingHandlerMapping,
+    private val objectMapperHolder: EmbabelObjectMapperHolder = EmbabelObjectMapperHolder.createDefault(),
 ) {
 
     private val logger = LoggerFactory.getLogger(A2AEndpointRegistrar::class.java)
@@ -96,7 +97,7 @@ class A2AEndpointRegistrar(
             .methods(RequestMethod.GET)
             .produces(MediaType.APPLICATION_JSON_VALUE)
             .build()
-        val agentCardHandlerWebFacade = AgentCardHandlerWebFacade(agentCardHandler)
+        val agentCardHandlerWebFacade = AgentCardHandlerWebFacade(agentCardHandler, objectMapperHolder)
         requestMappingHandlerMapping.registerMapping(
             agentCardGetMapping,
             agentCardHandlerWebFacade,
@@ -131,6 +132,7 @@ private const val ID = "id"
 @ThreadSafe
 private class AgentCardHandlerWebFacade(
     val agentCardHandler: AgentCardHandler,
+    private val objectMapperHolder: EmbabelObjectMapperHolder,
 ) {
     private val logger = LoggerFactory.getLogger(AgentCardHandlerWebFacade::class.java)
 
@@ -157,10 +159,10 @@ private class AgentCardHandlerWebFacade(
         return try {
             val request = readTree(body)
             requestId = idOf(request)
-            if (request.path("jsonrpc").asText() != JSONRPCRequest.JSONRPC_VERSION) {
+            if (request.path("jsonrpc").asString() != JSONRPCRequest.JSONRPC_VERSION) {
                 throw InvalidRequestError("A JSON-RPC request must have \"jsonrpc\": \"${JSONRPCRequest.JSONRPC_VERSION}\"")
             }
-            val method = request.get("method")?.takeIf { it.isTextual }?.asText()
+            val method = request.get("method")?.takeIf { it.isString }?.asString()
                 ?: throw InvalidRequestError("A JSON-RPC request must have a string \"method\"")
             logger.info("Received JSON-RPC request: method='{}', id='{}'", method, requestId)
             when (method) {
@@ -207,8 +209,8 @@ private class AgentCardHandlerWebFacade(
 
     private fun readTree(body: String): ObjectNode {
         val request = try {
-            Utils.OBJECT_MAPPER.reader().with(USE_BIG_DECIMAL_FOR_FLOATS).readTree(body)
-        } catch (e: JsonProcessingException) {
+            objectMapperHolder.get().reader().with(USE_BIG_DECIMAL_FOR_FLOATS).readTree(body)
+        } catch (e: JacksonException) {
             throw JSONParseError(e.originalMessage)
         }
         return request as? ObjectNode ?: throw InvalidRequestError("A JSON-RPC request must be a JSON object")
@@ -221,7 +223,7 @@ private class AgentCardHandlerWebFacade(
         val id = request.get(ID)
         return when {
             id == null || id.isNull -> null
-            id.isTextual || id.isNumber -> id
+            id.isString || id.isNumber -> id
             // An object, an array or a boolean
             else -> throw InvalidRequestError("A JSON-RPC request must have a string, number or null \"id\"")
         }
@@ -238,16 +240,18 @@ private class AgentCardHandlerWebFacade(
             // get returns null when the request has no id member, and a NullNode when the id is JSON null
             val id = request.get(ID)
             val sdkReadableRequest = when {
-                id == null || id.isTextual || (id.isIntegralNumber && id.canConvertToInt()) -> request
-                id.isNull -> request.deepCopy().without(ID)
-                else -> request.deepCopy().put(ID, id.asText())
+                id == null || id.isString || (id.isIntegralNumber && id.canConvertToInt()) -> request
+                id.isNull -> (request.deepCopy() as ObjectNode).apply { remove(ID) }
+                else -> (request.deepCopy() as ObjectNode).apply { put(ID, id.asString()) }
             }
-            // A malformed request fails with one of the two exceptions caught below;
+            // The SDK's mapper knows the A2A types; the request tree is Jackson 3, so bridge it as JSON.
+            // A malformed request fails with an exception caught below;
             // handleJsonRpc answers any other failure with an internal error
-            Utils.OBJECT_MAPPER.treeToValue(sdkReadableRequest, type)
-        } catch (e: JsonProcessingException) {
-            throw InvalidParamsError(e.originalMessage)
-        } catch (e: IllegalArgumentException) {
+            Utils.OBJECT_MAPPER.readValue(
+                objectMapperHolder.get().writeValueAsString(sdkReadableRequest),
+                type,
+            )
+        } catch (e: Exception) {
             throw InvalidParamsError(e.message)
         }
 
@@ -266,7 +270,7 @@ private class AgentCardHandlerWebFacade(
 
     private fun idToEcho(original: JsonNode?, sdkId: Any?): Any? {
         if (original == null || !original.isNumber) return sdkId
-        if (sdkId is Int && original.isInt && original.intValue() == sdkId) return sdkId
+        if (sdkId is Int && original.isIntegralNumber && original.canConvertToInt() && original.asInt() == sdkId) return sdkId
         return original
     }
 
@@ -276,14 +280,19 @@ private class AgentCardHandlerWebFacade(
     }
 
     private fun jsonResponse(response: JSONRPCResponse<*>, requestId: JsonNode?): ResponseEntity<String> {
-        val json = Utils.OBJECT_MAPPER.valueToTree<ObjectNode>(response)
+        val mapper = objectMapperHolder.get()
+        val json = mapper.readTree(Utils.toJsonString(response)) as ObjectNode
         // JSON-RPC 2.0 requires the id member: the id as sent, or null when the request id could not be read
-        json.set<JsonNode>(ID, requestId ?: NullNode.instance)
+        if (requestId == null) {
+            json.putNull(ID)
+        } else {
+            json.set(ID, requestId)
+        }
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_JSON)
-            .body(Utils.OBJECT_MAPPER.writeValueAsString(json))
+            .body(mapper.writeValueAsString(json))
     }
 }
 
 internal fun idAcceptedBySdk(requestId: Any?): Any? =
-    if (requestId is JsonNode) requestId.asText() else requestId
+    if (requestId is JsonNode) requestId.asString() else requestId
